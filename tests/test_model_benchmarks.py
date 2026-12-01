@@ -53,3 +53,13 @@ def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     assert score.json()["scores"]["product_truth"] == 5
     assert score.json()["output_evidence_verified"] is False
     assert client.get("/benchmarks").json()[0]["reviewer_notes"].startswith("Desk-scored")
+
+
+def test_comfyui_status_endpoint_is_disabled_without_environment_approval(tmp_path, monkeypatch):
+    client = isolated_client(tmp_path, monkeypatch)
+    response = client.get("/execution/comfyui/status")
+    assert response.status_code == 200
+    assert response.json()["connected"] is False
+    assert response.json()["execution_enabled"] is False
+    assert response.json()["workflow_submission_enabled"] is False
+    assert response.json()["blocked"] is True
