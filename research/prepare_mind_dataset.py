@@ -8,13 +8,18 @@ import argparse
 import csv
 import hashlib
 import random
+import re
 from pathlib import Path
 
 
 def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42):
     with manifest.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
+    required = {"source_id", "content_hash_sha256", "ml_training_permission", "rights_status"}
+    if not rows or not required.issubset(rows[0]):
+        raise ValueError(f"Manifest is missing required columns: {sorted(required)}")
     approved = []
+    seen_ids = set()
     for row in rows:
         if row.get("rights_status", "").strip().lower() != "approved":
             continue
@@ -24,6 +29,13 @@ def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42):
         expected_hash = row.get("content_hash_sha256", "").strip().lower()
         if not source_id or not expected_hash:
             raise ValueError("Approved rows require source_id and content_hash_sha256")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", source_id) or source_id in {".", ".."}:
+            raise ValueError(f"Unsafe or invalid source_id: {source_id!r}")
+        if source_id in seen_ids:
+            raise ValueError(f"Duplicate approved source_id: {source_id}")
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+            raise ValueError(f"Invalid SHA-256 value for source {source_id}")
+        seen_ids.add(source_id)
         path = source_dir / f"{source_id}.txt"
         if not path.is_file():
             raise FileNotFoundError(f"Missing source file: {path}")
