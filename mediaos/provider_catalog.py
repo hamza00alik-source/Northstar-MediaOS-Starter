@@ -12,9 +12,8 @@ CANDIDATES = [
         terms_reviewed=False,
         commercial_use_allowed=False,
         notes=(
-            "Tested local HTTP adapter for Agnes Video Generator. Agnes runs separately on "
-            "loopback and manages its own upstream API key. No live tasks are submitted by "
-            "MediaOS; end-to-end orchestration is not yet connected."
+            "Local Agnes HTTP adapter supports persisted scene-clip and narrated-manuscript workflows. "
+            "Video and TTS service rights remain unreviewed; all generation stays blocked by default."
         ),
     ),
     ProviderDescriptor(
