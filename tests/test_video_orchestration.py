@@ -115,6 +115,17 @@ def test_video_run_persists_tasks_downloads_and_assembles_without_publishing(tmp
     assert download.status_code == 200
     assert download.content == b"assembled-mp4"
 
+    rights_blocked = client.post(f"/orchestration/runs/{run['id']}/advance")
+    assert rights_blocked.status_code == 409
+    video_asset = video_assets[0]
+    approved = client.patch(f"/assets/{video_asset['id']}/approval", json={
+        "decision": "approved", "rights_reviewed": True, "publication_allowed": True
+    })
+    assert approved.status_code == 200
+    advanced = client.post(f"/orchestration/runs/{run['id']}/advance")
+    assert advanced.status_code == 200
+    assert advanced.json()["stage"] == "video_ready_for_review"
+
 
 def test_video_submission_requires_explicit_confirmation(tmp_path, monkeypatch):
     client, run = make_approved_run(tmp_path, monkeypatch)
@@ -126,3 +137,33 @@ def test_video_submission_requires_explicit_confirmation(tmp_path, monkeypatch):
     )
     assert response.status_code == 409
     assert fake.created == []
+
+def test_start_video_worker_requires_persisted_tasks_and_starts_background_poll(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True}
+    )
+    assert submitted.status_code == 200
+
+    calls = []
+    monkeypatch.setattr(api, "_poll_video_worker",
+                        lambda run_id, max_wait, interval: calls.append((str(run_id), max_wait, interval)))
+    response = client.post(
+        f"/orchestration/runs/{run['id']}/start-video-worker",
+        json={"max_wait_seconds": 120, "poll_interval_seconds": 10}
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "polling_started"
+    assert calls == [(run["id"], 120, 10)]
+
+
+def test_start_video_worker_rejects_runs_without_submitted_tasks(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    response = client.post(
+        f"/orchestration/runs/{run['id']}/start-video-worker",
+        json={"max_wait_seconds": 120, "poll_interval_seconds": 10}
+    )
+    assert response.status_code == 409
