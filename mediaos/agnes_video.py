@@ -29,6 +29,9 @@ class AgnesConfig:
     terms_reviewed: bool = False
     commercial_use_allowed: bool = False
     user_approved: bool = False
+    tts_enabled: bool = False
+    tts_terms_reviewed: bool = False
+    tts_commercial_use_allowed: bool = False
     timeout_seconds: int = 30
 
     @classmethod
@@ -39,6 +42,9 @@ class AgnesConfig:
             terms_reviewed=os.getenv("MEDIAOS_AGNES_TERMS_REVIEWED", "").lower() == "true",
             commercial_use_allowed=os.getenv("MEDIAOS_AGNES_COMMERCIAL_USE_ALLOWED", "").lower() == "true",
             user_approved=os.getenv("MEDIAOS_AGNES_USER_APPROVED", "").lower() == "true",
+            tts_enabled=os.getenv("MEDIAOS_AGNES_TTS_ENABLED", "").lower() == "true",
+            tts_terms_reviewed=os.getenv("MEDIAOS_AGNES_TTS_TERMS_REVIEWED", "").lower() == "true",
+            tts_commercial_use_allowed=os.getenv("MEDIAOS_AGNES_TTS_COMMERCIAL_USE_ALLOWED", "").lower() == "true",
         )
 
     def assert_allowed(self) -> None:
@@ -83,6 +89,15 @@ class AgnesVideoClient:
         except (URLError, TimeoutError, OSError) as exc:
             raise AgnesServiceError(f"Agnes local service is unavailable ({type(exc).__name__}).") from None
 
+    def assert_tts_allowed(self) -> None:
+        self.config.assert_allowed()
+        if not self.config.tts_enabled:
+            raise AgnesBlocked("Agnes TTS is disabled.")
+        if not self.config.tts_terms_reviewed:
+            raise AgnesBlocked("Agnes TTS service terms have not been reviewed.")
+        if not self.config.tts_commercial_use_allowed:
+            raise AgnesBlocked("Commercial-use permission for Agnes TTS has not been confirmed.")
+
     @staticmethod
     def _multipart(fields: dict[str, str]) -> tuple[bytes, str]:
         boundary = "----MediaOSAgnesBoundary"
@@ -120,6 +135,52 @@ class AgnesVideoClient:
             task_id = None
         if not isinstance(task_id, str) or not task_id.strip():
             raise AgnesServiceError("Agnes response did not include a task identifier.")
+        return task_id
+
+    def create_narrated_manuscript(
+        self, manuscript_text: str, video_duration: int = 8,
+        voice: str = "en-US-AriaNeural", style: str = "",
+    ) -> str:
+        """Submit one manuscript task; Agnes handles scene splitting, TTS and subtitles."""
+        self.assert_tts_allowed()
+        text = manuscript_text.strip()
+        if not text or len(text) > 50000:
+            raise ValueError("Manuscript text must contain 1–50000 characters.")
+        if video_duration not in {5, 6, 8, 10, 12}:
+            raise ValueError("Manuscript segment duration must be 5, 6, 8, 10 or 12 seconds.")
+        if not voice.strip() or len(voice) > 120:
+            raise ValueError("A valid TTS voice identifier is required.")
+        body, content_type = self._multipart({
+            "manuscript_text": text,
+            "creative_name": "Northstar MediaOS narrated production",
+            "style": style.strip()[:1000],
+            "video_width": "768",
+            "video_height": "1024",
+            "video_duration": str(video_duration),
+            "audio_enabled": "true",
+            "audio_voice": voice.strip(),
+            "audio_rate": "+0%",
+            "audio_lang": "en",
+            "subtitle_enabled": "true",
+            "subtitle_style_mode": "fixed",
+            "subtitle_font": "Arial",
+            "subtitle_fontsize": "32",
+            "subtitle_position": "bottom",
+            "subtitle_stroke_color": "black",
+            "subtitle_stroke_width": "2",
+            "subtitle_bg_color": "black@0.5",
+            "execution_mode": "auto",
+            "link_shots": "false",
+            "pause_for_scene_refs": "false",
+        })
+        raw = self._request("/api/tasks/manuscript", "POST", body, content_type)
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            task_id = payload.get("task_id") or payload.get("id")
+        except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+            task_id = None
+        if not isinstance(task_id, str) or not task_id.strip():
+            raise AgnesServiceError("Agnes manuscript response did not include a task identifier.")
         return task_id
 
     def get_task(self, task_id: str) -> dict:
