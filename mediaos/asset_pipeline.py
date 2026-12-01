@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from mediaos.models import ApprovalState, AssetProvenance, AssetRecord, RightsStatus
 from mediaos.visual_planning import VisualPlan, build_visual_plan
+from mediaos.image_quality import ImageQualityError, inspect_image_bytes
 
 
 class ImageProvider(Protocol):
@@ -74,8 +75,7 @@ def generate_scene_assets(
     for scene in plan.scenes:
         task_id = provider.generate(scene.prompt, scene.negative_prompt)
         image_bytes = provider.fetch_result(task_id)
-        path = _store_image(image_bytes, directory, job_id, scene.shot_number)
-        asset = AssetRecord(
+        try:\n            quality = inspect_image_bytes(image_bytes)\n        except ImageQualityError as exc:\n            raise AssetPipelineError(f"Scene {scene.shot_number} failed technical image QA: {exc}") from exc\n        path = _store_image(image_bytes, directory, job_id, scene.shot_number)\n        asset = AssetRecord(
             job_id=job_id,
             story_draft_id=draft.id,
             asset_type="image_file",
