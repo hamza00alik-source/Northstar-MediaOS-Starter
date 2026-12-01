@@ -112,7 +112,7 @@ def main():
     }
     metadata_path = args.output.with_suffix(args.output.suffix + ".metadata.json")
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_path.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(f"Saved CPU-trained Northstar Mind checkpoint: {args.output}")
     print(f"Saved reproducibility metadata: {metadata_path}")
 
