@@ -120,67 +120,62 @@ production readiness. The next research priority is a larger, diverse,
 rights-cleared corpus and repeated source-disjoint evaluations—not a larger
 Transformer.
 
-## Multi-fold, multi-seed benchmark protocol
+## Multi-fold, multi-seed benchmark protocol and result (2026-12-02)
 
-`research/run_mind_cross_validation.py` implements deterministic
-leave-one-document-out evaluation. For each approved document, it uses that
-document only for evaluation, a different approved document only for validation,
-and the remaining document(s) for training. Every source is hash-verified
-against the manifest before the fold files are written. The benchmark repeats
-each fold across the requested random seeds and records per-run trained,
-untrained, unigram, bigram and uniform-baseline losses in CSV form.
+`research/run_mind_benchmark.py` runs a source-rotating three-fold benchmark.
+Each of the three owner-approved documents is held out for evaluation once;
+a different document is used for validation and the remaining document for
+training. Each fold is repeated with seeds 42, 43 and 44. The current workflow
+uses 300 training steps per run and CPU-only PyTorch. Source hashes and
+manifest approval are checked before preparing each split.
 
-Run locally (after installing the optional CPU training dependency):
+Run locally (after installing the optional training dependency):
 
 ```bash
-python research/run_mind_cross_validation.py --seeds 42 43 44 --steps 100
+python research/run_mind_benchmark.py --seeds 42 43 44 --steps 300
 ```
 
-The GitHub Actions workflow runs the same three-fold, three-seed protocol on a
-CPU-only runner and preserves checkpoints, split files, CSV results and summary
-as a 30-day artifact. The workflow is exploratory: with only three small
-documents, each fold trains on one document and evaluates on another. It is
-useful for checking sensitivity to source choice and initialization, but is
-not a substitute for a larger, diverse corpus.
+The first completed benchmark executed all 9 runs successfully. Mean
+cross-entropy across the 9 runs (nats per byte; lower is better):
 
-The fold-construction unit tests verify source separation and hash enforcement.
-The full workflow result must be inspected before drawing conclusions about
-whether Northstar Mind beats the count-based baselines.
+| System | Mean nats/byte |
+|---|---:|
+| Trained Northstar Mind | 3.033139 |
+| Smoothed training unigram | 3.162191 |
+| Smoothed training bigram | 2.731872 |
+| Uniform 256-byte baseline | 5.545177 |
 
-## First multi-fold, multi-seed result (2026-12-01)
+The neural model beat the unigram and uniform baselines on average, and
+substantially beat the untrained Transformer, but **lost to the bigram
+baseline in all 9 of 9 runs**. Its mean gap to the bigram baseline was
++0.301267 nats/byte. Neural model means by held-out fold were:
 
-The CPU workflow completed all 9 runs (3 held-out-document folds × 3 random
-seeds; 100 training steps per run). Every fold kept training, validation and
-evaluation source documents separate. The same held-out bytes were scored by
-the trained model and all baselines.
+| Held-out document | Neural mean | Bigram baseline | Gap |
+|---|---:|---:|---:|
+| northstar_editorial_003 | 2.953390 | 2.711601 | +0.241789 |
+| northstar_production_002 | 3.102622 | 2.768366 | +0.334256 |
+| northstar_storycraft_001 | 3.043405 | 2.715649 | +0.327756 |
 
-Across the 9 runs:
+**Conclusion:** the CPU training pipeline works and the neural prototype
+learns from its training document, but the current byte-level Transformer
+does not outperform a simple smoothed bigram predictor on this tiny corpus.
+Do not increase model size on the basis of these results. The corpus is only
+three short documents, and this is a next-byte prediction metric—not a
+measure of story quality, factuality, or commercial usefulness.
 
-| Metric | Mean nats/byte | Range |
-|---|---:|---:|
-| Trained Northstar Mind | 3.669344 | 3.444656–3.929483 |
-| Smoothed bigram baseline | 2.733949 | 2.706036–2.763808 |
-| Trained minus best baseline | +0.935395 | +0.738620–+1.197480 |
+The 9-run CSV and JSON metrics are preserved in the workflow artifact
+(30-day retention):
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46726576705/artifacts/15530591679
 
-**Result: 0 of 9 neural runs beat the best baseline.** The best baseline was
-the smoothed bigram in every run. The neural model did consistently beat the
-untrained Transformer and uniform-byte baseline, so training is doing
-something—but the simpler count model remains better at next-byte prediction
-on this corpus.
+Benchmark workflow:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46726576705
 
-This confirms the first result was not a one-fold anomaly. The present
-Northstar Mind v0.1 architecture/training recipe is not yet justified as a
-better byte-level language model than the statistical baseline. Do not scale
-the Transformer based on these results. The data set remains only three
-small documents, and 100 steps is a smoke-scale training budget.
+The repository test workflow also passed on the latest code:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46726690465
 
-Workflow run: https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46725798041
-
-Artifact (9 checkpoints, metadata, source-disjoint splits, results.csv and
-summary.txt; 30-day retention):
-https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46725798041/artifacts/15530011567
-
-Next research work should focus on expanding the approved corpus, testing
-longer training and tuning against the count baselines, and evaluating actual
-generation quality with a separate human-reviewed benchmark. Do not claim
-general language ability from byte-level cross-entropy.
+Next research gate: do not add unapproved training sources. First improve the
+benchmark methodology and training recipe against the fixed baselines, then
+seek explicit approval before expanding the corpus. Separately build a
+human-reviewed generation benchmark (coherence, brief adherence, factual
+grounding, repetition and editorial usefulness) before considering this model
+for any media-production role.
