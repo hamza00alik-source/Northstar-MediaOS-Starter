@@ -1,26 +1,13 @@
+import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from uuid import UUID
+from mediaos.models import Campaign, Product, ProductionJob, StoryIdea
+from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert_provider_allowed
+from mediaos.repository import Repository
 
-from mediaos.models import Product, ProductionJob, StoryIdea
-from mediaos.providers import (
-    CostClass,
-    ProviderBlocked,
-    ProviderPolicy,
-    assert_provider_allowed,
-)
-
-app = FastAPI(
-    title="MediaOS",
-    version="0.1.0",
-    description="Independent AI media production control plane",
-)
-
-# In-memory stores are intentional for the first scaffold.
-# Replace with persistent PostgreSQL storage in the next milestone.
-products: dict[UUID, Product] = {}
-stories: dict[UUID, StoryIdea] = {}
-jobs: dict[UUID, ProductionJob] = {}
+app = FastAPI(title="MediaOS", version="0.2.0",
+              description="Independent AI media production control plane")
+store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
 
 class ProviderCheck(BaseModel):
@@ -32,44 +19,55 @@ class ProviderCheck(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.1.0"}
+    return {"status": "ok", "service": "mediaos", "version": "0.2.0", "storage": "sqlite"}
 
 
 @app.post("/products", response_model=Product)
 def create_product(product: Product):
-    products[product.id] = product
-    return product
+    return store.save("products", product)
 
 
 @app.get("/products", response_model=list[Product])
 def list_products():
-    return list(products.values())
+    return store.list("products")
+
+
+@app.post("/campaigns", response_model=Campaign)
+def create_campaign(campaign: Campaign):
+    if not store.exists("products", campaign.product_id):
+        raise HTTPException(status_code=404, detail="Product not found")
+    return store.save("campaigns", campaign)
+
+
+@app.get("/campaigns", response_model=list[Campaign])
+def list_campaigns():
+    return store.list("campaigns")
 
 
 @app.post("/stories", response_model=StoryIdea)
 def create_story(story: StoryIdea):
-    if story.product_id not in products:
+    if not store.exists("products", story.product_id):
         raise HTTPException(status_code=404, detail="Product not found")
-    stories[story.id] = story
-    return story
+    if story.campaign_id and not store.exists("campaigns", story.campaign_id):
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    return store.save("stories", story)
 
 
 @app.get("/stories", response_model=list[StoryIdea])
 def list_stories():
-    return list(stories.values())
+    return store.list("stories")
 
 
 @app.post("/jobs", response_model=ProductionJob)
 def create_job(job: ProductionJob):
-    if job.product_id not in products:
+    if not store.exists("products", job.product_id):
         raise HTTPException(status_code=404, detail="Product not found")
-    jobs[job.id] = job
-    return job
+    return store.save("jobs", job)
 
 
 @app.get("/jobs", response_model=list[ProductionJob])
 def list_jobs():
-    return list(jobs.values())
+    return store.list("jobs")
 
 
 @app.post("/providers/{provider_id}/check")
@@ -78,8 +76,5 @@ def check_provider(provider_id: str, policy: ProviderCheck):
         assert_provider_allowed(ProviderPolicy(**policy.model_dump()))
     except ProviderBlocked as exc:
         raise HTTPException(status_code=403, detail=str(exc))
-    return {
-        "provider_id": provider_id,
-        "allowed": True,
-        "message": "Policy checks passed; provider integration still requires implementation and testing.",
-    }
+    return {"provider_id": provider_id, "allowed": True,
+            "message": "Policy checks passed; provider integration still requires implementation and testing."}
