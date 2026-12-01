@@ -121,7 +121,9 @@ def advance_production_run(run_id: UUID):
     from mediaos.models import now_utc
     run.updated_at = now_utc()
     return store.save("runs", run)
-\n\n@app.get("/dashboard", include_in_schema=False)
+
+
+@app.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
