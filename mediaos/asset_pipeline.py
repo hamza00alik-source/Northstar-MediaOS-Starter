@@ -27,7 +27,9 @@ def prepare_scene_tasks(draft, visual_style: str = "") -> VisualPlan:
 
 
 def _image_extension(data: bytes) -> str:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+    if data.startswith(b"\x89PNG\r
+\x1a
+"):
         return ".png"
     if data.startswith(b"\xff\xd8\xff"):
         return ".jpg"
@@ -75,11 +77,23 @@ def generate_scene_assets(
     for scene in plan.scenes:
         task_id = provider.generate(scene.prompt, scene.negative_prompt)
         image_bytes = provider.fetch_result(task_id)
-        try:\n            quality = inspect_image_bytes(image_bytes)\n        except ImageQualityError as exc:\n            raise AssetPipelineError(f"Scene {scene.shot_number} failed technical image QA: {exc}") from exc\n        path = _store_image(image_bytes, directory, job_id, scene.shot_number)\n        asset = AssetRecord(
+        try:
+            quality = inspect_image_bytes(image_bytes)
+        except ImageQualityError as exc:
+            raise AssetPipelineError(f"Scene {scene.shot_number} failed technical image QA: {exc}") from exc
+        path = _store_image(image_bytes, directory, job_id, scene.shot_number)
+        asset = AssetRecord(
             job_id=job_id,
             story_draft_id=draft.id,
             asset_type="image_file",
             prompt_or_description=str(path),
+            shot_number=scene.shot_number,
+            sha256=quality["sha256"],
+            byte_size=quality["byte_size"],
+            image_width=quality["width"],
+            image_height=quality["height"],
+            quality_status=quality["quality_status"],
+            quality_notes=quality["quality_notes"],
             provenance=AssetProvenance(
                 source="Cloudflare Workers AI hosted inference",
                 rights_holder="Unknown",
