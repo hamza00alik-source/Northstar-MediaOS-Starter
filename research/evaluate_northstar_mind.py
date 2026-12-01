@@ -11,12 +11,8 @@ import torch
 
 try:
     from .northstar_mind import load_checkpoint
-except ImportError:  # Support direct execution as a research script.
-    try:
-    from .northstar_mind import load_checkpoint
 except ImportError:  # Support direct execution as `python research/evaluate_northstar_mind.py`.
     from northstar_mind import load_checkpoint
-
 
 def evaluate(model, data: bytes, stride: int | None = None) -> float:
     """Return token-weighted next-byte cross-entropy over the full corpus.
