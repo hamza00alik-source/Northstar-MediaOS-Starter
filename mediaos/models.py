@@ -108,6 +108,13 @@ class AssetRecord(BaseModel):
     story_draft_id: Optional[UUID] = None
     asset_type: str = "visual_prompt"
     prompt_or_description: str
+    shot_number: Optional[int] = None
+    sha256: Optional[str] = None
+    byte_size: Optional[int] = None
+    image_width: Optional[int] = None
+    image_height: Optional[int] = None
+    quality_status: str = "not_checked"
+    quality_notes: str = ""
     provenance: AssetProvenance
     approval: ApprovalState = ApprovalState.PENDING
     created_at: datetime = Field(default_factory=now_utc)
