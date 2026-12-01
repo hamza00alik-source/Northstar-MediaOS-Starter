@@ -6,8 +6,8 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v1.2.1
-MediaOS adds conservative visual-signal inspection, resumable scene generation and a fail-closed Agnes local-service HTTP adapter. The adapter is tested but not connected to the production scheduler and remains disabled. See docs/VISUAL_INSPECTION.md and docs/AGNES_INTEGRATION.md.
+## Current milestone — v1.3.0
+MediaOS adds conservative visual-signal inspection, resumable scene generation, persisted Agnes scene-task orchestration, task polling, MP4 assembly and burned-in script captions. The Agnes path remains fail-closed and disabled until upstream terms, commercial rights and explicit approval are confirmed. See docs/VISUAL_INSPECTION.md and docs/AGNES_INTEGRATION.md.
 
 ## Production orchestration
 POST /orchestration/runs creates one local story draft, production job and visual prompt plan. Runs pause for human story approval. Advancing local stages does not call a provider. Read and advance runs through the orchestration endpoints.
@@ -42,9 +42,9 @@ training run, held-out evaluation and human quality review are still required.
 See `research/NORTHSTAR_MIND.md`. No paid compute or external model service is enabled.
 
 ## Provider safety
-The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are integration code only and blocked by default. Agnes must run separately on loopback; MediaOS does not store its API key. The Agnes adapter has unit tests but is not yet wired into persisted multi-scene orchestration, polling, recovery or rendering. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
+The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are blocked by default. Agnes must run separately on loopback; MediaOS does not store its API key. The Agnes adapter is connected to persisted multi-scene task orchestration, polling, clip downloads, FFmpeg assembly and SRT caption burn-in. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
 
 ## Limitations and security
-The story engine is template-based, not a trained language model. Visual inspection uses basic image statistics, not a vision-language model. It cannot reliably detect wrong products, hallucinated scenes, text artifacts, brand misuse, factual errors or aesthetic problems. Human visual and rights review remain mandatory. The local renderer creates still-image motion graphics, not genuine AI-generated video.
+The story engine is template-based, not a trained language model. Visual inspection uses basic image statistics, not a vision-language model. It cannot reliably detect wrong products, hallucinated scenes, text artifacts, brand misuse, factual errors or aesthetic problems. Human visual and rights review remain mandatory. The local still-image renderer creates motion graphics, not genuine AI-generated video. The Agnes route can assemble genuine AI-generated clips when a separately running Agnes service is explicitly enabled. The assembled result has script captions but no synthesized narration yet; audio generation remains pending.
 
 The API has no authentication and must only be run in a trusted local environment; do not expose it to the public internet.
