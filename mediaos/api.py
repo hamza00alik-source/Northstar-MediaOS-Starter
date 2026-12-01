@@ -21,6 +21,7 @@ from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorker
 from mediaos.image_quality import ImageQualityError, inspect_image_file
 from mediaos.agnes_video import AgnesBlocked, AgnesServiceError, AgnesVideoClient
 from mediaos.video_assembly import VideoAssemblyError, assemble_video_clips, write_subtitles
+from mediaos.video_quality import inspect_video_file
 
 app = FastAPI(title="MediaOS", version="1.5.0",
               description="Independent AI media production control plane")
@@ -355,6 +356,7 @@ def poll_run_video(run_id: UUID):
                     ]
                     if not existing:
                         data_hash = hashlib.sha256(data).hexdigest()
+                        video_report = inspect_video_file(final_path, expected_audio=True)
                         store.save("assets", AssetRecord(
                             job_id=run.job_id,
                             story_draft_id=run.story_draft_id,
@@ -362,8 +364,8 @@ def poll_run_video(run_id: UUID):
                             prompt_or_description=str(final_path),
                             sha256=data_hash,
                             byte_size=len(data),
-                            quality_status="not_checked",
-                            quality_notes="Agnes manuscript output includes synthesized narration and subtitles; creative and rights review still required.",
+                            quality_status=video_report["quality_status"],
+                            quality_notes=video_report["quality_notes"] + " Human creative, factuality and rights review is still required.",
                             provenance={
                                 "source": "Agnes Video Generator hosted video and TTS pipeline",
                                 "rights_holder": "Unverified",
