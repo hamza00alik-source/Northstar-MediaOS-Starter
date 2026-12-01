@@ -18,3 +18,7 @@ Jobs have explicit states, timestamps and error messages. Retries are bounded. C
 
 ## Production preparation and approval gate
 Story drafts have explicit draft/approved/rejected states. Production jobs move through a finite state machine (draft, queued, preparing, review, approved, completed, failed, cancelled). Every transition is stored as a job event. Assets carry provenance and separate publication/training permissions; assets must be approved before a job can enter review. Approval does not publish or trigger a paid provider.
+
+
+## Local visual rendering
+Approved storyboards can be rendered from locally supplied still images using FFmpeg. The renderer produces a vertical or landscape MP4 plus an SRT subtitle sidecar, and can include a supplied voiceover file. The API checks that all image/audio assets are registered, rights-reviewed, publication-approved, and attached to a job in the preparing state. This is a motion-graphics fallback, not generated AI video. No remote provider is called.
