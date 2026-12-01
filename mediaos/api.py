@@ -4,12 +4,13 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, RightsStatus, StoryDraft, StoryIdea
-from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert_provider_allowed
+from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
+from mediaos.visual_planning import build_visual_plan
 
-app = FastAPI(title="MediaOS", version="0.5.0",
+app = FastAPI(title="MediaOS", version="0.6.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -21,6 +22,10 @@ class ProviderCheck(BaseModel):
     user_approved: bool = False
 
 
+class VisualPlanRequest(BaseModel):
+    visual_style: str = Field(default="Premium documentary product cinematography, photorealistic, natural materials, credible geography, restrained color grading, soft directional light, high detail, no text, no logos, no watermark.", min_length=1, max_length=1000)
+
+
 class StoryGenerationRequest(BaseModel):
     product_id: UUID
     campaign_id: UUID | None = None
@@ -30,7 +35,28 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.5.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.6.0", "storage": "sqlite"}
+
+
+@app.get("/providers")
+def list_providers():
+    """Only verified, implemented providers may be listed as available."""
+    return {
+        "providers": [],
+        "message": "No image or video generation provider is currently verified or enabled.",
+        "generation_enabled": False,
+    }
+
+
+@app.post("/visual-plans/{draft_id}")
+def create_visual_plan(draft_id: UUID, request: VisualPlanRequest):
+    draft = store.get("drafts", draft_id)
+    if not draft:
+        raise HTTPException(status_code=404, detail="Story draft not found")
+    try:
+        return build_visual_plan(draft, request.visual_style)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/products", response_model=Product)
