@@ -147,3 +147,23 @@ class ProductionRun(BaseModel):
     blocker: str = "Human story approval required"
     created_at: datetime = Field(default_factory=now_utc)
     updated_at: datetime = Field(default_factory=now_utc)
+
+
+
+class ModelBenchmark(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    model_id: str
+    benchmark_name: str = "himalayan-pink-salt-20-30s"
+    prompt: str = "Create an accurate, premium 20-30 second product story about Himalayan pink salt from Pakistan. No invented certifications, health claims, labels or logos."
+    checkpoint: str = ""
+    status: str = "planned"
+    output_sha256: Optional[str] = None
+    output_evidence_verified: bool = False
+    hardware: dict = Field(default_factory=dict)
+    runtime_seconds: Optional[float] = None
+    scores: dict[str, int] = Field(default_factory=dict)
+    reviewer_notes: str = ""
+    publication_allowed: bool = False
+    training_allowed: bool = False
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
