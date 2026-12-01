@@ -9,6 +9,10 @@ MediaOS uses replaceable model providers and does not claim to own a video found
 ## Current milestone — v1.4.0
 MediaOS now supports two gated Agnes video paths: per-scene AI clips with persisted task tracking and FFmpeg assembly, or a manuscript workflow that submits the approved Northstar script for AI scenes, TTS narration and subtitles. A local background poller can complete tasks without repeated manual polling. All provider and TTS calls remain disabled until separate service terms, commercial rights and explicit approval are confirmed. See docs/AGNES_INTEGRATION.md.
 
+## Open model evaluation
+
+See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled.
+
 ## Production orchestration
 POST /orchestration/runs creates one local story draft, production job and visual prompt plan. Runs pause for human story approval. Advancing local stages does not call a provider. Read and advance runs through the orchestration endpoints.
 
