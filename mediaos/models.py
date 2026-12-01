@@ -162,6 +162,8 @@ class ModelBenchmark(BaseModel):
     hardware: dict = Field(default_factory=dict)
     runtime_seconds: Optional[float] = None
     scores: dict[str, int] = Field(default_factory=dict)
+    weighted_score: Optional[float] = None
+    quality_screen: str = "not_scored"
     reviewer_notes: str = ""
     publication_allowed: bool = False
     training_allowed: bool = False
