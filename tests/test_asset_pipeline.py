@@ -1,13 +1,11 @@
-import base64
+from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from PIL import Image
 
-from mediaos.asset_pipeline import (
-    AssetPipelineError,
-    generate_scene_assets,
-    prepare_scene_tasks,
-)
+from mediaos.asset_pipeline import AssetPipelineError, generate_scene_assets, prepare_scene_tasks
 from mediaos.models import ApprovalState, Product, StoryDraft, StoryboardShot, RightsStatus
 
 
@@ -24,8 +22,10 @@ def draft():
 
 
 def png_bytes():
-    # Valid PNG signature; the pipeline validates the container signature, not full decoding.
-    return b"\x89PNG\r\n\x1a\n" + b"mock-png-payload"
+    image = Image.new("RGB", (512, 512), (180, 160, 130))
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 class FakeProvider:
@@ -50,20 +50,23 @@ def test_prepare_scene_tasks_is_prompt_only():
     assert "Salt crystals macro" in plan.scenes[0].prompt
 
 
-def test_generation_saves_pending_assets_with_unreviewed_rights(tmp_path):
+def test_generation_saves_qa_passed_pending_assets(tmp_path):
     provider = FakeProvider()
     records = generate_scene_assets(draft(), uuid4(), provider, tmp_path)
     assert len(records) == 2
     assert len(provider.calls) == 2
     for record in records:
-        path = __import__("pathlib").Path(record.prompt_or_description)
+        path = Path(record.prompt_or_description)
         assert path.is_file()
-        assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         assert record.asset_type == "image_file"
         assert record.approval == ApprovalState.PENDING
         assert record.provenance.status == RightsStatus.UNREVIEWED
         assert record.provenance.publication_allowed is False
         assert record.provenance.training_allowed is False
+        assert record.quality_status == "passed"
+        assert record.image_width == 512 and record.image_height == 512
+        assert len(record.sha256) == 64
+        assert record.shot_number in {1, 2}
 
 
 def test_invalid_image_is_rejected(tmp_path):
@@ -71,7 +74,7 @@ def test_invalid_image_is_rejected(tmp_path):
         def fetch_result(self, job_id):
             return b"not-an-image"
 
-    with pytest.raises(AssetPipelineError, match="unsupported or invalid"):
+    with pytest.raises(AssetPipelineError, match="technical image QA"):
         generate_scene_assets(draft(), uuid4(), BadProvider(), tmp_path)
 
 
