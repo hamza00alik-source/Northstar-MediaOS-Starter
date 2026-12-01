@@ -22,6 +22,9 @@ A manual Kaggle notebook for a single CogVideoX-2B pink-salt sample is available
 
 See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled. The machine-readable, fail-closed candidate list is [`research/model_registry.json`](research/model_registry.json); all model and execution-engine entries remain disabled.
 
+## Production verification
+A local simulated HTTP contract test now exercises the real Agnes adapter through manuscript submission, task polling, MP4-shaped download, asset registration, idempotent polling and the human rights gate. It does not contact Agnes or generate real media. See [`docs/PRODUCTION_VERIFICATION.md`](docs/PRODUCTION_VERIFICATION.md) for the evidence boundary and real-production acceptance checklist. The first genuine AI video still requires an explicitly authorized, terms-reviewed provider run and human output inspection.
+
 ## Production orchestration
 POST /orchestration/runs creates one local story draft, production job and visual prompt plan. Runs pause for human story approval. Advancing local stages does not call a provider. Read and advance runs through the orchestration endpoints.
 
