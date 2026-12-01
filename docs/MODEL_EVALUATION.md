@@ -6,6 +6,10 @@
 
 > Engineering screening, not legal advice. Re-check the exact checkpoint card, license file, acceptable-use policy, hosted-service terms and territory restrictions before commercial deployment. Code license and model-weight license are separate.
 
+## Important distinction: open source vs open weights
+
+A public GitHub repository and downloadable weights do not automatically make a model fully open source. For Northstar, we record application code license and model-weight license separately. Apache-2.0/MIT checkpoints are the easiest starting point; community licenses such as Skywork, LTX and Hunyuan require their own commercial, territory and downstream-use review. A model may publish inference code and weights without publishing its complete training dataset or training pipeline. Do not describe every entry in this register as OSI-approved open source.
+
 ## Executive decision
 
 1. Keep Agnes as one replaceable hosted workflow adapter, not the platform foundation.
