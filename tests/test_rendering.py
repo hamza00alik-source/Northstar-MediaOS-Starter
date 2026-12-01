@@ -1,4 +1,5 @@
 from pathlib import Path
+from PIL import Image
 
 import pytest
 from fastapi.testclient import TestClient
@@ -76,6 +77,7 @@ def test_renderer_builds_mp4_and_srt_with_ffmpeg(tmp_path, monkeypatch):
 
 def test_render_api_requires_registered_rights_approved_assets(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", Repository(tmp_path / "api.sqlite3"))
+    monkeypatch.setenv("MEDIAOS_ASSET_DIR", str(tmp_path))
     monkeypatch.setattr(api, "render_storyboard", lambda draft, paths, output, voice, **kwargs: {
         "output_path": output, "subtitle_path": str(tmp_path / "render.srt"),
         "duration_seconds": draft.target_duration_seconds, "resolution": "1080x1920",
@@ -91,14 +93,17 @@ def test_render_api_requires_registered_rights_approved_assets(tmp_path, monkeyp
     scene_paths = []
     for index, shot in enumerate(draft["storyboard"]):
         path = tmp_path / f"scene-{index}.png"
-        path.write_bytes(b"placeholder")
+        Image.new("RGB", (512, 512), (120, 100, 80)).save(path, format="PNG")
         scene_paths.append(str(path))
         asset = {
             "job_id": job["id"], "story_draft_id": draft["id"], "asset_type": "image_file",
+            "shot_number": shot["shot_number"],
             "prompt_or_description": str(path), "approval": "approved",
             "provenance": {"source": "Original operator-provided image", "licence_basis": "owned", "publication_allowed": True, "training_allowed": False, "status": "approved"}
         }
-        assert client.post("/assets", json=asset).status_code == 200
+        registered = client.post("/assets", json=asset)
+        assert registered.status_code == 200
+        assert client.post(f"/assets/{registered.json()['id']}/quality-check").status_code == 200
     response = client.post(f"/jobs/{job['id']}/render", json={
         "story_draft_id": draft["id"], "image_paths": scene_paths,
         "output_path": str(tmp_path / "final.mp4")
