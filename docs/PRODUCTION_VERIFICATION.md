@@ -19,6 +19,12 @@ The test verifies:
 
 This is a contract/integration test only. The local server returns a deliberately fake MP4-shaped byte payload. It does not contain decodable frames, synthesized speech, subtitles or AI-generated scenes. Passing this test proves request/response wiring and state handling, not media quality, real Agnes compatibility beyond the tested contract, commercial rights or successful external generation.
 
+## Automated technical video probe
+
+Completed narrated videos and assembled silent-scene videos now pass through `mediaos/video_quality.py`. When FFprobe is available, MediaOS records whether the container can be probed, whether a video stream exists, duration, dimensions, codec, frame rate and audio-stream presence. The narrated workflow expects audio; the silent-scene workflow expects no audio. A missing FFprobe binary is reported as `unavailable`, never as a pass. A failed probe does not mean the creative review is complete, and a passing probe does not establish semantic quality, subtitle accuracy, synchronization, rights or commercial eligibility.
+
+Tests cover missing FFprobe, an invalid container, valid stream metadata and missing expected audio.
+
 ## Real production acceptance gate
 
 A real first production cycle is accepted only after all of the following are independently observed:
