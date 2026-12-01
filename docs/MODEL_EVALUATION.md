@@ -60,6 +60,20 @@
 ### Output ownership
 A model license may say the provider claims no ownership in outputs, but this does not guarantee that generated content is non-infringing, factually correct, or safe for every market. Northstar must retain provenance, product fact checks, human review and customer rights checks.
 
+## Additional video candidates added in the second research pass
+
+These candidates are now included in `research/model_registry.json`. They are desk-researched only and remain disabled.
+
+| Candidate | License position | Hardware / capability | Northstar assessment |
+|---|---|---|---|
+| SkyReels-V2 1.3B Diffusion-Forcing | Skywork Community License; the project says commercial use is supported, but this is not Apache/MIT and the full terms need review. | Official README reports about 14.7GB peak VRAM at 540p for the 1.3B variant; supports long video extension and image-to-video workflows. | Worth a later GPU test; licensing terms need a separate legal review. |
+| Step-Video-TI2V 30B | MIT license is shown by the official Hugging Face model card and repository code license; verify exact checkpoint artifacts. | 30B parameters; official inference examples rely on multi-GPU deployment, with more than four GPUs in the documented remote setup. | Not a practical first candidate for a low-cost experiment. |
+| Mochi 1 | Apache-2.0. | 10B parameters; official implementation needs about 60GB VRAM on one GPU. ComfyUI optimizations may reduce this below 20GB, but this must be tested; initial preview is 480p. | Strong license simplicity, but not an entry-level hardware target. |
+
+Sources: [SkyReels-V2 repository](https://github.com/SkyworkAI/SkyReels-V2), [Skywork Community License](https://github.com/SkyworkAI/Skywork/blob/main/Skywork%20Community%20License.pdf), [Step-Video-TI2V repository](https://github.com/stepfun-ai/Step-Video-TI2V), [Step-Video-TI2V model card](https://huggingface.co/stepfun-ai/stepvideo-ti2v), [Mochi repository](https://github.com/genmoai/mochi).
+
+**Updated shortlist:** CogVideoX-2B remains the first low-memory test; SkyReels-V2 1.3B is the next interesting video candidate if a 16GB-class GPU runtime becomes available; Wan2.2-TI2V-5B remains the higher-quality 24GB comparison; LTX-2.5 remains the native audio/video comparison for 32GB+ hardware. Step-Video-TI2V and full Mochi are currently lower priority because of compute demands.
+
 ## What is genuinely free today?
 
 | Option | No model/API bill? | What is still needed? | Status |
