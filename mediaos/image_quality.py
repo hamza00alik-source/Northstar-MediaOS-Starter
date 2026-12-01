@@ -57,4 +57,6 @@ def inspect_image_file(path: str | Path) -> dict:
     file_path = Path(path).expanduser()
     if not file_path.is_file():
         raise ImageQualityError("Image file does not exist.")
+    if file_path.stat().st_size > MAX_BYTES:
+        raise ImageQualityError(f"Image exceeds the {MAX_BYTES // (1024 * 1024)} MB limit.")
     return inspect_image_bytes(file_path.read_bytes())
