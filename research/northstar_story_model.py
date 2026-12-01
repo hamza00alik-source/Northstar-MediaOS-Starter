@@ -6,7 +6,6 @@ It learns weights from human-rated story examples using pure Python.
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 from typing import Iterable
@@ -42,13 +41,16 @@ def extract_features(text: str) -> list[float]:
 
 
 class StoryScoreModel:
-    def __init__(self, weights: list[float] | None = None, bias: float = 50.0):
+    def __init__(self, weights: list[float] | None = None, bias: float = 50.0, trained: bool = False):
         self.weights = list(weights or [0.0] * len(FEATURE_NAMES))
         self.bias = float(bias)
+        self.trained = bool(trained)
         if len(self.weights) != len(FEATURE_NAMES):
             raise ValueError("Invalid model weight count")
 
     def predict(self, text: str) -> dict:
+        if not self.trained:
+            raise RuntimeError("StoryScore has not been trained on human-rated examples yet")
         features = extract_features(text)
         raw = self.bias + sum(w * x for w, x in zip(self.weights, features))
         score = max(0.0, min(100.0, raw))
@@ -63,7 +65,7 @@ class StoryScoreModel:
     def save(self, path: str | Path) -> None:
         Path(path).write_text(json.dumps({
             "model": "Northstar StoryScore", "version": MODEL_VERSION,
-            "feature_names": FEATURE_NAMES, "weights": self.weights, "bias": self.bias,
+            "feature_names": FEATURE_NAMES, "weights": self.weights, "bias": self.bias, "trained": self.trained,
         }, indent=2), encoding="utf-8")
 
     @classmethod
@@ -71,7 +73,7 @@ class StoryScoreModel:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if tuple(data.get("feature_names", ())) != FEATURE_NAMES:
             raise ValueError("Model feature schema mismatch")
-        return cls(data["weights"], data["bias"])
+        return cls(data["weights"], data["bias"], data.get("trained", False))
 
 
 def train(rows: Iterable[tuple[str, float]], epochs: int = 2500, learning_rate: float = 0.025,
@@ -91,4 +93,4 @@ def train(rows: Iterable[tuple[str, float]], epochs: int = 2500, learning_rate: 
             bias -= learning_rate * error
             for i, value in enumerate(x):
                 weights[i] -= learning_rate * (error * value + l2 * weights[i])
-    return StoryScoreModel(weights, bias)
+    return StoryScoreModel(weights, bias, trained=True)
