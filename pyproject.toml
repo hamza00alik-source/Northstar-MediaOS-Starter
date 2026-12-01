@@ -23,3 +23,6 @@ testpaths = ["tests"]
 
 [tool.setuptools]
 packages = ["mediaos", "research"]
+
+[tool.setuptools.package-data]
+research = ["*.json"]
