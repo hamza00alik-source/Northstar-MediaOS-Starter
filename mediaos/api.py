@@ -393,6 +393,8 @@ def _poll_video_worker(run_id: UUID, max_wait_seconds: int, poll_interval_second
         except HTTPException as exc:
             run = store.get("runs", run_id)
             if run:
+                if run.video_generation_status in {"assembly_failed", "failed"}:
+                    return
                 run.blocker = f"Background polling stopped: {exc.detail}"[:1000]
                 run.video_generation_status = "polling_blocked"
                 run.updated_at = now_utc()
