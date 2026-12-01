@@ -22,4 +22,4 @@ training = ["torch>=2.2"]
 testpaths = ["tests"]
 
 [tool.setuptools]
-packages = ["mediaos"]
+packages = ["mediaos", "research"]
