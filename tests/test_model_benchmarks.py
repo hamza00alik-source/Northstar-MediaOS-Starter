@@ -51,6 +51,8 @@ def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     })
     assert score.status_code == 200
     assert score.json()["scores"]["product_truth"] == 5
+    assert score.json()["weighted_score"] is not None
+    assert score.json()["quality_screen"] == "pass_pending_human_review"
     assert score.json()["output_evidence_verified"] is False
     assert client.get("/benchmarks").json()[0]["reviewer_notes"].startswith("Desk-scored")
 
@@ -63,3 +65,21 @@ def test_comfyui_status_endpoint_is_disabled_without_environment_approval(tmp_pa
     assert response.json()["execution_enabled"] is False
     assert response.json()["workflow_submission_enabled"] is False
     assert response.json()["blocked"] is True
+
+
+
+def test_low_product_truth_or_license_score_fails_quality_screen(tmp_path, monkeypatch):
+    client = isolated_client(tmp_path, monkeypatch)
+    created = client.post("/benchmarks", json={"model_id": "cogvideox-2b"}).json()
+    scores = {
+        "product_truth": 2, "prompt_adherence": 4, "motion_quality": 4,
+        "continuity": 4, "artifacts": 4, "audio": 4,
+        "duration_orientation": 4, "runtime_repeatability": 4, "license_clarity": 2
+    }
+    response = client.post(f"/benchmarks/{created['id']}/score", json={
+        "output_sha256": "b" * 64, "scores": scores
+    })
+    assert response.status_code == 200
+    assert response.json()["quality_screen"] == "review_required"
+    assert response.json()["publication_allowed"] is False
+    assert response.json()["training_allowed"] is False
