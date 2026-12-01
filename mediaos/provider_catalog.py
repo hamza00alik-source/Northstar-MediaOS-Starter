@@ -5,6 +5,19 @@ from mediaos.providers import CostClass, ProviderDescriptor
 
 CANDIDATES = [
     ProviderDescriptor(
+        provider_id="agnes-local-service",
+        media_type="video",
+        availability="adapter_only_blocked_pending_terms_and_local_service",
+        cost=CostClass.UNKNOWN,
+        terms_reviewed=False,
+        commercial_use_allowed=False,
+        notes=(
+            "Tested local HTTP adapter for Agnes Video Generator. Agnes runs separately on "
+            "loopback and manages its own upstream API key. No live tasks are submitted by "
+            "MediaOS; end-to-end orchestration is not yet connected."
+        ),
+    ),
+    ProviderDescriptor(
         provider_id="cloudflare-workers-ai-flux-schnell",
         media_type="image",
         availability="candidate_blocked_pending_service_terms",
