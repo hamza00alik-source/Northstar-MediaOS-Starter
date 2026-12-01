@@ -34,6 +34,8 @@ The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another l
 - `/story-engine/generate` — generate saved script/storyboard drafts
 - `/story-engine/drafts` — list generated drafts, optionally filtered by product_id
 - `/visual-plans/{draft_id}` — create scene-by-scene image prompts and continuity guidance
+- `/jobs/{job_id}/generate-images` — gated scene image generation; disabled until provider approval
+- `/assets/{asset_id}/approval` — explicit image-asset and publication-rights review
 - `/providers` — list provider candidates (currently none enabled)
 - `/providers/{provider_id}/check` — cost, terms and commercial-rights policy gate
 - `/jobs` and `/assets` — production workflow and asset provenance
