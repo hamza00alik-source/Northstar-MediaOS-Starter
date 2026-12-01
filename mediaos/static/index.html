@@ -22,7 +22,7 @@ button.secondary{background:#253750;color:var(--ink)}button:disabled{opacity:.5;
 footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 </style></head>
 <body>
-<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.1.0 · Internal working name</div></header>
+<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.2.1 · Internal working name</div></header>
 <main>
 <div id="notice" role="status" aria-live="polite"></div>
 <div class="grid">
@@ -43,7 +43,7 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 <div class="muted">Jobs start as drafts. Move them through queued and preparing when ready for production.</div></section>
 <section class="card"><h2>4 · Automated production run</h2><button id="createRun">Build production plan</button><p class="muted">Creates a story, visual prompts and job locally. Pauses for story approval; no provider calls or rendering.</p></section>
 <section class="card"><h2>5 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
-<p class="muted">Provider generation remains disabled by default. No publish or paid actions are available here.</p></section>
+<p class="muted">Provider generation remains disabled by default. Agnes integration is adapter-only and not yet connected to this dashboard. No publish or paid actions are available here.</p></section>
 </div>
 <div class="grid" style="margin-top:14px">
 <section class="card"><h2>Production runs</h2><div id="runs" class="muted">No runs yet.</div></section>
