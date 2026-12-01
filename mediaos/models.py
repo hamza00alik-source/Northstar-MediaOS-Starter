@@ -4,10 +4,8 @@ from typing import Optional
 from uuid import UUID, uuid4
 from pydantic import BaseModel, Field
 
-
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
-
 
 class ApprovalState(str, Enum):
     DRAFT = "draft"
@@ -15,19 +13,16 @@ class ApprovalState(str, Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
 
-
 class ProviderCost(str, Enum):
     FREE = "free"
     PAID = "paid"
     UNKNOWN = "unknown"
-
 
 class RightsStatus(str, Enum):
     UNREVIEWED = "unreviewed"
     APPROVED = "approved"
     RESTRICTED = "restricted"
     REJECTED = "rejected"
-
 
 class Product(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -36,7 +31,6 @@ class Product(BaseModel):
     market: str = "global"
     verified_facts: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now_utc)
-
 
 class Campaign(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -47,7 +41,6 @@ class Campaign(BaseModel):
     status: ApprovalState = ApprovalState.DRAFT
     created_at: datetime = Field(default_factory=now_utc)
 
-
 class StoryIdea(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     product_id: UUID
@@ -57,14 +50,12 @@ class StoryIdea(BaseModel):
     audience: str = "general"
     status: ApprovalState = ApprovalState.DRAFT
 
-
 class StoryboardShot(BaseModel):
     shot_number: int
     start_seconds: int
     duration_seconds: int
     voiceover: str
     visual_prompt: str
-
 
 class StoryDraft(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -81,7 +72,6 @@ class StoryDraft(BaseModel):
     status: ApprovalState = ApprovalState.DRAFT
     created_at: datetime = Field(default_factory=now_utc)
 
-
 class AssetProvenance(BaseModel):
     source: str
     rights_holder: Optional[str] = None
@@ -91,7 +81,6 @@ class AssetProvenance(BaseModel):
     status: RightsStatus = RightsStatus.UNREVIEWED
     notes: str = ""
 
-
 class ProductionJob(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     product_id: UUID
@@ -100,7 +89,6 @@ class ProductionJob(BaseModel):
     status: str = "draft"
     created_at: datetime = Field(default_factory=now_utc)
     error: Optional[str] = None
-
 
 class AssetRecord(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -115,10 +103,11 @@ class AssetRecord(BaseModel):
     image_height: Optional[int] = None
     quality_status: str = "not_checked"
     quality_notes: str = ""
+    visual_inspection_status: str = "not_checked"
+    visual_flags: list[str] = Field(default_factory=list)
     provenance: AssetProvenance
     approval: ApprovalState = ApprovalState.PENDING
     created_at: datetime = Field(default_factory=now_utc)
-
 
 class JobEvent(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -127,7 +116,6 @@ class JobEvent(BaseModel):
     to_status: str
     note: str = ""
     created_at: datetime = Field(default_factory=now_utc)
-
 
 class ProductionRun(BaseModel):
     id: UUID = Field(default_factory=uuid4)
