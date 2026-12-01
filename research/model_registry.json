@@ -27,7 +27,7 @@
       "commercial_use": "permissive_license_subject_to_review",
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Official model card reports Diffusers FP16 from 4GB and INT8 from 3.6GB with optimizations; actual use varies by GPU/architecture and the low figures are not validated across devices. T4-class quantized inference is documented. About 6 seconds at 8fps, 720x480, English prompts. Kaggle notebook prepared for manual smoke test; no run yet.",
+      "hardware_notes": "Current Hugging Face Diffusers documentation reports about 12.5GB VRAM for optimized FP16 inference and 7.8GB for INT8 on the documented test setup; optimization measurements are not validated across all GPU architectures. Sequential CPU offload can reduce memory below 4GB but is very slow. T4-class quantized inference is documented; test on the actual free Kaggle runtime. About 6 seconds at 8fps, 720x480, English prompts.",
       "evaluation_priority": 1,
       "enabled": false,
       "generation_allowed": false,
