@@ -36,4 +36,4 @@ jobs:
           pip install -e ".[dev]"
           pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Test Northstar Mind on CPU
-        run: pytest -q tests/test_northstar_mind.py tests/test_evaluate_northstar_mind.py tests/test_train_northstar_mind.py
+        run: pytest -q tests/test_northstar_mind.py tests/test_evaluate_northstar_mind.py tests/test_train_northstar_mind.py tests/test_compare_mind_baselines.py
