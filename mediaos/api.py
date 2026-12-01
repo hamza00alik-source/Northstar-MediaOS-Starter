@@ -956,11 +956,12 @@ def render_job(job_id: UUID, request: RenderRequest):
 
 
 # Model catalogue and benchmark endpoints are metadata-only. They never invoke inference.
-BENCHMARK_SCORE_KEYS = {
-    "product_truth", "prompt_adherence", "motion_quality", "continuity",
-    "artifacts", "audio", "duration_orientation", "runtime_repeatability",
-    "license_clarity",
+BENCHMARK_SCORE_WEIGHTS = {
+    "product_truth": 20, "prompt_adherence": 15, "motion_quality": 15,
+    "continuity": 10, "artifacts": 10, "audio": 10,
+    "duration_orientation": 5, "runtime_repeatability": 5, "license_clarity": 10,
 }
+BENCHMARK_SCORE_KEYS = set(BENCHMARK_SCORE_WEIGHTS)
 
 
 class BenchmarkCreateRequest(BaseModel):
@@ -1064,6 +1065,15 @@ def score_model_benchmark(benchmark_id: UUID, request: BenchmarkScoreRequest):
     # The API records the supplied digest but does not possess the file to verify it.
     record.output_evidence_verified = False
     record.scores = request.scores
+    record.weighted_score = round(sum(request.scores[key] * weight for key, weight in BENCHMARK_SCORE_WEIGHTS.items()) / 100, 2)
+    # A screen is not a legal approval: unresolved rights always remain a separate human gate.
+    record.quality_screen = (
+        "pass_pending_human_review"
+        if request.scores["product_truth"] >= 4
+        and request.scores["prompt_adherence"] >= 3
+        and request.scores["license_clarity"] >= 4
+        else "review_required"
+    )
     record.reviewer_notes = request.reviewer_notes
     record.runtime_seconds = request.runtime_seconds
     record.status = "scored_unverified_output"
