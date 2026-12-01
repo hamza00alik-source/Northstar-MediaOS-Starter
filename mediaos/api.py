@@ -1,11 +1,13 @@
 import os
+from uuid import UUID
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from mediaos.models import Campaign, Product, ProductionJob, StoryIdea
+from pydantic import BaseModel, Field
+from mediaos.models import Campaign, Product, ProductionJob, StoryDraft, StoryIdea
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert_provider_allowed
 from mediaos.repository import Repository
+from mediaos.story_engine import generate_distinct_stories
 
-app = FastAPI(title="MediaOS", version="0.2.0",
+app = FastAPI(title="MediaOS", version="0.3.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -17,9 +19,16 @@ class ProviderCheck(BaseModel):
     user_approved: bool = False
 
 
+class StoryGenerationRequest(BaseModel):
+    product_id: UUID
+    campaign_id: UUID | None = None
+    count: int = Field(default=3, ge=1, le=12)
+    duration_seconds: int = Field(default=25, ge=5, le=180)
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.2.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.3.0", "storage": "sqlite"}
 
 
 @app.post("/products", response_model=Product)
@@ -56,6 +65,32 @@ def create_story(story: StoryIdea):
 @app.get("/stories", response_model=list[StoryIdea])
 def list_stories():
     return store.list("stories")
+
+
+@app.post("/story-engine/generate", response_model=list[StoryDraft])
+def generate_stories(request: StoryGenerationRequest):
+    product = store.get("products", request.product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if request.campaign_id:
+        campaign = store.get("campaigns", request.campaign_id)
+        if not campaign or campaign.product_id != product.id:
+            raise HTTPException(status_code=404, detail="Campaign not found for this product")
+    existing = [draft for draft in store.list("drafts") if draft.product_id == product.id]
+    try:
+        drafts = generate_distinct_stories(product, request.count, request.duration_seconds,
+                                           existing, request.campaign_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    for draft in drafts:
+        store.save("drafts", draft)
+    return drafts
+
+
+@app.get("/story-engine/drafts", response_model=list[StoryDraft])
+def list_story_drafts(product_id: UUID | None = None):
+    drafts = store.list("drafts")
+    return [draft for draft in drafts if product_id is None or draft.product_id == product_id]
 
 
 @app.post("/jobs", response_model=ProductionJob)
