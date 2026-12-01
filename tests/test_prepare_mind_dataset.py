@@ -86,7 +86,7 @@ def test_builder_supports_explicit_source_rotating_fold(tmp_path):
     source_dir.mkdir()
     rows = []
     for i in range(3):
-        content = (f"Approved Northstar source {i}. " * 30).encode()
+        content = (f"Approved Northstar source {i}. " * 100).encode()
         (source_dir / f"src{i}.txt").write_bytes(content)
         rows.append({
             "source_id": f"src{i}",
