@@ -15,6 +15,9 @@ MediaOS exposes `GET /execution/comfyui/status` and a mobile dashboard status in
 ## Model registry and benchmark API
 The read-only model catalogue is available at `GET /models` and `GET /models/{model_id}`. `POST /models/{model_id}/eligibility-check` is a dry-run fail-closed policy check and never starts inference. Create and list persistent benchmark records at `POST /benchmarks` and `GET /benchmarks`; score records at `POST /benchmarks/{id}/score` with a SHA-256 digest of the output. The API records the supplied digest but does not verify the file bytes; `output_evidence_verified` therefore remains false. Benchmark records calculate a weighted score (1–5) and a quality screen from the fixed rubric. The screen is only a triage aid; it cannot grant publication or training rights. Supplied output hashes are recorded but not independently verified. No model execution is wired to these endpoints.
 
+## Free GPU experiment path
+A manual Kaggle notebook for a single CogVideoX-2B pink-salt sample is available at [`notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb`](notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb). Read [`docs/FREE_GPU_PATH.md`](docs/FREE_GPU_PATH.md) first. It does not auto-run, use credentials, or switch to paid compute; free accelerator availability must be checked by the user.
+
 ## Open model evaluation
 
 See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled. The machine-readable, fail-closed candidate list is [`research/model_registry.json`](research/model_registry.json); all model and execution-engine entries remain disabled.
