@@ -10,11 +10,7 @@ def client_for(tmp_path, monkeypatch):
 
 def test_draft_requires_explicit_approval(tmp_path, monkeypatch):
     client = client_for(tmp_path, monkeypatch)
-    product = client.post("/products", json={"name": "Salt"}).json()
-    draft = client.post("/story-engine/generate", json={
-        "product_id": product["id"], "count": 1
-    }).json()[0] if False else None
-    # The story engine intentionally refuses products without verified facts.
+    # The story engine requires operator-supplied verified facts.
     product = client.post("/products", json={"name": "Salt", "verified_facts": ["Mined in Pakistan"]}).json()
     draft = client.post("/story-engine/generate", json={"product_id": product["id"], "count": 1}).json()[0]
     assert draft["status"] == "draft"
