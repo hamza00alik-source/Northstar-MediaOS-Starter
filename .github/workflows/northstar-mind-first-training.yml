@@ -10,6 +10,7 @@ on:
       - "research/prepare_mind_dataset.py"
       - "research/train_northstar_mind.py"
       - "research/evaluate_northstar_mind.py"
+      - "research/compare_mind_baselines.py"
       - "research/northstar_mind.py"
 
 permissions:
@@ -39,6 +40,9 @@ jobs:
       - name: Evaluate on source-disjoint held-out document
         run: |
           python research/evaluate_northstar_mind.py research/models/northstar_mind_first_experiment.pt research/data/prepared/evaluation.txt
+      - name: Compare trained model with untrained and statistical baselines
+        run: |
+          python research/compare_mind_baselines.py research/models/northstar_mind_first_experiment.pt research/data/prepared/train.txt research/data/prepared/evaluation.txt --seed 42
       - name: Preserve checkpoint, metadata and dataset split as run artifacts
         uses: actions/upload-artifact@v4
         with:
