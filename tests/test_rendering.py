@@ -29,6 +29,17 @@ def test_srt_covers_storyboard_timing():
     assert "Mined in Pakistan." in srt
 
 
+def test_renderer_rejects_unknown_motion_mode(tmp_path, monkeypatch):
+    images = []
+    for index in range(3):
+        path = tmp_path / f"scene-{index}.png"
+        path.write_bytes(b"test-image")
+        images.append(str(path))
+    monkeypatch.setattr("mediaos.rendering.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    with pytest.raises(RenderError, match="motion_mode"):
+        render_storyboard(sample_draft(), images, str(tmp_path / "out.mp4"), motion_mode="spin")
+
+
 def test_renderer_requires_exact_image_count(tmp_path, monkeypatch):
     monkeypatch.setattr("mediaos.rendering.shutil.which", lambda _: "/usr/bin/ffmpeg")
     with pytest.raises(RenderError, match="exactly one"):
@@ -57,6 +68,9 @@ def test_renderer_builds_mp4_and_srt_with_ffmpeg(tmp_path, monkeypatch):
     assert Path(result["subtitle_path"]).exists()
     assert result["audio_included"] is True
     assert "libx264" in captured["command"]
+    assert any("zoompan=" in item for item in captured["command"])
+    assert result["motion_mode"] == "ken_burns"
+    assert result["quality_checks"]["output_nonempty"]
     assert "concat=n=3:v=1:a=0" in captured["command"][-5] or any("concat=n=3:v=1:a=0" in item for item in captured["command"])
 
 
