@@ -19,6 +19,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: Compile
-        run: python -m compileall -q mediaos tests
+        run: python -m compileall -q mediaos research tests
       - name: Test
         run: pytest -q
