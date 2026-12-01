@@ -9,6 +9,9 @@ MediaOS uses replaceable model providers and does not claim to own a video found
 ## Current milestone — v1.5.0
 MediaOS now supports two gated Agnes video paths: per-scene AI clips with persisted task tracking and FFmpeg assembly, or a manuscript workflow that submits the approved Northstar script for AI scenes, TTS narration and subtitles. A local background poller can complete tasks without repeated manual polling. All provider and TTS calls remain disabled until separate service terms, commercial rights and explicit approval are confirmed. See docs/AGNES_INTEGRATION.md.
 
+## ComfyUI execution bridge (read-only phase)
+MediaOS exposes `GET /execution/comfyui/status` and a mobile dashboard status indicator. It is loopback-only, disabled by default, and only performs GET requests to `/system_stats` and `/queue`. It does not submit workflows, execute custom nodes, download weights or start inference. A specific vetted workflow template and model checkpoint are required before generation can be implemented.
+
 ## Model registry and benchmark API
 The read-only model catalogue is available at `GET /models` and `GET /models/{model_id}`. `POST /models/{model_id}/eligibility-check` is a dry-run fail-closed policy check and never starts inference. Create and list persistent benchmark records at `POST /benchmarks` and `GET /benchmarks`; score records at `POST /benchmarks/{id}/score` with a SHA-256 digest of the output. The API records the supplied digest but does not verify the file bytes; `output_evidence_verified` therefore remains false. Benchmark records cannot grant publication or training rights. No model execution is wired to these endpoints.
 
