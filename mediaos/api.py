@@ -11,7 +11,7 @@ from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
 from mediaos.provider_catalog import provider_catalog
 
-app = FastAPI(title="MediaOS", version="0.6.1",
+app = FastAPI(title="MediaOS", version="0.6.2",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -36,7 +36,7 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.6.1", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.6.2", "storage": "sqlite"}
 
 
 @app.get("/providers")
