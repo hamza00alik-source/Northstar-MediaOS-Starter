@@ -41,6 +41,7 @@ def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     client = isolated_client(tmp_path, monkeypatch)
     created = client.post("/benchmarks", json={"model_id": "cogvideox-2b"}).json()
     score = client.post(f"/benchmarks/{created['id']}/score", json={
+        "output_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "scores": {
             "product_truth": 5, "prompt_adherence": 4, "motion_quality": 3,
             "continuity": 3, "artifacts": 4, "audio": 1,
@@ -50,4 +51,5 @@ def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     })
     assert score.status_code == 200
     assert score.json()["scores"]["product_truth"] == 5
+    assert score.json()["output_evidence_verified"] is False
     assert client.get("/benchmarks").json()[0]["reviewer_notes"].startswith("Desk-scored")
