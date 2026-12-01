@@ -22,7 +22,7 @@ button.secondary{background:#253750;color:var(--ink)}button:disabled{opacity:.5;
 footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 </style></head>
 <body>
-<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v0.9.0 · Internal working name</div></header>
+<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.0.0 · Internal working name</div></header>
 <main>
 <div id="notice" role="status" aria-live="polite"></div>
 <div class="grid">
@@ -41,11 +41,11 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 <label>Approved story draft</label><select id="draftSelect"><option value="">Load drafts first</option></select>
 <button id="createJob">Create job from selected draft</button>
 <div class="muted">Jobs start as drafts. Move them through queued and preparing when ready for production.</div></section>
-<section class="card"><h2>4 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
+<section class="card"><h2>4 · Automated production run</h2><button id="createRun">Build production plan</button><p class="muted">Creates a story, visual prompts and job locally. Pauses for story approval; no provider calls or rendering.</p></section>\n<section class="card"><h2>5 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
 <p class="muted">Provider generation remains disabled by default. No publish or paid actions are available here.</p></section>
 </div>
 <div class="grid" style="margin-top:14px">
-<section class="card"><h2>Story drafts</h2><div id="drafts" class="muted">No drafts loaded.</div></section>
+<section class="card"><h2>Production runs</h2><div id="runs" class="muted">No runs yet.</div></section>\n<section class="card"><h2>Story drafts</h2><div id="drafts" class="muted">No drafts loaded.</div></section>
 <section class="card"><h2>Production jobs</h2><div id="jobs" class="muted">No jobs loaded.</div></section>
 <section class="card"><h2>Assets & rights review</h2><div id="assets" class="muted">No assets loaded.</div></section>
 </div>
@@ -58,7 +58,7 @@ async function api(path,options={}){const r=await fetch(path,{headers:{"Content-
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 function action(label,fn,secondary=true){const b=el("button",secondary?"secondary":"",label);b.type="button";b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
 async function refresh(){
- const [health,products,drafts,jobs,assets]=await Promise.all([api("/health"),api("/products"),api("/story-engine/drafts"),api("/jobs"),api("/assets")]);
+ const [health,products,drafts,jobs,assets,runs]=await Promise.all([api("/health"),api("/products"),api("/story-engine/drafts"),api("/jobs"),api("/assets"),api("/orchestration/runs")]);
  $("health").textContent=health.status+" · "+health.service+" · "+health.version+" · SQLite";
  const ps=$("productSelect"),old=ps.value;ps.replaceChildren();products.forEach(p=>{const o=el("option","",p.name);o.value=p.id;ps.append(o)});if(old)ps.value=old;
  const ds=$("draftSelect"),oldD=ds.value;ds.replaceChildren();drafts.filter(d=>d.status==="approved").forEach(d=>{const o=el("option","",d.title+" · "+d.target_duration_seconds+"s");o.value=d.id;ds.append(o)});if(oldD)ds.value=oldD;
@@ -66,11 +66,11 @@ async function refresh(){
  drafts.slice().reverse().forEach(d=>{const item=el("div","item");const top=el("div","row");top.append(el("strong","",d.title),el("span","status",d.status));item.append(top,el("p","",d.hook+"\n"+d.script));if(d.status==="draft"){item.append(action("Approve draft",async()=>{await api("/story-engine/drafts/"+d.id+"/approval",{method:"PATCH",body:JSON.stringify({decision:"approved"})});notice("Draft approved.");await refresh()},false))}draftBox.append(item)});
  if(!drafts.length)draftBox.textContent="No story drafts yet.";
  const jobBox=$("jobs");jobBox.replaceChildren();jobs.slice().reverse().forEach(j=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",j.story_title),el("span","status",j.status));item.append(top,el("p","",j.id));const next={draft:"queued",queued:"preparing"}[j.status];if(next)item.append(action("Move to "+next,async()=>{await api("/jobs/"+j.id+"/transition",{method:"POST",body:JSON.stringify({status:next,note:"Operator advanced from dashboard"})});notice("Job moved to "+next);await refresh()}));jobBox.append(item)});if(!jobs.length)jobBox.textContent="No jobs yet.";
- const assetBox=$("assets");assetBox.replaceChildren();assets.slice().reverse().forEach(a=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",a.asset_type),el("span","status",a.approval+" · "+a.provenance.status));item.append(top,el("p","",a.prompt_or_description));if(a.approval==="pending")item.append(action("Approve for publication",async()=>{await api("/assets/"+a.id+"/approval",{method:"PATCH",body:JSON.stringify({decision:"approved",rights_reviewed:true,publication_allowed:true})});notice("Asset rights review recorded. Confirm only if rights are genuinely verified.");await refresh()}));assetBox.append(item)});if(!assets.length)assetBox.textContent="No assets registered.";
+ const runBox=$("runs");runBox.replaceChildren();runs.slice().reverse().forEach(r=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","","Run · "+r.id.slice(0,8)),el("span","status",r.stage));item.append(top,el("p","",r.blocker));if(["story_approval_required","visual_assets_required"].includes(r.stage)){item.append(action("Check / advance",async()=>{await api("/orchestration/runs/"+r.id+"/advance",{method:"POST"});notice("Run checked. Review its new stage and blocker.");await refresh()}))}runBox.append(item)});if(!runs.length)runBox.textContent="No production runs yet.";\n const assetBox=$("assets");assetBox.replaceChildren();assets.slice().reverse().forEach(a=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",a.asset_type),el("span","status",a.approval+" · "+a.provenance.status));item.append(top,el("p","",a.prompt_or_description));if(a.approval==="pending")item.append(action("Approve for publication",async()=>{await api("/assets/"+a.id+"/approval",{method:"PATCH",body:JSON.stringify({decision:"approved",rights_reviewed:true,publication_allowed:true})});notice("Asset rights review recorded. Confirm only if rights are genuinely verified.");await refresh()}));assetBox.append(item)});if(!assets.length)assetBox.textContent="No assets registered.";
 }
 $("productForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api("/products",{method:"POST",body:JSON.stringify({name:f.get("name"),description:f.get("description"),market:f.get("market"),verified_facts:String(f.get("facts")).split("\n").map(s=>s.trim()).filter(Boolean)})});e.target.reset();notice("Product saved.");await refresh()}catch(err){notice(err.message,true)}};
 $("generate").onclick=async()=>{try{if(!$("productSelect").value)throw new Error("Create or select a product first.");await api("/story-engine/generate",{method:"POST",body:JSON.stringify({product_id:$("productSelect").value,count:Number($("count").value),duration_seconds:Number($("duration").value)})});notice("Story drafts generated.");await refresh()}catch(e){notice(e.message,true)}};
-$("createJob").onclick=async()=>{try{const d=await api("/story-engine/drafts");const selected=d.find(x=>x.id===$("draftSelect").value);if(!selected)throw new Error("Select an approved draft.");await api("/jobs",{method:"POST",body:JSON.stringify({product_id:selected.product_id,story_title:selected.title,target_duration_seconds:selected.target_duration_seconds})});notice("Production job created.");await refresh()}catch(e){notice(e.message,true)}};
+$("createRun").onclick=async()=>{try{if(!$("productSelect").value)throw new Error("Create or select a product first.");await api("/orchestration/runs",{method:"POST",body:JSON.stringify({product_id:$("productSelect").value,duration_seconds:Number($("duration").value)})});notice("Production plan created. Approve its story draft to continue.");await refresh()}catch(e){notice(e.message,true)}};\n$("createJob").onclick=async()=>{try{const d=await api("/story-engine/drafts");const selected=d.find(x=>x.id===$("draftSelect").value);if(!selected)throw new Error("Select an approved draft.");await api("/jobs",{method:"POST",body:JSON.stringify({product_id:selected.product_id,story_title:selected.title,target_duration_seconds:selected.target_duration_seconds})});notice("Production job created.");await refresh()}catch(e){notice(e.message,true)}};
 $("refresh").onclick=()=>refresh().catch(e=>notice(e.message,true));
 refresh().catch(e=>notice("Dashboard could not connect to the API: "+e.message,true));
 </script></body></html>
