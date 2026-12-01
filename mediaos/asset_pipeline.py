@@ -27,9 +27,7 @@ def prepare_scene_tasks(draft, visual_style: str = "") -> VisualPlan:
 
 
 def _image_extension(data: bytes) -> str:
-    if data.startswith(b"\x89PNG\r
-\x1a
-"):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return ".png"
     if data.startswith(b"\xff\xd8\xff"):
         return ".jpg"
