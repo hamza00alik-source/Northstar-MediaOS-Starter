@@ -3,8 +3,14 @@
 ## Milestone 0 — Foundation
 Company/division specification, MediaOS domain model and API skeleton, provider contract with cost/permission gate, dataset provenance standards, automated tests.
 
-## Milestone 1 — MediaOS MVP
-Products, campaigns, story ideas, scripts, storyboards, asset/job lifecycle, approval queue, local rendering, quality reports.
+## Milestone 1A — Persistent MediaOS core
+Local SQLite persistence, products, campaigns, stories and production-job records. Complete as a development scaffold; hosted database and authentication remain gated.
+
+## Milestone 1B — Story engine
+Verified-fact-only deterministic story drafting, hook/script generation, timed storyboard shots, lightweight duplicate detection and draft persistence. Complete as a baseline engine; semantic quality and large-scale uniqueness need further work.
+
+## Milestone 1C — Production preparation
+Script editing and approval states, asset/reference management, provider registry, job checkpoints and rendering specification.
 
 ## Milestone 2 — First production cycle
 One brief -> story -> storyboard -> approved assets -> narration/subtitles -> rendered MP4. Target 20–30 seconds. No manual per-scene prompt entry.
