@@ -31,7 +31,7 @@ Three original AI-assisted Northstar editorial drafts are stored in `candidates/
 - `northstar_production_002.txt` — short-form video production.
 - `northstar_editorial_003.txt` — international buyer communication.
 
-They are registered in `corpus_manifest.csv` with `rights_status=pending` and `ml_training_permission=no`. They are review candidates only. The dataset builder will exclude them. They must not be used for training until the owner has reviewed the content and recorded an explicit rights/permission decision. This repository does not make a legal determination about ownership or licensing.
+The project owner explicitly approved these three documents for internal Northstar model training on 2026-12-02. Their manifest rows now record `rights_status=approved` and `ml_training_permission=yes`, with the authorization scope limited to internal project training. This is a project-level authorization record, not a legal opinion, not a warranty of copyright status in every jurisdiction, and not permission to redistribute the documents or license them to third parties.
 
 ## Manifest
 
@@ -39,4 +39,4 @@ Use `corpus_manifest.csv` as the admission ledger. The candidate drafts are orig
 
 ## Current state
 
-Three candidate documents are present, but **zero sources are approved for training**. No genuine Northstar Mind checkpoint has been trained. A successful CI run validates software tests, not model quality or training.
+Three original project documents are approved for internal training and hash-verified by the dataset preparation workflow. The first source-separated CPU experiment is configured to train a small research checkpoint and evaluate it on the held-out third document. This small corpus is only a smoke-scale research dataset; it cannot establish general language ability or production readiness. A successful CI run validates software tests, not model quality.
