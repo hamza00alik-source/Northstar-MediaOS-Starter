@@ -45,8 +45,9 @@ def assert_model_generation_allowed(
         raise ModelRegistryError("Model license and service terms have not been approved.")
     if model.get("commercial_use") != "approved":
         raise ModelRegistryError("Commercial-use permission has not been approved.")
-    if territory and model.get("territory") not in {"worldwide", territory}:
-        raise ModelRegistryError("Model is not approved for the requested territory.")
+    territory_rule = str(model.get("territory", "")).lower()
+    if territory and not (territory_rule == "worldwide" or territory_rule.startswith("not_restricted")):
+        raise ModelRegistryError("Model territory eligibility is unknown or restricted; manual license review is required.")
     if publication and not model.get("publication_allowed"):
         raise ModelRegistryError("Publication rights have not been approved.")
     if training and not model.get("training_allowed"):
