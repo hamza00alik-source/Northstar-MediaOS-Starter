@@ -22,7 +22,7 @@ button.secondary{background:#253750;color:var(--ink)}button:disabled{opacity:.5;
 footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 </style></head>
 <body>
-<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.4.0 · Internal working name</div></header>
+<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.5.0 · Internal working name</div></header>
 <main>
 <div id="notice" role="status" aria-live="polite"></div>
 <div class="grid">
@@ -42,7 +42,8 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 <button id="createJob">Create job from selected draft</button>
 <div class="muted">Jobs start as drafts. Move them through queued and preparing when ready for production.</div></section>
 <section class="card"><h2>4 · Automated production run</h2><button id="createRun">Build production plan</button><p class="muted">Creates a story, visual prompts and job locally. Pauses for story approval; no provider calls or rendering.</p></section>
-<section class="card"><h2>5 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
+<section class="card"><h2>5 · Model lab</h2><div id="modelLab" class="muted">Loading model registry…</div><p class="muted">Catalogue and benchmark records only. Creating a record does not download weights or start inference. All models remain disabled until licensing and execution are separately approved.</p></section>
+<section class="card"><h2>6 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
 <p class="muted">Choose narrated manuscript generation (Agnes video + TTS + subtitles) or silent per-scene clips. Both require local Agnes setup, separate service-rights approval and explicit confirmation. No publishing is automatic.</p></section>
 </div>
 <div class="grid" style="margin-top:14px">
@@ -60,7 +61,8 @@ async function api(path,options={}){const r=await fetch(path,{headers:{"Content-
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 function action(label,fn,secondary=true){const b=el("button",secondary?"secondary":"",label);b.type="button";b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
 async function refresh(){
- const [health,products,drafts,jobs,assets,runs]=await Promise.all([api("/health"),api("/products"),api("/story-engine/drafts"),api("/jobs"),api("/assets"),api("/orchestration/runs")]);
+ const [health,products,drafts,jobs,assets,runs,models,benchmarks]=await Promise.all([api("/health"),api("/products"),api("/story-engine/drafts"),api("/jobs"),api("/assets"),api("/orchestration/runs"),api("/models"),api("/benchmarks")]);
+ const lab=$("modelLab");lab.replaceChildren();const modelTitle=el("p","muted",models.models.length+" registered model candidates · "+models.execution_engines.length+" execution engines");lab.append(modelTitle);models.models.forEach(m=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",m.name),el("span","status",m.review_status));item.append(top,el("p","",m.modality.join(", ")+" · "+m.weights_license+" · "+m.hardware_notes));item.append(action("Create benchmark record",async()=>{await api("/benchmarks",{method:"POST",body:JSON.stringify({model_id:m.id})});notice("Benchmark record created. No model was executed.");await refresh()}));lab.append(item)});if(benchmarks.length){lab.append(el("h3","","Benchmark records"));benchmarks.slice().reverse().forEach(b=>{lab.append(el("p","muted",b.model_id+" · "+b.status+" · "+b.id.slice(0,8)))});}
  $("health").textContent=health.status+" · "+health.service+" · "+health.version+" · SQLite";
  const ps=$("productSelect"),old=ps.value;ps.replaceChildren();products.forEach(p=>{const o=el("option","",p.name);o.value=p.id;ps.append(o)});if(old)ps.value=old;
  const ds=$("draftSelect"),oldD=ds.value;ds.replaceChildren();drafts.filter(d=>d.status==="approved").forEach(d=>{const o=el("option","",d.title+" · "+d.target_duration_seconds+"s");o.value=d.id;ds.append(o)});if(oldD)ds.value=oldD;
