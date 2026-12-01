@@ -15,7 +15,7 @@ from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 from mediaos.image_quality import ImageQualityError, inspect_image_file
 
-app = FastAPI(title="MediaOS", version="1.2.0",
+app = FastAPI(title="MediaOS", version="1.2.1",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -157,7 +157,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "1.2.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "1.2.1", "storage": "sqlite"}
 
 
 @app.get("/providers")
@@ -165,7 +165,7 @@ def list_providers():
     """Only verified, implemented providers may be listed as available."""
     return {
         "providers": provider_catalog(),
-        "message": "One image provider candidate is documented but blocked pending hosted-service terms and billing verification.",
+        "message": "Image and video provider adapters are documented but blocked pending terms, rights, local service and explicit approval.",
         "generation_enabled": False,
     }
 
