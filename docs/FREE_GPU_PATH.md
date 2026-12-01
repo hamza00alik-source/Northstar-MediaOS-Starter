@@ -13,7 +13,7 @@ It runs one 6.125-second CogVideoX-2B sample, records runtime/GPU/seed/output SH
 
 ### Why CogVideoX-2B
 
-The official model card lists Apache-2.0 weights and supports FP16/INT8 Diffusers inference with memory-saving options. It reports low VRAM figures under optimized inference, but warns those figures were not tested across all GPU architectures; quantization is specifically discussed as a way to run on T4-class GPUs. It produces approximately six seconds at 8fps and 720×480, with English prompts. This is a first technical smoke test, not a final quality recommendation.
+The model card lists Apache-2.0 weights. Current Hugging Face Diffusers docs report about 12.5GB VRAM for optimized FP16 inference and 7.8GB for INT8 on the documented test setup. The optimization measurements have not been validated across all GPU architectures. Sequential CPU offload can reduce memory below 4GB, but is very slow. T4-class inference is a reasonable experiment, not a guarantee. It produces approximately six seconds at 8fps and 720×480, with English prompts. This is a first technical smoke test, not a final quality recommendation.
 
 Official card: https://huggingface.co/zai-org/CogVideoX-2b
 
@@ -21,7 +21,7 @@ Official card: https://huggingface.co/zai-org/CogVideoX-2b
 
 | Route | What is currently documented | Northstar assessment |
 |---|---|---|
-| Kaggle Notebooks | Kaggle announced that P100 was retired on 15 September 2026 and T4x2 remains as a notebook accelerator option; the announcement describes two T4 GPUs with 16GB each. Availability and free-account quota must be confirmed in the actual notebook UI. | **First route to try.** Check accelerator options before running; do not choose any paid hardware. |
+| Kaggle Notebooks | Kaggle announced P100 retirement on 15 September 2026 and T4x2 as a notebook accelerator option, with two T4 GPUs of 16GB each. Availability and free-account quota must be confirmed in the actual notebook UI. This notebook uses GPU 0 only; it does not combine the two cards' VRAM. | **First route to try.** Check accelerator options before running; do not choose any paid hardware. |
 | Google Colab Free | GPU access is free but restricted, dynamic and not guaranteed. Hardware type, quotas and maximum runtime vary. Free runtimes can last up to 12 hours depending on availability and usage. | Backup route; not a dependable production worker. |
 | Hugging Face ZeroGPU Spaces | Existing Spaces are free to use; free accounts receive a published daily GPU quota of 5 minutes. Shared RTX Pro 6000 Blackwell hardware is allocated dynamically. | Useful for short demonstrations and smoke tests, but five minutes/day is not a production video pipeline. |
 | Local ComfyUI | Software is open source; inference still requires a suitable GPU-equipped computer. | Not available on the current Android-only local setup unless another computer is provided. |
