@@ -467,6 +467,7 @@ def poll_run_video(run_id: UUID):
                 and asset.prompt_or_description == str(final_path)
             ]
             if not existing:
+                video_report = inspect_video_file(final_path, expected_audio=False)
                 store.save("assets", AssetRecord(
                     job_id=run.job_id,
                     story_draft_id=run.story_draft_id,
@@ -474,8 +475,8 @@ def poll_run_video(run_id: UUID):
                     prompt_or_description=str(final_path),
                     sha256=hashlib.sha256(video_bytes).hexdigest(),
                     byte_size=len(video_bytes),
-                    quality_status="not_checked",
-                    quality_notes="AI-generated clips concatenated; creative and rights review still required.",
+                    quality_status=video_report["quality_status"],
+                    quality_notes=video_report["quality_notes"] + " Human creative, factuality and rights review is still required.",
                     provenance={
                         "source": "Agnes Video Generator hosted video model",
                         "rights_holder": "Unverified",
