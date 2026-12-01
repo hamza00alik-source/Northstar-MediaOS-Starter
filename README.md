@@ -8,10 +8,10 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v0.6.1
-MediaOS now includes local storyboard-to-visual-prompt planning. It turns each storyboard shot into an image-generation prompt with negative prompts and a continuity guide, using only the supplied story context and source fact. This is prompt preparation only: no images are generated and no external model/API is called.
+## Current milestone — v0.6.2
+MediaOS includes local storyboard-to-visual-prompt planning and a guarded Cloudflare Workers AI / FLUX.1 schnell image adapter. The adapter is implemented but disabled by default, not exposed through a public API route, and cannot send requests unless credentials, free-plan confirmation, hosted-service terms approval, provider enablement and explicit user approval are all present. No live provider request was made. See `docs/PROVIDER_EVALUATION.md` and `docs/CLOUDFLARE_ADAPTER.md`.
 
-The image-provider adapter contract is defined. `GET /providers` now lists Cloudflare Workers AI / FLUX.1 schnell as an evaluation candidate only; it remains blocked and cannot generate images until hosted-service terms, commercial rights, account billing and hard quota behavior are verified. See `docs/PROVIDER_EVALUATION.md`.
+The provider catalog continues to report no enabled generation provider. The Cloudflare adapter is integration code only; it does not establish that the account is free, that commercial rights are cleared, or that generation is available.
 
 ## Local setup
 Requires Python 3.11+.
@@ -34,7 +34,7 @@ The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another l
 - `/story-engine/generate` — generate saved script/storyboard drafts
 - `/story-engine/drafts` — list generated drafts, optionally filtered by product_id
 - `/visual-plans/{draft_id}` — create scene-by-scene image prompts and continuity guidance
-- `/providers` — list currently verified generation providers (currently none)
+- `/providers` — list provider candidates (currently none enabled)
 - `/providers/{provider_id}/check` — cost, terms and commercial-rights policy gate
 - `/jobs` and `/assets` — production workflow and asset provenance
 
@@ -42,7 +42,17 @@ The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another l
 The current engine is template-based, not a trained or generative language model. Similarity checking is a lightweight text heuristic, not semantic duplicate detection. It will return fewer drafts when its finite angle library finds no sufficiently distinct option. Product facts must be supplied and verified by an operator; the engine must not invent claims.
 
 ## Visual planning limitations
-Visual prompts are deterministic instructions derived from the storyboard. They do not guarantee visual consistency, generate images, verify product appearance, or replace a rights review. Image generation remains disabled until a provider's current pricing, terms, commercial permissions and technical behavior have been verified.
+Visual prompts are deterministic instructions derived from the storyboard. They do not guarantee visual consistency, generate images, verify product appearance, or replace a rights review.
+
+## Provider safety
+- Cloudflare adapter code uses the fixed FLUX.1 schnell model endpoint and standard-library HTTP.
+- It is not wired to an API route or background worker.
+- Missing any approval gate blocks before the network call.
+- Do not put credentials in source code, commits, screenshots or logs.
+- A local environment flag is an operator assertion, not independent proof of billing status.
+- The Workers Free plan and applicable terms must be checked in the account dashboard before any real use.
+- The adapter does not retry, fail over, or automatically spend money.
+- Tests mock the HTTP response; they do not prove live availability, image quality, quota consumption or commercial rights.
 
 ## Principles
 1. Provider-independent generation.
@@ -52,7 +62,7 @@ Visual prompts are deterministic instructions derived from the storyboard. They 
 5. Production remains operational while research models are offline.
 6. No stock footage in the initial content strategy.
 
-Authentication, multi-user access, schema migrations, model integrations, actual AI image/video generation, and deployment remain unimplemented. No provider credentials, paid services, GPU infrastructure or public publishing are configured.
+Authentication, multi-user access, schema migrations, live model integration, actual AI video generation, and deployment remain unimplemented. No provider credentials, paid services, GPU infrastructure or public publishing are configured.
 
 ## Production preparation and approvals
 - Drafts can be explicitly approved or rejected through `PATCH /story-engine/drafts/{draft_id}/approval`.
