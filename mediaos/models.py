@@ -138,6 +138,10 @@ class ProductionRun(BaseModel):
     visual_plan: dict = Field(default_factory=dict)
     video_scenes: list[VideoSceneTask] = Field(default_factory=list)
     video_generation_status: str = "not_started"
+    video_workflow_mode: str = "scene_clips"
+    narrated_task_id: str = ""
+    audio_included: bool = False
+    subtitles_burned_in: bool = False
     final_video_path: str = ""
     subtitle_path: str = ""
     blocker: str = "Human story approval required"
