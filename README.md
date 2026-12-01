@@ -13,7 +13,7 @@ MediaOS includes local storyboard-to-visual-prompt planning and a guarded Cloudf
 
 The provider catalog continues to report no enabled generation provider. The Cloudflare adapter is integration code only; it does not establish that the account is free, that commercial rights are cleared, or that generation is available.
 
-## Production orchestration — v1.1.0
+## Production orchestration — v1.0.0
 - `POST /orchestration/runs` creates one local story draft, its production job and a complete visual prompt plan from a product brief.
 - The run pauses for human story approval. After approval, advancing moves it to the scene-asset stage; it does not call an image provider.
 - The run reaches `ready_to_render` only when exactly one image file per storyboard scene is registered and each image has explicit publication-rights approval.
