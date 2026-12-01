@@ -77,6 +77,6 @@ def test_builder_rejects_duplicate_approved_source_ids(tmp_path):
 
 def test_builder_rejects_missing_required_manifest_columns(tmp_path):
     manifest = tmp_path / "manifest.csv"
-    manifest.write_text("source_id,rights_status\\ns1,approved\\n", encoding="utf-8")
+    manifest.write_text("source_id,rights_status\ns1,approved\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Manifest is missing required columns"):
         build(manifest, tmp_path, tmp_path / "out")
