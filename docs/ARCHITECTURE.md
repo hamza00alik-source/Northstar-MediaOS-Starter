@@ -22,3 +22,7 @@ Story drafts have explicit draft/approved/rejected states. Production jobs move 
 
 ## Local visual rendering
 Approved storyboards can be rendered from locally supplied still images using FFmpeg. The renderer produces a vertical or landscape MP4 plus an SRT subtitle sidecar, and can include a supplied voiceover file. The API checks that all image/audio assets are registered, rights-reviewed, publication-approved, and attached to a job in the preparing state. This is a motion-graphics fallback, not generated AI video. No remote provider is called.
+
+
+## Automated finishing (v0.8.0)
+The local renderer supports optional Ken Burns camera movement on still images, a static mode, narration duration normalization with short fades, and automatic SRT sidecar export. These steps run locally through FFmpeg and do not call a remote service. They do not create genuine AI video or synthesize speech. Output checks confirm file creation and non-zero size only; visual, audio, and codec quality still require review.
