@@ -43,7 +43,7 @@ Official sources:
 
 ## Next evidence required
 
-1. User confirms a free T4x2 or other supported accelerator is actually available in their Kaggle account.
+1. In Kaggle Settings → Session options, select the free T4x2 accelerator if it is offered, and enable Internet for public package/model downloads. Do not enter payment details or credentials.
 2. Notebook completes one sample without OOM or paid resources.
 3. MP4 and JSON metadata are saved.
 4. Human review scores the same benchmark rubric used by MediaOS.
