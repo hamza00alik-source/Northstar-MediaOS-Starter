@@ -120,3 +120,15 @@ class JobEvent(BaseModel):
     to_status: str
     note: str = ""
     created_at: datetime = Field(default_factory=now_utc)
+
+
+class ProductionRun(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    product_id: UUID
+    story_draft_id: UUID
+    job_id: UUID
+    stage: str = "story_approval_required"
+    visual_plan: dict = Field(default_factory=dict)
+    blocker: str = "Human story approval required"
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
