@@ -1,9 +1,10 @@
 import hashlib
 import os
 import tempfile
+import time
 from pathlib import Path
 from uuid import UUID
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, VideoSceneTask, now_utc
@@ -142,6 +143,21 @@ def advance_production_run(run_id: UUID):
             raise HTTPException(status_code=409, detail="Every scene image needs explicit publication-rights approval.")
         run.stage = "ready_to_render"
         run.blocker = "Ready for a separately requested local FFmpeg render."
+    elif run.stage == "video_ready_for_rights_review":
+        video_assets = [
+            asset for asset in store.list("assets")
+            if asset.job_id == run.job_id and asset.story_draft_id == run.story_draft_id
+            and asset.asset_type == "video_file"
+        ]
+        if len(video_assets) != 1:
+            raise HTTPException(status_code=409, detail="Exactly one assembled video asset must be registered.")
+        video_asset = video_assets[0]
+        if (video_asset.approval != ApprovalState.APPROVED
+                or video_asset.provenance.status != RightsStatus.APPROVED
+                or not video_asset.provenance.publication_allowed):
+            raise HTTPException(status_code=409, detail="Review the video output rights and approve the video asset before advancing.")
+        run.stage = "video_ready_for_review"
+        run.blocker = "Output rights review is recorded. Human creative review remains required; nothing is published."
     else:
         raise HTTPException(status_code=409, detail=f"Run cannot advance from stage: {run.stage}")
     from mediaos.models import now_utc
@@ -152,6 +168,11 @@ def advance_production_run(run_id: UUID):
 
 class SubmitVideoRequest(BaseModel):
     confirm_external_generation: bool = False
+
+
+class VideoWorkerRequest(BaseModel):
+    max_wait_seconds: int = Field(default=3600, ge=30, le=3600)
+    poll_interval_seconds: int = Field(default=15, ge=5, le=60)
 
 
 def _nearest_agnes_duration(seconds: int) -> int:
@@ -359,6 +380,57 @@ def poll_run_video(run_id: UUID):
         "final_video_path": run.final_video_path,
         "subtitle_path": run.subtitle_path,
         "blocker": run.blocker,
+    }
+
+
+
+def _poll_video_worker(run_id: UUID, max_wait_seconds: int, poll_interval_seconds: int) -> None:
+    """In-process poll worker. Persisted task IDs remain recoverable if the process restarts."""
+    deadline = time.monotonic() + max_wait_seconds
+    while time.monotonic() < deadline:
+        try:
+            result = poll_run_video(run_id)
+        except HTTPException as exc:
+            run = store.get("runs", run_id)
+            if run:
+                run.blocker = f"Background polling stopped: {exc.detail}"[:1000]
+                run.video_generation_status = "polling_blocked"
+                run.updated_at = now_utc()
+                store.save("runs", run)
+            return
+        if result.get("status") in {"completed", "failed", "assembly_failed"}:
+            return
+        time.sleep(poll_interval_seconds)
+    run = store.get("runs", run_id)
+    if run and run.video_generation_status not in {"completed", "failed"}:
+        run.video_generation_status = "polling_paused"
+        run.blocker = "Automatic polling reached its time limit. Task IDs are saved; restart the worker or poll manually."
+        run.updated_at = now_utc()
+        store.save("runs", run)
+
+
+@app.post("/orchestration/runs/{run_id}/start-video-worker")
+def start_run_video_worker(run_id: UUID, background_tasks: BackgroundTasks, request: VideoWorkerRequest):
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    if not run.video_scenes or any(not scene.provider_task_id for scene in run.video_scenes):
+        raise HTTPException(status_code=409, detail="Submit every scene task before starting automatic polling")
+    if run.video_generation_status == "completed":
+        return {"run_id": str(run.id), "status": "completed", "note": "Video is already assembled."}
+    try:
+        AgnesVideoClient().config.assert_allowed()
+    except AgnesBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    background_tasks.add_task(
+        _poll_video_worker, run.id, request.max_wait_seconds, request.poll_interval_seconds
+    )
+    return {
+        "run_id": str(run.id),
+        "status": "polling_started",
+        "poll_interval_seconds": request.poll_interval_seconds,
+        "max_wait_seconds": request.max_wait_seconds,
+        "note": "Polling runs in the local MediaOS process. Task IDs are persisted and can be polled manually after a restart.",
     }
 
 
