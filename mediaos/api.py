@@ -7,7 +7,7 @@ from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
 
-app = FastAPI(title="MediaOS", version="0.3.0",
+app = FastAPI(title="MediaOS", version="0.4.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -28,7 +28,7 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.3.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.4.0", "storage": "sqlite"}
 
 
 @app.post("/products", response_model=Product)
