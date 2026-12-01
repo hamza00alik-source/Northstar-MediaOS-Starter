@@ -18,7 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREPARE = ROOT / "research" / "prepare_mind_dataset.py"
 TRAIN = ROOT / "research" / "train_northstar_mind.py"
-COMPARE = ROOT / "research" / "compare_mind_baselines.py"\nGENERATE = ROOT / "research" / "run_mind_generation_benchmark.py"
+COMPARE = ROOT / "research" / "compare_mind_baselines.py"
+GENERATE = ROOT / "research" / "run_mind_generation_benchmark.py"
 
 
 def approved_ids(manifest: Path) -> list[str]:
@@ -93,7 +94,8 @@ def main() -> None:
 
     ids = approved_ids(args.manifest)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    rows: list[dict[str, object]] = []\n    generation_records: list[dict[str, object]] = []
+    rows: list[dict[str, object]] = []
+    generation_records: list[dict[str, object]] = []
 
     with tempfile.TemporaryDirectory(prefix="northstar-mind-benchmark-") as tmp:
         tmp_root = Path(tmp)
@@ -123,9 +125,30 @@ def main() -> None:
                     "--seed", str(seed),
                 ])
                 metrics = parse_metrics(comparison)
-                generation_dir = tmp_root / tag / "generation"\n                run([\n                    sys.executable, str(GENERATE), str(checkpoint), str(prepared / "train.txt"),\n                    "--output-dir", str(generation_dir), "--seed", str(seed),\n                ])\n                generation_file = generation_dir / "mind_generation_samples.jsonl"\n                for line in generation_file.read_text(encoding="utf-8").splitlines():\n                    record = json.loads(line)\n                    record.update({\n                        "fold": fold_index + 1,\n                        "training_source_ids": ",".join(sid for sid in ids if sid not in {validation_id, evaluation_id}),\n                        "validation_source_id": validation_id,\n                        "evaluation_source_id": evaluation_id,\n                    })\n                    generation_records.append(record)\n\n                rows.append({
+
+                generation_dir = tmp_root / tag / "generation"
+                run([
+                    sys.executable, str(GENERATE), str(checkpoint), str(prepared / "train.txt"),
+                    "--output-dir", str(generation_dir), "--seed", str(seed),
+                ])
+                generation_file = generation_dir / "mind_generation_samples.jsonl"
+                for line in generation_file.read_text(encoding="utf-8").splitlines():
+                    record = json.loads(line)
+                    record.update({
+                        "fold": fold_index + 1,
+                        "training_source_ids": ",".join(
+                            sid for sid in ids if sid not in {validation_id, evaluation_id}
+                        ),
+                        "validation_source_id": validation_id,
+                        "evaluation_source_id": evaluation_id,
+                    })
+                    generation_records.append(record)
+
+                rows.append({
                     "fold": fold_index + 1,
-                    "training_source_ids": ",".join(sid for sid in ids if sid not in {validation_id, evaluation_id}),
+                    "training_source_ids": ",".join(
+                        sid for sid in ids if sid not in {validation_id, evaluation_id}
+                    ),
                     "validation_source_id": validation_id,
                     "evaluation_source_id": evaluation_id,
                     "seed": seed,
@@ -159,6 +182,32 @@ def main() -> None:
         ],
     }
     json_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    generation_jsonl = args.output_dir / "mind_generation_samples.jsonl"
+    with generation_jsonl.open("w", encoding="utf-8") as handle:
+        for record in generation_records:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    review_fields = [
+        "fold", "prompt_id", "category", "seed", "evaluation_source_id",
+        "neural_output", "bigram_baseline_output",
+        "neural_coherence_1to5", "neural_brief_adherence_1to5",
+        "neural_factual_grounding_1to5", "neural_repetition_1to5",
+        "neural_editorial_usefulness_1to5",
+        "baseline_coherence_1to5", "baseline_brief_adherence_1to5",
+        "baseline_factual_grounding_1to5", "baseline_repetition_1to5",
+        "baseline_editorial_usefulness_1to5", "reviewer_notes",
+    ]
+    review_csv = args.output_dir / "mind_generation_review.csv"
+    with review_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=review_fields)
+        writer.writeheader()
+        for record in generation_records:
+            writer.writerow({key: record.get(key, "") for key in review_fields})
+
+    print(f"generation_samples={len(generation_records)}")
+    print(f"generation_jsonl={generation_jsonl}")
+    print(f"generation_review_csv={review_csv}")
     print(f"benchmark_runs={len(rows)}")
     print(f"neural_wins={summary['neural_wins']}")
     print(f"csv={csv_path}")
