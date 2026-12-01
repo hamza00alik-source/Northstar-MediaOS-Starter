@@ -8,7 +8,10 @@ This script never downloads data or contacts a paid service.
 import argparse
 from pathlib import Path
 import torch
-from northstar_mind import MindConfig, NorthstarMind, save_checkpoint
+try:
+    from .northstar_mind import MindConfig, NorthstarMind, save_checkpoint
+except ImportError:  # Support direct execution as `python research/train_northstar_mind.py`.
+    from northstar_mind import MindConfig, NorthstarMind, save_checkpoint
 
 def main():
     parser = argparse.ArgumentParser()
