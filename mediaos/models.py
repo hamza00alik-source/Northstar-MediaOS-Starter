@@ -100,3 +100,23 @@ class ProductionJob(BaseModel):
     status: str = "draft"
     created_at: datetime = Field(default_factory=now_utc)
     error: Optional[str] = None
+
+
+class AssetRecord(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    job_id: UUID
+    story_draft_id: Optional[UUID] = None
+    asset_type: str = "visual_prompt"
+    prompt_or_description: str
+    provenance: AssetProvenance
+    approval: ApprovalState = ApprovalState.PENDING
+    created_at: datetime = Field(default_factory=now_utc)
+
+
+class JobEvent(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    job_id: UUID
+    from_status: str
+    to_status: str
+    note: str = ""
+    created_at: datetime = Field(default_factory=now_utc)
