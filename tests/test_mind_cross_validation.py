@@ -54,7 +54,7 @@ def test_write_folds_keeps_train_validation_and_eval_sources_disjoint(tmp_path):
         assert validation not in train
         assert evaluation not in train
         assert validation != evaluation
-        assert (tmp_path / "folds" / "splits" / f"fold_{fold['fold']}_evaluation.txt").is_file()
+        assert (tmp_path / "folds" / f"fold_{fold['fold']}_evaluation.txt").is_file()
 
 
 def test_write_folds_requires_three_documents(tmp_path):
