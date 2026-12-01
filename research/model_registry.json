@@ -15,7 +15,9 @@
     {
       "id": "cogvideox-2b",
       "name": "CogVideoX-2B",
-      "modality": ["text_to_video"],
+      "modality": [
+        "text_to_video"
+      ],
       "organization": "zai-org",
       "repository": "https://github.com/zai-org/CogVideo",
       "model_card": "https://huggingface.co/zai-org/CogVideoX-2b",
@@ -36,7 +38,10 @@
     {
       "id": "wan2-2-ti2v-5b",
       "name": "Wan2.2-TI2V-5B",
-      "modality": ["text_to_video", "image_to_video"],
+      "modality": [
+        "text_to_video",
+        "image_to_video"
+      ],
       "organization": "Wan-Video",
       "repository": "https://github.com/Wan-Video/Wan2.2",
       "model_card": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B",
@@ -57,7 +62,11 @@
     {
       "id": "ltx-2-5",
       "name": "LTX-2.5",
-      "modality": ["text_to_video", "image_to_video", "video_audio"],
+      "modality": [
+        "text_to_video",
+        "image_to_video",
+        "video_audio"
+      ],
       "organization": "Lightricks",
       "repository": "https://github.com/Lightricks/LTX-2",
       "model_card": "https://huggingface.co/Lightricks/LTX-2.5",
@@ -78,7 +87,10 @@
     {
       "id": "hunyuanvideo-1-5",
       "name": "HunyuanVideo-1.5",
-      "modality": ["text_to_video", "image_to_video"],
+      "modality": [
+        "text_to_video",
+        "image_to_video"
+      ],
       "organization": "Tencent-Hunyuan",
       "repository": "https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5",
       "model_card": "https://huggingface.co/tencent/HunyuanVideo-1.5",
@@ -99,7 +111,9 @@
     {
       "id": "flux-1-schnell",
       "name": "FLUX.1 schnell",
-      "modality": ["text_to_image"],
+      "modality": [
+        "text_to_image"
+      ],
       "organization": "Black Forest Labs",
       "repository": "https://github.com/black-forest-labs/flux",
       "model_card": "https://github.com/black-forest-labs/flux/blob/main/model_cards/FLUX.1-schnell.md",
@@ -120,7 +134,10 @@
     {
       "id": "qwen-image",
       "name": "Qwen-Image",
-      "modality": ["text_to_image", "image_editing"],
+      "modality": [
+        "text_to_image",
+        "image_editing"
+      ],
       "organization": "Qwen",
       "repository": "https://github.com/QwenLM/Qwen-Image",
       "model_card": "https://huggingface.co/Qwen/Qwen-Image",
@@ -141,7 +158,9 @@
     {
       "id": "kokoro-82m",
       "name": "Kokoro-82M",
-      "modality": ["text_to_speech"],
+      "modality": [
+        "text_to_speech"
+      ],
       "organization": "hexgrad",
       "repository": "https://github.com/hexgrad/kokoro",
       "model_card": "https://huggingface.co/hexgrad/Kokoro-82M",
@@ -162,7 +181,11 @@
     {
       "id": "qwen3",
       "name": "Qwen3 family",
-      "modality": ["text_generation", "reasoning", "tool_use"],
+      "modality": [
+        "text_generation",
+        "reasoning",
+        "tool_use"
+      ],
       "organization": "Qwen",
       "repository": "https://github.com/QwenLM/Qwen3",
       "model_card": "https://huggingface.co/Qwen",
@@ -183,7 +206,10 @@
     {
       "id": "mistral-3-small",
       "name": "Mistral 3 small family",
-      "modality": ["text_generation", "reasoning"],
+      "modality": [
+        "text_generation",
+        "reasoning"
+      ],
       "organization": "Mistral AI",
       "repository": "https://github.com/mistralai",
       "model_card": "https://huggingface.co/mistralai",
@@ -200,6 +226,78 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "checkpoint_not_selected"
+    },
+    {
+      "id": "skyreels-v2-1-3b",
+      "name": "SkyReels-V2 1.3B Diffusion-Forcing",
+      "modality": [
+        "text_to_video",
+        "image_to_video",
+        "video_extension"
+      ],
+      "organization": "SkyworkAI",
+      "repository": "https://github.com/SkyworkAI/SkyReels-V2",
+      "model_card": "https://huggingface.co/Skywork/SkyReels-V2-DF-1.3B-540P",
+      "checkpoint": "SkyReels-V2-DF-1.3B-540P",
+      "code_license": "repository-specific",
+      "weights_license": "Skywork Community License",
+      "commercial_use": "community_license_claims_commercial_use_subject_to_full_terms_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "license_terms_not_yet_reviewed",
+      "hardware_notes": "Official README reports about 14.7GB peak VRAM for 540p 1.3B variant. Longer autoregressive video extension; verify exact checkpoint and supported workflow.",
+      "evaluation_priority": 4,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "candidate_license_and_checkpoint_review_required"
+    },
+    {
+      "id": "stepvideo-ti2v-30b",
+      "name": "Step-Video-TI2V 30B",
+      "modality": [
+        "text_to_video",
+        "image_to_video"
+      ],
+      "organization": "StepFun",
+      "repository": "https://github.com/stepfun-ai/Step-Video-TI2V",
+      "model_card": "https://huggingface.co/stepfun-ai/stepvideo-ti2v",
+      "checkpoint": "Step-Video-TI2V",
+      "code_license": "MIT",
+      "weights_license": "MIT per Hugging Face model card; verify exact files/checkpoint metadata",
+      "commercial_use": "permissive_license_subject_to_exact_checkpoint_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_mit_license_reviewed",
+      "hardware_notes": "30B parameters; official repository documents multi-GPU inference, more than four GPUs in its example; impractical for current low-cost setup.",
+      "evaluation_priority": 98,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "desk_researched_not_runtime_tested"
+    },
+    {
+      "id": "mochi-1",
+      "name": "Mochi 1",
+      "modality": [
+        "text_to_video"
+      ],
+      "organization": "Genmo",
+      "repository": "https://github.com/genmoai/mochi",
+      "model_card": "https://huggingface.co/genmo/mochi-1-preview",
+      "checkpoint": "mochi-1-preview",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_apache_license_reviewed",
+      "hardware_notes": "10B parameters; official implementation around 60GB VRAM single GPU; ComfyUI optimizations may run below 20GB but need actual verification; 480p research-preview limitations.",
+      "evaluation_priority": 5,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "desk_researched_not_runtime_tested"
     }
   ],
   "execution_engines": [
