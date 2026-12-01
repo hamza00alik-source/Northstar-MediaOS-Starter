@@ -46,3 +46,12 @@ The current engine is template-based, not a trained or generative language model
 6. No stock footage in the initial content strategy.
 
 Authentication, multi-user access, schema migrations, model integrations, actual video rendering, and deployment remain unimplemented. No provider credentials, paid services, GPU infrastructure or public publishing are configured.
+
+
+## Production preparation and approvals (v0.4.0)
+- Drafts can be explicitly approved or rejected through `PATCH /story-engine/drafts/{draft_id}/approval`.
+- Assets and their provenance are registered through `/assets`; publication and training rights remain separate fields.
+- Jobs use validated lifecycle transitions through `POST /jobs/{job_id}/transition` and retain an append-only event history at `GET /jobs/{job_id}/events`.
+- A job cannot enter review while any registered asset is pending or rejected. Human approval is still required; no publishing or external generation is triggered by approval.
+
+This is production preparation, not a rendering worker. It does not yet create image/video files, call TTS, or publish content. Authentication and multi-user authorization remain future requirements before exposing the API publicly.
