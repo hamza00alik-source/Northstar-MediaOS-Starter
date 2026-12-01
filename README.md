@@ -8,12 +8,12 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v0.9.0
+## Current milestone — v1.0.0
 MediaOS includes local storyboard-to-visual-prompt planning and a guarded Cloudflare Workers AI / FLUX.1 schnell image adapter. The adapter is implemented but disabled by default, not exposed through a public API route, and cannot send requests unless credentials, free-plan confirmation, hosted-service terms approval, provider enablement and explicit user approval are all present. No live provider request was made. See `docs/PROVIDER_EVALUATION.md` and `docs/CLOUDFLARE_ADAPTER.md`.
 
 The provider catalog continues to report no enabled generation provider. The Cloudflare adapter is integration code only; it does not establish that the account is free, that commercial rights are cleared, or that generation is available.
 
-## Local setup
+## Production orchestration — v1.0.0\n- `POST /orchestration/runs` creates one local story draft, its production job and a complete visual prompt plan from a product brief.\n- The run pauses for human story approval. After approval, advancing moves it to the scene-asset stage; it does not call an image provider.\n- The run reaches `ready_to_render` only when exactly one image file per storyboard scene is registered and each image has explicit publication-rights approval.\n- `GET /orchestration/runs` and `GET /orchestration/runs/{run_id}` expose persisted progress; `POST /orchestration/runs/{run_id}/advance` checks gates and advances local states only.\n- No automatic generation, rendering, publishing, paid usage or network calls occur through the orchestration endpoints.\n\n## Local setup
 Requires Python 3.11+.
 
 ```bash
@@ -38,7 +38,7 @@ The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another l
 - `/assets/{asset_id}/approval` — explicit image-asset and publication-rights review
 - `/providers` — list provider candidates (currently none enabled)
 - `/providers/{provider_id}/check` — cost, terms and commercial-rights policy gate
-- `/jobs` and `/assets` — production workflow and asset provenance
+- `/jobs` and `/assets` — production workflow and asset provenance\n- `/orchestration/runs` — persisted end-to-end production plans and human approval gates
 
 ## Story engine limitations
 The current engine is template-based, not a trained or generative language model. Similarity checking is a lightweight text heuristic, not semantic duplicate detection. It will return fewer drafts when its finite angle library finds no sufficiently distinct option. Product facts must be supplied and verified by an operator; the engine must not invent claims.
