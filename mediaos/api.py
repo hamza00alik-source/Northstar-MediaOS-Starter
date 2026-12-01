@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, RightsStatus, StoryDraft, StoryIdea
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -14,7 +14,7 @@ from mediaos.provider_catalog import provider_catalog
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 
-app = FastAPI(title="MediaOS", version="0.9.0",
+app = FastAPI(title="MediaOS", version="1.0.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -37,7 +37,91 @@ class StoryGenerationRequest(BaseModel):
     duration_seconds: int = Field(default=25, ge=5, le=180)
 
 
-@app.get("/dashboard", include_in_schema=False)
+
+
+class ProductionRunRequest(BaseModel):
+    product_id: UUID
+    campaign_id: UUID | None = None
+    duration_seconds: int = Field(default=25, ge=5, le=180)
+    visual_style: str = Field(default="Premium documentary product cinematography, photorealistic, natural materials, credible geography, restrained color grading, soft directional light, high detail, no text, no logos, no watermark.", min_length=1, max_length=1000)
+
+
+@app.post("/orchestration/runs", response_model=ProductionRun)
+def create_production_run(request: ProductionRunRequest):
+    """Create a complete local production plan; never calls external providers."""
+    product = store.get("products", request.product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if request.campaign_id:
+        campaign = store.get("campaigns", request.campaign_id)
+        if not campaign or campaign.product_id != product.id:
+            raise HTTPException(status_code=404, detail="Campaign not found for this product")
+    existing = [draft for draft in store.list("drafts") if draft.product_id == product.id]
+    try:
+        drafts = generate_distinct_stories(product, 1, request.duration_seconds, existing, request.campaign_id)
+        if not drafts:
+            raise ValueError("No sufficiently distinct story angle remains; review existing drafts.")
+        draft = store.save("drafts", drafts[0])
+        job = store.save("jobs", ProductionJob(
+            product_id=product.id, story_title=draft.title,
+            target_duration_seconds=draft.target_duration_seconds))
+        plan = build_visual_plan(draft, request.visual_style)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    run = ProductionRun(product_id=product.id, story_draft_id=draft.id, job_id=job.id,
+                        visual_plan=plan.model_dump(mode="json"),
+                        blocker="Approve or reject the generated story draft.")
+    return store.save("runs", run)
+
+
+@app.get("/orchestration/runs", response_model=list[ProductionRun])
+def list_production_runs():
+    return store.list("runs")
+
+
+@app.get("/orchestration/runs/{run_id}", response_model=ProductionRun)
+def get_production_run(run_id: UUID):
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    return run
+
+
+@app.post("/orchestration/runs/{run_id}/advance", response_model=ProductionRun)
+def advance_production_run(run_id: UUID):
+    """Advance only local planning states; this endpoint never generates or renders media."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    draft = store.get("drafts", run.story_draft_id)
+    if run.stage == "story_approval_required":
+        if draft.status == ApprovalState.REJECTED:
+            run.stage = "cancelled"
+            run.blocker = "Story draft was rejected."
+        elif draft.status != ApprovalState.APPROVED:
+            raise HTTPException(status_code=409, detail="Approve the story draft before advancing.")
+        else:
+            run.stage = "visual_assets_required"
+            run.blocker = "Scene images are not yet available. Provider generation remains separately gated."
+    elif run.stage == "visual_assets_required":
+        assets = [asset for asset in store.list("assets")
+                  if asset.job_id == run.job_id and asset.story_draft_id == run.story_draft_id
+                  and asset.asset_type == "image_file"]
+        expected = len(draft.storyboard)
+        if len(assets) != expected:
+            raise HTTPException(status_code=409, detail=f"Requires exactly {expected} registered scene image(s); found {len(assets)}.")
+        if any(asset.approval != ApprovalState.APPROVED or
+               asset.provenance.status != RightsStatus.APPROVED or
+               not asset.provenance.publication_allowed for asset in assets):
+            raise HTTPException(status_code=409, detail="Every scene image needs explicit publication-rights approval.")
+        run.stage = "ready_to_render"
+        run.blocker = "Ready for a separately requested local FFmpeg render."
+    else:
+        raise HTTPException(status_code=409, detail=f"Run cannot advance from stage: {run.stage}")
+    from mediaos.models import now_utc
+    run.updated_at = now_utc()
+    return store.save("runs", run)
+\n\n@app.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
@@ -49,7 +133,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.9.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "1.0.0", "storage": "sqlite"}
 
 
 @app.get("/providers")
