@@ -4,12 +4,14 @@ import sqlite3
 from pathlib import Path
 from typing import TypeVar
 from uuid import UUID
-
 from pydantic import BaseModel
-from mediaos.models import Campaign, Product, ProductionJob, StoryIdea
+from mediaos.models import Campaign, Product, ProductionJob, StoryDraft, StoryIdea
 
 T = TypeVar("T", bound=BaseModel)
-MODEL_BY_TYPE = {"products": Product, "campaigns": Campaign, "stories": StoryIdea, "jobs": ProductionJob}
+MODEL_BY_TYPE = {
+    "products": Product, "campaigns": Campaign, "stories": StoryIdea,
+    "drafts": StoryDraft, "jobs": ProductionJob,
+}
 
 
 class Repository:
