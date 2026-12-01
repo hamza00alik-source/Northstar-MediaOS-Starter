@@ -89,3 +89,12 @@ def test_generation_stops_after_provider_failure(tmp_path):
     with pytest.raises(RuntimeError, match="provider failure"):
         generate_scene_assets(draft(), uuid4(), provider, tmp_path)
     assert len(provider.calls) == 1
+
+
+def test_generation_can_resume_only_missing_scene_numbers(tmp_path):
+    provider = FakeProvider()
+    records = generate_scene_assets(draft(), uuid4(), provider, tmp_path, completed_shot_numbers={1})
+    assert len(records) == 1
+    assert len(provider.calls) == 1
+    assert "Salt landscape" in provider.calls[0][0]
+    assert records[0].shot_number == 2
