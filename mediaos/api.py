@@ -20,6 +20,21 @@ app = FastAPI(title="MediaOS", version="1.1.0",
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
 
+def _asset_integrity_matches(asset: AssetRecord) -> bool:
+    if asset.quality_status != "passed" or not asset.sha256:
+        return False
+    try:
+        report = inspect_image_file(asset.prompt_or_description)
+    except ImageQualityError:
+        return False
+    return (
+        report["sha256"] == asset.sha256
+        and report["width"] == asset.image_width
+        and report["height"] == asset.image_height
+        and report["byte_size"] == asset.byte_size
+    )
+
+
 class ProviderCheck(BaseModel):
     cost: CostClass
     terms_reviewed: bool = False
@@ -115,8 +130,8 @@ def advance_production_run(run_id: UUID):
         expected_shots = {shot.shot_number for shot in draft.storyboard}
         if set(shot_numbers) != expected_shots or len(shot_numbers) != len(expected_shots):
             raise HTTPException(status_code=409, detail="Scene images must map one-to-one to every storyboard shot.")
-        if any(asset.quality_status != "passed" for asset in assets):
-            raise HTTPException(status_code=409, detail="Every scene image must pass technical image QA before continuing.")
+        if any(not _asset_integrity_matches(asset) for asset in assets):
+            raise HTTPException(status_code=409, detail="Every scene image must pass technical QA and remain unchanged since inspection.")
         if any(asset.approval != ApprovalState.APPROVED or
                asset.provenance.status != RightsStatus.APPROVED or
                not asset.provenance.publication_allowed for asset in assets):
@@ -478,8 +493,8 @@ def render_job(job_id: UUID, request: RenderRequest):
         raise HTTPException(status_code=422, detail="Provide exactly one registered image per storyboard shot")
     if {asset.shot_number for asset in image_assets} != expected_shots:
         raise HTTPException(status_code=409, detail="Registered images must map one-to-one to storyboard shots")
-    if any(asset.quality_status != "passed" for asset in image_assets):
-        raise HTTPException(status_code=409, detail="Every scene image must pass technical image QA before rendering")
+    if any(not _asset_integrity_matches(asset) for asset in image_assets):
+        raise HTTPException(status_code=409, detail="Every scene image must pass technical QA and remain unchanged since inspection")
     approved_image_paths = {
         str(Path(asset.prompt_or_description).expanduser().resolve())
         for asset in image_assets
