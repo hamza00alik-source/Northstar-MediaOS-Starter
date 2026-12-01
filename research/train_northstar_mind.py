@@ -15,8 +15,10 @@ import torch
 
 try:
     from .northstar_mind import MindConfig, NorthstarMind, save_checkpoint
-except ImportError:  # Support direct execution as a script.
-    from northstar_mind import MindConfig, NorthstarMind, save_checkpoint
+except ImportError:  # Support direct execution from a source checkout.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from research.northstar_mind import MindConfig, NorthstarMind, save_checkpoint
 
 
 def main():
