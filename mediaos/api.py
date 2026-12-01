@@ -10,8 +10,10 @@ from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
 from mediaos.provider_catalog import provider_catalog
+from mediaos.asset_pipeline import generate_scene_assets
+from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 
-app = FastAPI(title="MediaOS", version="0.6.2",
+app = FastAPI(title="MediaOS", version="0.7.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -36,7 +38,7 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.6.2", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.7.0", "storage": "sqlite"}
 
 
 @app.get("/providers")
@@ -167,6 +169,18 @@ class JobTransition(BaseModel):
     note: str = ""
 
 
+class GenerateImagesRequest(BaseModel):
+    story_draft_id: UUID
+    confirm_external_generation: bool = False
+    visual_style: str = Field(default="", max_length=1000)
+
+
+class AssetApprovalRequest(BaseModel):
+    decision: ApprovalState
+    rights_reviewed: bool = False
+    publication_allowed: bool = False
+
+
 class RenderRequest(BaseModel):
     story_draft_id: UUID
     image_paths: list[str] = Field(min_length=1, max_length=12)
@@ -200,6 +214,75 @@ def register_asset(asset: AssetRecord):
 def list_assets(job_id: UUID | None = None):
     assets = store.list("assets")
     return [asset for asset in assets if job_id is None or asset.job_id == job_id]
+
+
+@app.patch("/assets/{asset_id}/approval", response_model=AssetRecord)
+def decide_asset(asset_id: UUID, decision: AssetApprovalRequest):
+    asset = store.get("assets", asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    if decision.decision not in {ApprovalState.APPROVED, ApprovalState.REJECTED}:
+        raise HTTPException(status_code=422, detail="Decision must be approved or rejected")
+    if decision.decision == ApprovalState.APPROVED:
+        if not decision.rights_reviewed or not decision.publication_allowed:
+            raise HTTPException(status_code=409, detail="Publication approval requires an explicit rights review and publication permission")
+        asset.provenance.status = RightsStatus.APPROVED
+        asset.provenance.publication_allowed = True
+        asset.approval = ApprovalState.APPROVED
+    else:
+        asset.provenance.status = RightsStatus.REJECTED
+        asset.provenance.publication_allowed = False
+        asset.approval = ApprovalState.REJECTED
+    return store.save("assets", asset)
+
+
+@app.post("/jobs/{job_id}/generate-images")
+def generate_job_images(job_id: UUID, request: GenerateImagesRequest):
+    job = store.get("jobs", job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Production job not found")
+    if job.status != "preparing":
+        raise HTTPException(status_code=409, detail="Job must be in preparing state before image generation")
+    if not request.confirm_external_generation:
+        raise HTTPException(status_code=409, detail="Explicit confirmation of external image generation is required")
+    draft = store.get("drafts", request.story_draft_id)
+    if not draft or draft.product_id != job.product_id:
+        raise HTTPException(status_code=404, detail="Story draft not found for this job's product")
+    if draft.status != ApprovalState.APPROVED:
+        raise HTTPException(status_code=409, detail="Story draft must be approved before image generation")
+    existing = [asset for asset in store.list("assets")
+                if asset.job_id == job_id and asset.story_draft_id == draft.id
+                and asset.asset_type == "image_file"]
+    if existing:
+        raise HTTPException(status_code=409, detail="Image assets already exist for this job and draft; review or remove them before regenerating")
+    provider = CloudflareWorkersAIImageProvider()
+    try:
+        provider.config.assert_allowed()
+    except CloudflareProviderBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    output_dir = os.getenv("MEDIAOS_ASSET_DIR", "mediaos_assets")
+    try:
+        generated = generate_scene_assets(
+            draft, job.id, provider, output_dir, request.visual_style,
+            on_asset=lambda asset: store.save("assets", asset),
+        )
+    except Exception as exc:
+        saved = [asset for asset in store.list("assets")
+                 if asset.job_id == job_id and asset.story_draft_id == draft.id
+                 and asset.asset_type == "image_file"]
+        # No automatic retry: completed scene assets remain persisted for recovery.
+        raise HTTPException(
+            status_code=502,
+            detail=f"Image generation stopped; {len(saved)} scene asset(s) were saved. Inspect /assets?job_id={job_id}. No automatic retry was attempted.",
+        ) from exc
+    return {
+        "job_id": str(job_id),
+        "story_draft_id": str(draft.id),
+        "status": "images_pending_review",
+        "generation_count": len(generated),
+        "assets": generated,
+        "note": "Generated files are stored locally. Each asset remains pending and rights-unreviewed until individually reviewed.",
+    }
 
 
 @app.post("/jobs/{job_id}/transition", response_model=ProductionJob)
