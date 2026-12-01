@@ -170,6 +170,12 @@ class SubmitVideoRequest(BaseModel):
     confirm_external_generation: bool = False
 
 
+class NarratedVideoRequest(BaseModel):
+    confirm_external_generation: bool = False
+    segment_duration_seconds: int = Field(default=8, ge=5, le=12)
+    voice: str = Field(default="en-US-AriaNeural", min_length=1, max_length=120)
+
+
 class VideoWorkerRequest(BaseModel):
     max_wait_seconds: int = Field(default=3600, ge=30, le=3600)
     poll_interval_seconds: int = Field(default=15, ge=5, le=60)
@@ -267,6 +273,53 @@ def submit_run_video(run_id: UUID, request: SubmitVideoRequest):
     }
 
 
+
+@app.post("/orchestration/runs/{run_id}/submit-narrated-video")
+def submit_narrated_run_video(run_id: UUID, request: NarratedVideoRequest):
+    """Submit the approved script as one Agnes manuscript task with TTS and subtitles."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    draft = store.get("drafts", run.story_draft_id)
+    if not draft or draft.status != ApprovalState.APPROVED:
+        raise HTTPException(status_code=409, detail="Approve the story draft before narrated video generation")
+    if run.stage not in {"visual_assets_required", "video_generation_partial"}:
+        raise HTTPException(status_code=409, detail=f"Run cannot submit narrated video from stage: {run.stage}")
+    if not request.confirm_external_generation:
+        raise HTTPException(status_code=409, detail="Explicit confirmation of external video and TTS generation is required")
+    if run.narrated_task_id or run.video_scenes:
+        raise HTTPException(status_code=409, detail="This run already has a video workflow. Create a new run to use another workflow.")
+    client = AgnesVideoClient()
+    try:
+        client.assert_tts_allowed()
+        task_id = client.create_narrated_manuscript(
+            draft.script,
+            video_duration=request.segment_duration_seconds,
+            voice=request.voice,
+            style="Premium documentary product film, credible materials and geography, consistent visual continuity, restrained cinematic lighting, no invented labels, certifications, logos or unsupported claims.",
+        )
+    except AgnesBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (AgnesServiceError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    run.video_workflow_mode = "agnes_manuscript"
+    run.narrated_task_id = task_id
+    run.video_generation_status = "submitted"
+    run.stage = "video_generation_submitted"
+    run.blocker = "Narrated manuscript task submitted. Agnes is generating scenes, narration and subtitles."
+    run.audio_included = True
+    run.subtitles_burned_in = True
+    run.updated_at = now_utc()
+    store.save("runs", run)
+    return {
+        "run_id": str(run.id),
+        "status": "submitted",
+        "provider_task_id": task_id,
+        "workflow": "agnes_manuscript_with_tts_and_subtitles",
+        "note": "The approved Northstar script was sent as the manuscript. Agnes generates scene visuals, narration and subtitles; no publishing occurs.",
+    }
+
+
 @app.post("/orchestration/runs/{run_id}/poll-video")
 def poll_run_video(run_id: UUID):
     """Poll persisted Agnes task IDs, download finished clips and assemble the approved script timeline."""
@@ -282,6 +335,71 @@ def poll_run_video(run_id: UUID):
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     output_dir = Path(os.getenv("MEDIAOS_VIDEO_DIR", "mediaos_videos")).expanduser().resolve()
+    if run.video_workflow_mode == "agnes_manuscript":
+        if not run.narrated_task_id:
+            raise HTTPException(status_code=409, detail="Narrated Agnes task identifier is missing")
+        try:
+            state = client.get_task(run.narrated_task_id)
+            status = str(state.get("status", "")).lower()
+            if status == "completed" and not run.final_video_path:
+                data = client.download_video(run.narrated_task_id)
+                final_path = _save_video_clip(data, output_dir, run.id, 0)
+                run.final_video_path = str(final_path)
+                run.video_generation_status = "completed"
+                run.stage = "video_ready_for_rights_review"
+                run.audio_included = True
+                run.subtitles_burned_in = True
+                run.blocker = "Narrated AI video completed. Review output rights and creative quality before use."
+                existing = [
+                    asset for asset in store.list("assets")
+                    if asset.job_id == run.job_id and asset.asset_type == "video_file"
+                    and asset.prompt_or_description == str(final_path)
+                ]
+                if not existing:
+                    data_hash = hashlib.sha256(data).hexdigest()
+                    store.save("assets", AssetRecord(
+                        job_id=run.job_id,
+                        story_draft_id=run.story_draft_id,
+                        asset_type="video_file",
+                        prompt_or_description=str(final_path),
+                        sha256=data_hash,
+                        byte_size=len(data),
+                        quality_status="not_checked",
+                        quality_notes="Agnes manuscript output includes synthesized narration and subtitles; creative and rights review still required.",
+                        provenance={
+                            "source": "Agnes Video Generator hosted video and TTS pipeline",
+                            "rights_holder": "Unverified",
+                            "licence_basis": "Hosted video/TTS output; commercial publication rights not yet independently confirmed",
+                            "publication_allowed": False,
+                            "training_allowed": False,
+                            "status": RightsStatus.UNREVIEWED,
+                            "notes": "Video and narration were generated by the separately configured Agnes service. No training rights are implied."
+                        },
+                        approval=ApprovalState.PENDING,
+                    ))
+            elif status == "failed":
+                run.video_generation_status = "failed"
+                run.stage = "video_generation_failed"
+                run.blocker = str(state.get("error") or state.get("current_message") or "Agnes manuscript task failed")[:1000]
+            else:
+                run.video_generation_status = "in_progress"
+                run.blocker = str(state.get("current_message") or f"Agnes manuscript task status: {status or 'pending'}")[:1000]
+        except (AgnesBlocked, AgnesServiceError, ValueError) as exc:
+            run.video_generation_status = "polling_error"
+            run.blocker = str(exc)[:1000]
+        run.updated_at = now_utc()
+        store.save("runs", run)
+        return {
+            "run_id": str(run.id),
+            "status": run.video_generation_status,
+            "stage": run.stage,
+            "provider_task_id": run.narrated_task_id,
+            "final_video_path": run.final_video_path,
+            "audio_included": run.audio_included,
+            "subtitles_burned_in": run.subtitles_burned_in,
+            "blocker": run.blocker,
+        }
+
     for scene in run.video_scenes:
         if not scene.provider_task_id or scene.status in {"downloaded", "failed"}:
             continue
@@ -379,6 +497,8 @@ def poll_run_video(run_id: UUID):
         "scenes": [scene.model_dump(mode="json") for scene in run.video_scenes],
         "final_video_path": run.final_video_path,
         "subtitle_path": run.subtitle_path,
+        "audio_included": run.audio_included,
+        "subtitles_burned_in": run.subtitles_burned_in,
         "blocker": run.blocker,
     }
 
@@ -416,7 +536,10 @@ def start_run_video_worker(run_id: UUID, background_tasks: BackgroundTasks, requ
     run = store.get("runs", run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Production run not found")
-    if not run.video_scenes or any(not scene.provider_task_id for scene in run.video_scenes):
+    if run.video_workflow_mode == "agnes_manuscript":
+        if not run.narrated_task_id:
+            raise HTTPException(status_code=409, detail="Submit the narrated manuscript before starting automatic polling")
+    elif not run.video_scenes or any(not scene.provider_task_id for scene in run.video_scenes):
         raise HTTPException(status_code=409, detail="Submit every scene task before starting automatic polling")
     if run.video_generation_status == "completed":
         return {"run_id": str(run.id), "status": "completed", "note": "Video is already assembled."}
