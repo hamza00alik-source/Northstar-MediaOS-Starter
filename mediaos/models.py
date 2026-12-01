@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 from uuid import UUID, uuid4
-
 from pydantic import BaseModel, Field
 
 
@@ -57,6 +56,30 @@ class StoryIdea(BaseModel):
     angle: str
     audience: str = "general"
     status: ApprovalState = ApprovalState.DRAFT
+
+
+class StoryboardShot(BaseModel):
+    shot_number: int
+    start_seconds: int
+    duration_seconds: int
+    voiceover: str
+    visual_prompt: str
+
+
+class StoryDraft(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    product_id: UUID
+    campaign_id: Optional[UUID] = None
+    title: str
+    angle: str
+    source_fact: str
+    hook: str
+    script: str
+    target_duration_seconds: int = Field(ge=5, le=180)
+    storyboard: list[StoryboardShot]
+    duplicate_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    status: ApprovalState = ApprovalState.DRAFT
+    created_at: datetime = Field(default_factory=now_utc)
 
 
 class AssetProvenance(BaseModel):
