@@ -2,7 +2,7 @@ import os
 from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from mediaos.models import Campaign, Product, ProductionJob, StoryDraft, StoryIdea
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, StoryDraft, StoryIdea
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -113,3 +113,83 @@ def check_provider(provider_id: str, policy: ProviderCheck):
         raise HTTPException(status_code=403, detail=str(exc))
     return {"provider_id": provider_id, "allowed": True,
             "message": "Policy checks passed; provider integration still requires implementation and testing."}
+
+
+# Human approval and production-preparation workflow.
+JOB_TRANSITIONS = {
+    "draft": {"queued", "cancelled"},
+    "queued": {"preparing", "cancelled"},
+    "preparing": {"ready_for_review", "failed", "cancelled"},
+    "ready_for_review": {"approved", "rejected"},
+    "rejected": {"preparing", "cancelled"},
+    "approved": {"completed"},
+    "failed": {"queued", "cancelled"},
+    "completed": set(),
+    "cancelled": set(),
+}
+
+
+class DraftDecision(BaseModel):
+    decision: ApprovalState
+
+
+class JobTransition(BaseModel):
+    status: str
+    note: str = ""
+
+
+@app.patch("/story-engine/drafts/{draft_id}/approval", response_model=StoryDraft)
+def decide_draft(draft_id: UUID, decision: DraftDecision):
+    draft = store.get("drafts", draft_id)
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    if decision.decision not in {ApprovalState.APPROVED, ApprovalState.REJECTED}:
+        raise HTTPException(status_code=422, detail="Decision must be approved or rejected")
+    draft.status = decision.decision
+    return store.save("drafts", draft)
+
+
+@app.post("/assets", response_model=AssetRecord)
+def register_asset(asset: AssetRecord):
+    if not store.exists("jobs", asset.job_id):
+        raise HTTPException(status_code=404, detail="Production job not found")
+    if asset.story_draft_id and not store.exists("drafts", asset.story_draft_id):
+        raise HTTPException(status_code=404, detail="Story draft not found")
+    return store.save("assets", asset)
+
+
+@app.get("/assets", response_model=list[AssetRecord])
+def list_assets(job_id: UUID | None = None):
+    assets = store.list("assets")
+    return [asset for asset in assets if job_id is None or asset.job_id == job_id]
+
+
+@app.post("/jobs/{job_id}/transition", response_model=ProductionJob)
+def transition_job(job_id: UUID, transition: JobTransition):
+    job = store.get("jobs", job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Production job not found")
+    allowed = JOB_TRANSITIONS.get(job.status, set())
+    if transition.status not in allowed:
+        raise HTTPException(status_code=409, detail=f"Invalid job transition: {job.status} -> {transition.status}")
+    if transition.status == "ready_for_review":
+        related_assets = [asset for asset in store.list("assets") if asset.job_id == job_id]
+        if any(asset.approval != ApprovalState.APPROVED for asset in related_assets):
+            raise HTTPException(status_code=409, detail="All registered assets must be approved before review")
+    previous = job.status
+    job.status = transition.status
+    if transition.status == "failed":
+        job.error = transition.note or "Production failed"
+    elif transition.status in {"queued", "preparing", "ready_for_review", "approved", "completed"}:
+        job.error = None
+    store.save("jobs", job)
+    store.save("job_events", JobEvent(job_id=job_id, from_status=previous,
+                                      to_status=transition.status, note=transition.note))
+    return job
+
+
+@app.get("/jobs/{job_id}/events", response_model=list[JobEvent])
+def list_job_events(job_id: UUID):
+    if not store.exists("jobs", job_id):
+        raise HTTPException(status_code=404, detail="Production job not found")
+    return [event for event in store.list("job_events") if event.job_id == job_id]
