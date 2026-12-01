@@ -1,0 +1,60 @@
+"""Technical validation for locally stored image assets."""
+from __future__ import annotations
+
+import hashlib
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image, UnidentifiedImageError
+
+
+MAX_BYTES = 25 * 1024 * 1024
+MIN_DIMENSION = 256
+MAX_DIMENSION = 8192
+ALLOWED_FORMATS = {"PNG", "JPEG", "WEBP"}
+
+
+class ImageQualityError(ValueError):
+    pass
+
+
+def inspect_image_bytes(data: bytes) -> dict:
+    if not data:
+        raise ImageQualityError("Image file is empty.")
+    if len(data) > MAX_BYTES:
+        raise ImageQualityError(f"Image exceeds the {MAX_BYTES // (1024 * 1024)} MB limit.")
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image_format = (image.format or "").upper()
+            width, height = image.size
+            if image_format not in ALLOWED_FORMATS:
+                raise ImageQualityError("Only PNG, JPEG and WebP images are accepted.")
+            if width < MIN_DIMENSION or height < MIN_DIMENSION:
+                raise ImageQualityError(f"Image dimensions must be at least {MIN_DIMENSION}×{MIN_DIMENSION}px.")
+            if width > MAX_DIMENSION or height > MAX_DIMENSION:
+                raise ImageQualityError(f"Image dimensions cannot exceed {MAX_DIMENSION}px on either side.")
+            if getattr(image, "n_frames", 1) != 1:
+                raise ImageQualityError("Animated images are not accepted as scene stills.")
+            image.verify()
+        with Image.open(BytesIO(data)) as decoded:
+            decoded.load()
+    except ImageQualityError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ImageQualityError("Image could not be decoded safely; file may be corrupt or unsupported.") from exc
+    return {
+        "format": image_format,
+        "width": width,
+        "height": height,
+        "byte_size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "quality_status": "passed",
+        "quality_notes": "Technical checks passed: decoded image, supported format, dimensions and size.",
+    }
+
+
+def inspect_image_file(path: str | Path) -> dict:
+    file_path = Path(path).expanduser()
+    if not file_path.is_file():
+        raise ImageQualityError("Image file does not exist.")
+    return inspect_image_bytes(file_path.read_bytes())
