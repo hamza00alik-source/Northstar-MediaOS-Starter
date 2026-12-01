@@ -107,6 +107,6 @@ def test_create_narrated_manuscript_posts_exact_script_with_tts_and_subtitles():
     assert client.create_narrated_manuscript(script, 8) == "manuscript-42"
     assert captured["url"].endswith("/api/tasks/manuscript")
     assert "First scene." in captured["body"]
-    assert 'name="audio_enabled"\\r\\n\\r\\ntrue' in captured["body"]
-    assert 'name="subtitle_enabled"\\r\\n\\r\\ntrue' in captured["body"]
-    assert 'name="audio_voice"\\r\\n\\r\\nen-US-AriaNeural' in captured["body"]
+    assert 'name="audio_enabled"\r\n\r\ntrue' in captured["body"]
+    assert 'name="subtitle_enabled"\r\n\r\ntrue' in captured["body"]
+    assert 'name="audio_voice"\r\n\r\nen-US-AriaNeural' in captured["body"]
