@@ -15,7 +15,7 @@ from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 from mediaos.image_quality import ImageQualityError, inspect_image_file
 
-app = FastAPI(title="MediaOS", version="1.1.0",
+app = FastAPI(title="MediaOS", version="1.2.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -157,7 +157,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "1.1.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "1.2.0", "storage": "sqlite"}
 
 
 @app.get("/providers")
@@ -357,6 +357,8 @@ def quality_check_asset(asset_id: UUID):
         asset.byte_size = None
         asset.image_width = None
         asset.image_height = None
+        asset.visual_inspection_status = "not_checked"
+        asset.visual_flags = []
         store.save("assets", asset)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     asset.sha256 = report["sha256"]
@@ -365,6 +367,8 @@ def quality_check_asset(asset_id: UUID):
     asset.image_height = report["height"]
     asset.quality_status = report["quality_status"]
     asset.quality_notes = report["quality_notes"]
+    asset.visual_inspection_status = report["visual_inspection_status"]
+    asset.visual_flags = report["visual_flags"]
     return store.save("assets", asset)
 
 
