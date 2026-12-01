@@ -9,7 +9,10 @@ from pathlib import Path
 
 import torch
 
-from northstar_mind import load_checkpoint
+try:
+    from .northstar_mind import load_checkpoint
+except ImportError:  # Support direct execution as a research script.
+    from northstar_mind import load_checkpoint
 
 
 def evaluate(model, data: bytes, stride: int | None = None) -> float:
