@@ -1,0 +1,128 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from mediaos import api
+from mediaos.repository import Repository
+
+
+class FakeAgnesConfig:
+    def assert_allowed(self):
+        return None
+
+
+class FakeAgnesClient:
+    def __init__(self):
+        self.config = FakeAgnesConfig()
+        self.created = []
+        self.downloaded = []
+
+    def create_text_to_video(self, prompt, duration_seconds):
+        task_id = f"agnes-{len(self.created) + 1}"
+        self.created.append((task_id, prompt, duration_seconds))
+        return task_id
+
+    def get_task(self, task_id):
+        return {"status": "completed"}
+
+    def download_video(self, task_id):
+        self.downloaded.append(task_id)
+        return b"fake-mp4-data"
+
+
+def make_approved_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", Repository(tmp_path / "video-run.sqlite3"))
+    client = TestClient(api.app)
+    product = client.post("/products", json={
+        "name": "Himalayan pink salt",
+        "verified_facts": ["A verified product fact."]
+    }).json()
+    run = client.post("/orchestration/runs", json={
+        "product_id": product["id"], "duration_seconds": 25
+    }).json()
+    approved = client.patch(
+        f"/story-engine/drafts/{run['story_draft_id']}/approval",
+        json={"decision": "approved"}
+    )
+    assert approved.status_code == 200
+    advanced = client.post(f"/orchestration/runs/{run['id']}/advance")
+    assert advanced.status_code == 200
+    return client, advanced.json()
+
+
+def test_video_submission_stays_blocked_without_provider_policy(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    monkeypatch.delenv("MEDIAOS_AGNES_ENABLED", raising=False)
+    monkeypatch.delenv("MEDIAOS_AGNES_TERMS_REVIEWED", raising=False)
+    monkeypatch.delenv("MEDIAOS_AGNES_COMMERCIAL_USE_ALLOWED", raising=False)
+    monkeypatch.delenv("MEDIAOS_AGNES_USER_APPROVED", raising=False)
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: __import__(
+        "mediaos.agnes_video", fromlist=["AgnesVideoClient"]
+    ).AgnesVideoClient())
+    response = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True}
+    )
+    assert response.status_code == 403
+    assert "disabled" in response.json()["detail"]
+
+
+def test_video_run_persists_tasks_downloads_and_assembles_without_publishing(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "video-output"))
+
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True}
+    )
+    assert submitted.status_code == 200
+    payload = submitted.json()
+    assert payload["submitted_count"] == 3
+    assert [item["status"] for item in payload["scenes"]] == ["submitted"] * 3
+    assert all(item[2] in {8, 10} for item in fake.created)
+
+    def fake_assemble(clips, output_path, subtitle_path):
+        Path(output_path).write_bytes(b"assembled-mp4")
+        return {
+            "output_path": str(output_path),
+            "clip_count": len(clips),
+            "subtitle_burned_in": True,
+            "audio_included": False,
+            "renderer": "test",
+            "output_bytes": 13,
+        }
+
+    monkeypatch.setattr(api, "assemble_video_clips", fake_assemble)
+    polled = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert polled.status_code == 200
+    result = polled.json()
+    assert result["status"] == "completed"
+    assert result["stage"] == "video_ready_for_rights_review"
+    assert len(fake.downloaded) == 3
+    assert Path(result["final_video_path"]).is_file()
+    assert Path(result["subtitle_path"]).is_file()
+
+    assets = client.get(f"/assets?job_id={run['job_id']}").json()
+    video_assets = [item for item in assets if item["asset_type"] == "video_file"]
+    assert len(video_assets) == 1
+    assert video_assets[0]["approval"] == "pending"
+    assert video_assets[0]["provenance"]["publication_allowed"] is False
+    assert video_assets[0]["provenance"]["status"] == "unreviewed"
+
+    download = client.get(f"/orchestration/runs/{run['id']}/video")
+    assert download.status_code == 200
+    assert download.content == b"assembled-mp4"
+
+
+def test_video_submission_requires_explicit_confirmation(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    response = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": False}
+    )
+    assert response.status_code == 409
+    assert fake.created == []
