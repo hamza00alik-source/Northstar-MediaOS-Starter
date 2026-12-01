@@ -9,7 +9,7 @@ An independent AI-native media and technology venture with two separated divisio
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
 ## Current milestone
-MediaOS v0.3.0 adds a deterministic story-drafting engine that uses only user-entered verified product facts. It creates hooks, short scripts and timed three-shot storyboards, checks draft similarity and saves outputs to local SQLite. It makes no external AI/API calls and does not generate video.
+MediaOS v0.5.0 includes a deterministic story-drafting engine that uses only user-entered verified product facts. It creates hooks, short scripts and timed three-shot storyboards, checks draft similarity and saves outputs to local SQLite. It makes no external AI/API calls and does not generate video.
 
 ## Local setup
 Requires Python 3.11+.
@@ -55,3 +55,12 @@ Authentication, multi-user access, schema migrations, model integrations, actual
 - A job cannot enter review while any registered asset is pending or rejected. Human approval is still required; no publishing or external generation is triggered by approval.
 
 This is production preparation, not a rendering worker. It does not yet create image/video files, call TTS, or publish content. Authentication and multi-user authorization remain future requirements before exposing the API publicly.
+
+
+## Local visual rendering (v0.5.0)
+- `POST /jobs/{job_id}/render` assembles one approved local image per storyboard shot into an MP4 using FFmpeg.
+- The endpoint requires an approved story draft, a job in `preparing`, and image/audio files registered as assets with approved provenance and publication permission.
+- A synchronized SRT subtitle sidecar is exported. Optional narration audio is included when supplied and rights-approved.
+- Default output is vertical 1080×1920; output dimensions can be adjusted within API limits.
+
+This renderer creates a still-image motion-graphics/slideshow video. It is not AI video generation and does not create original images. FFmpeg with H.264 encoding support must be installed on the machine running MediaOS. The API has no authentication yet and must only be run in a trusted local environment; do not expose it publicly.
