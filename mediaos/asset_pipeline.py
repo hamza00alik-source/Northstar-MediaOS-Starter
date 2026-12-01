@@ -22,7 +22,7 @@ class AssetPipelineError(RuntimeError):
 
 def prepare_scene_tasks(draft, visual_style: str = "") -> VisualPlan:
     """Prepare prompts only. This function never contacts a model provider."""
-    return build_visual_plan(draft, visual_style or None)
+    return build_visual_plan(draft, visual_style) if visual_style else build_visual_plan(draft)
 
 
 def _image_extension(data: bytes) -> str:
