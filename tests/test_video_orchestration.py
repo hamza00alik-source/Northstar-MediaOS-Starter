@@ -9,6 +9,8 @@ from mediaos.repository import Repository
 class FakeAgnesConfig:
     def assert_allowed(self):
         return None
+    def assert_tts_allowed(self):
+        return None
 
 
 class FakeAgnesClient:
@@ -21,6 +23,13 @@ class FakeAgnesClient:
         task_id = f"agnes-{len(self.created) + 1}"
         self.created.append((task_id, prompt, duration_seconds))
         return task_id
+
+    def assert_tts_allowed(self):
+        return None
+
+    def create_narrated_manuscript(self, manuscript_text, video_duration, voice, style):
+        self.manuscript = (manuscript_text, video_duration, voice, style)
+        return "agnes-manuscript-1"
 
     def get_task(self, task_id):
         return {"status": "completed"}
@@ -167,3 +176,49 @@ def test_start_video_worker_rejects_runs_without_submitted_tasks(tmp_path, monke
         json={"max_wait_seconds": 120, "poll_interval_seconds": 10}
     )
     assert response.status_code == 409
+
+def test_narrated_manuscript_workflow_includes_audio_and_subtitles(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "narrated-output"))
+
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-narrated-video",
+        json={
+            "confirm_external_generation": True,
+            "segment_duration_seconds": 8,
+            "voice": "en-US-AriaNeural",
+        }
+    )
+    assert submitted.status_code == 200
+    assert submitted.json()["workflow"] == "agnes_manuscript_with_tts_and_subtitles"
+    assert fake.manuscript[0] == "Have you ever wondered about Himalayan pink salt? A verified product fact. That is one detail worth knowing about Himalayan pink salt. What would you like to learn next?"
+    assert fake.manuscript[1] == 8
+    assert fake.manuscript[2] == "en-US-AriaNeural"
+
+    polled = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert polled.status_code == 200
+    result = polled.json()
+    assert result["status"] == "completed"
+    assert result["audio_included"] is True
+    assert result["subtitles_burned_in"] is True
+    assert result["stage"] == "video_ready_for_rights_review"
+    assert Path(result["final_video_path"]).is_file()
+
+    assets = client.get(f"/assets?job_id={run['job_id']}").json()
+    video = next(item for item in assets if item["asset_type"] == "video_file")
+    assert video["provenance"]["publication_allowed"] is False
+    assert video["approval"] == "pending"
+
+
+def test_narrated_workflow_requires_explicit_confirmation(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    response = client.post(
+        f"/orchestration/runs/{run['id']}/submit-narrated-video",
+        json={"confirm_external_generation": False}
+    )
+    assert response.status_code == 409
+    assert not hasattr(fake, "manuscript")
