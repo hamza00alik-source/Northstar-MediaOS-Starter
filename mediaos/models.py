@@ -39,9 +39,20 @@ class Product(BaseModel):
     created_at: datetime = Field(default_factory=now_utc)
 
 
+class Campaign(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    name: str
+    product_id: UUID
+    objective: str = "brand_awareness"
+    target_market: str = "global"
+    status: ApprovalState = ApprovalState.DRAFT
+    created_at: datetime = Field(default_factory=now_utc)
+
+
 class StoryIdea(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     product_id: UUID
+    campaign_id: Optional[UUID] = None
     title: str
     angle: str
     audience: str = "general"
