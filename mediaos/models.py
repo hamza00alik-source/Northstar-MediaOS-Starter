@@ -117,6 +117,18 @@ class JobEvent(BaseModel):
     note: str = ""
     created_at: datetime = Field(default_factory=now_utc)
 
+class VideoSceneTask(BaseModel):
+    shot_number: int
+    prompt: str
+    voiceover: str = ""
+    start_seconds: int = 0
+    duration_seconds: int
+    provider_task_id: str = ""
+    status: str = "not_submitted"
+    local_video_path: str = ""
+    error: str = ""
+
+
 class ProductionRun(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     product_id: UUID
@@ -124,6 +136,10 @@ class ProductionRun(BaseModel):
     job_id: UUID
     stage: str = "story_approval_required"
     visual_plan: dict = Field(default_factory=dict)
+    video_scenes: list[VideoSceneTask] = Field(default_factory=list)
+    video_generation_status: str = "not_started"
+    final_video_path: str = ""
+    subtitle_path: str = ""
     blocker: str = "Human story approval required"
     created_at: datetime = Field(default_factory=now_utc)
     updated_at: datetime = Field(default_factory=now_utc)
