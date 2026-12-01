@@ -1,7 +1,8 @@
 import os
 from pathlib import Path
 from uuid import UUID
-from fastapi import FastAPI, HTTPException\nfrom fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, RightsStatus, StoryDraft, StoryIdea
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
@@ -36,7 +37,17 @@ class StoryGenerationRequest(BaseModel):
     duration_seconds: int = Field(default=25, ge=5, le=180)
 
 
-@app.get("/dashboard", include_in_schema=False)\ndef dashboard():\n    return FileResponse(Path(__file__).parent / "static" / "index.html")\n\n\n@app.get("/")\ndef root():\n    return {"service": "MediaOS", "dashboard": "/dashboard", "api_docs": "/docs"}\n\n\n@app.get("/health")
+@app.get("/dashboard", include_in_schema=False)
+def dashboard():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+
+@app.get("/")
+def root():
+    return {"service": "MediaOS", "dashboard": "/dashboard", "api_docs": "/docs"}
+
+
+@app.get("/health")
 def health():
     return {"status": "ok", "service": "mediaos", "version": "0.9.0", "storage": "sqlite"}
 
