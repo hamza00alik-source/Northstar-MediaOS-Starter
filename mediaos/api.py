@@ -9,8 +9,9 @@ from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
+from mediaos.provider_catalog import provider_catalog
 
-app = FastAPI(title="MediaOS", version="0.6.0",
+app = FastAPI(title="MediaOS", version="0.6.1",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -35,15 +36,15 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.6.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.6.1", "storage": "sqlite"}
 
 
 @app.get("/providers")
 def list_providers():
     """Only verified, implemented providers may be listed as available."""
     return {
-        "providers": [],
-        "message": "No image or video generation provider is currently verified or enabled.",
+        "providers": provider_catalog(),
+        "message": "One image provider candidate is documented but blocked pending hosted-service terms and billing verification.",
         "generation_enabled": False,
     }
 
