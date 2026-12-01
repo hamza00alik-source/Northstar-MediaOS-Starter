@@ -31,10 +31,11 @@ def main():
     parser.add_argument("--block-size", type=int, default=128)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--eval-interval", type=int, default=100, help="Evaluate the full validation split at this interval")
     args = parser.parse_args()
 
-    if args.steps < 1 or args.batch_size < 1 or args.block_size < 8:
-        parser.error("steps and batch-size must be positive; block-size must be at least 8")
+    if args.steps < 1 or args.batch_size < 1 or args.block_size < 8 or args.eval_interval < 1:
+        parser.error("steps, batch-size and eval-interval must be positive; block-size must be at least 8")
     if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
         parser.error("learning-rate must be a finite number greater than zero")
 
@@ -60,12 +61,35 @@ def main():
     model = NorthstarMind(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
 
+    def full_validation_loss():
+        """Deterministic token-weighted loss over every validation byte."""
+        model.eval()
+        total_loss = 0.0
+        total_tokens = 0
+        with torch.no_grad():
+            for start in range(0, len(val_data) - 1, config.block_size):
+                end = min(start + config.block_size, len(val_data) - 1)
+                if end - start < 2:
+                    continue
+                x = val_data[start:end].unsqueeze(0).to(device)
+                y = val_data[start + 1:end + 1].unsqueeze(0).to(device)
+                _, loss = model(x, y)
+                count = x.numel()
+                total_loss += loss.item() * count
+                total_tokens += count
+        if not total_tokens:
+            raise ValueError("Validation corpus contains no evaluable next-byte targets")
+        return total_loss / total_tokens
+
     def batch(source):
         ix = torch.randint(len(source) - config.block_size - 1, (args.batch_size,))
         x = torch.stack([source[i:i + config.block_size] for i in ix])
         y = torch.stack([source[i + 1:i + config.block_size + 1] for i in ix])
         return x.to(device), y.to(device)
 
+    best_val_loss = float("inf")
+    best_step = 0
+    best_state = None
     for step in range(1, args.steps + 1):
         model.train()
         x, y = batch(train_data)
@@ -74,20 +98,27 @@ def main():
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
-        if step == 1 or step % 100 == 0 or step == args.steps:
-            model.eval()
-            with torch.no_grad():
-                vx, vy = batch(val_data)
-                _, val_loss = model(vx, vy)
-            print(f"step={step}/{args.steps} train_loss={loss.item():.4f} val_loss={val_loss.item():.4f}")
+        if step == 1 or step % args.eval_interval == 0 or step == args.steps:
+            val_loss = full_validation_loss()
+            print(f"step={step}/{args.steps} train_loss={loss.item():.4f} val_loss_full={val_loss:.4f}")
+            if val_loss < best_val_loss:
+                best_val_loss = val_loss
+                best_step = step
+                best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+                save_checkpoint(model, args.output, step)
 
-    save_checkpoint(model, args.output, args.steps)
+    if best_state is None:
+        raise RuntimeError("Training completed without a validation checkpoint")
+    model.load_state_dict(best_state)
     metadata = {
         "model": "Northstar Mind",
         "version": "0.1.0",
         "training_device": "cpu",
         "seed": args.seed,
         "steps": args.steps,
+        "best_validation_step": best_step,
+        "best_full_validation_loss": best_val_loss,
+        "validation_evaluation": "deterministic token-weighted full-split evaluation",
         "batch_size": args.batch_size,
         "block_size": args.block_size,
         "learning_rate": args.learning_rate,
@@ -113,7 +144,7 @@ def main():
     metadata_path = args.output.with_suffix(args.output.suffix + ".metadata.json")
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved CPU-trained Northstar Mind checkpoint: {args.output}")
+    print(f"Saved best-validation CPU checkpoint from step {best_step}: {args.output}")
     print(f"Saved reproducibility metadata: {metadata_path}")
 
 
