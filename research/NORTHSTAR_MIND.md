@@ -119,3 +119,30 @@ establish general language ability, editorial quality, factuality, or
 production readiness. The next research priority is a larger, diverse,
 rights-cleared corpus and repeated source-disjoint evaluations—not a larger
 Transformer.
+
+## Multi-fold, multi-seed benchmark protocol
+
+`research/run_mind_cross_validation.py` implements deterministic
+leave-one-document-out evaluation. For each approved document, it uses that
+document only for evaluation, a different approved document only for validation,
+and the remaining document(s) for training. Every source is hash-verified
+against the manifest before the fold files are written. The benchmark repeats
+each fold across the requested random seeds and records per-run trained,
+untrained, unigram, bigram and uniform-baseline losses in CSV form.
+
+Run locally (after installing the optional CPU training dependency):
+
+```bash
+python research/run_mind_cross_validation.py --seeds 42 43 44 --steps 100
+```
+
+The GitHub Actions workflow runs the same three-fold, three-seed protocol on a
+CPU-only runner and preserves checkpoints, split files, CSV results and summary
+as a 30-day artifact. The workflow is exploratory: with only three small
+documents, each fold trains on one document and evaluates on another. It is
+useful for checking sensitivity to source choice and initialization, but is
+not a substitute for a larger, diverse corpus.
+
+The fold-construction unit tests verify source separation and hash enforcement.
+The full workflow result must be inspected before drawing conclusions about
+whether Northstar Mind beats the count-based baselines.
