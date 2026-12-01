@@ -14,3 +14,7 @@ If video generation is unavailable, the system may use original AI-generated sti
 
 ## Reliability
 Jobs have explicit states, timestamps and error messages. Retries are bounded. Checkpoints allow resumption. Paid fallback is never automatic.
+
+
+## Production preparation and approval gate
+Story drafts have explicit draft/approved/rejected states. Production jobs move through a finite state machine (draft, queued, preparing, review, approved, completed, failed, cancelled). Every transition is stored as a job event. Assets carry provenance and separate publication/training permissions; assets must be approved before a job can enter review. Approval does not publish or trigger a paid provider.
