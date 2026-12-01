@@ -8,7 +8,7 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v0.6.2
+## Current milestone — v0.8.0
 MediaOS includes local storyboard-to-visual-prompt planning and a guarded Cloudflare Workers AI / FLUX.1 schnell image adapter. The adapter is implemented but disabled by default, not exposed through a public API route, and cannot send requests unless credentials, free-plan confirmation, hosted-service terms approval, provider enablement and explicit user approval are all present. No live provider request was made. See `docs/PROVIDER_EVALUATION.md` and `docs/CLOUDFLARE_ADAPTER.md`.
 
 The provider catalog continues to report no enabled generation provider. The Cloudflare adapter is integration code only; it does not establish that the account is free, that commercial rights are cleared, or that generation is available.
@@ -72,10 +72,13 @@ Authentication, multi-user access, schema migrations, live model integration, ac
 - Jobs use validated lifecycle transitions through `POST /jobs/{job_id}/transition` and retain an event history at `GET /jobs/{job_id}/events`.
 - A job cannot enter review while any registered asset is pending or rejected.
 
-## Local visual rendering
+## Automated video finishing — v0.8.0
 - `POST /jobs/{job_id}/render` assembles one approved local image per storyboard shot into an MP4 using FFmpeg.
-- The endpoint requires an approved story draft, a job in `preparing`, and image/audio files registered as assets with approved provenance and publication permission.
-- A synchronized SRT subtitle sidecar is exported. Optional narration audio is included when supplied and rights-approved.
+- Default `motion_mode=ken_burns` applies restrained automated camera movement to each still; choose `static` for no motion.
+- Optional registered narration is normalized to 48 kHz, padded/trimmed to story duration, and given short fade-in/fade-out transitions.
+- A synchronized SRT subtitle sidecar is exported automatically. Subtitles are not burned into the video in this milestone.
+- The response includes basic file/sidecar checks, not a full perceptual or codec-level quality audit.
 - This creates a still-image motion-graphics/slideshow video, not AI-generated video. FFmpeg with H.264 encoding support must be installed locally.
+- No TTS provider is activated; narration must be supplied as a locally available, rights-cleared audio file.
 
 The API has no authentication yet and must only be run in a trusted local environment; do not expose it publicly.
