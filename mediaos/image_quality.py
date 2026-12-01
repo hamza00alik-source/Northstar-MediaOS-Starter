@@ -1,12 +1,12 @@
-"""Technical validation for locally stored image assets."""
+"""Technical decoding and conservative visual-signal inspection for image assets."""
 from __future__ import annotations
 
 import hashlib
+import math
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
-
+from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 
 MAX_BYTES = 25 * 1024 * 1024
 MIN_DIMENSION = 256
@@ -16,6 +16,40 @@ ALLOWED_FORMATS = {"PNG", "JPEG", "WEBP"}
 
 class ImageQualityError(ValueError):
     pass
+
+
+def _visual_signals(image: Image.Image) -> tuple[list[str], str]:
+    """Return review flags, never an aesthetic pass/fail verdict."""
+    sample = image.convert("RGB").resize((256, 256))
+    gray = sample.convert("L")
+    stats = ImageStat.Stat(gray)
+    mean_luma = stats.mean[0]
+    contrast = stats.stddev[0]
+    histogram = gray.histogram()
+    total = sum(histogram)
+    entropy = -sum((count / total) * math.log2(count / total)
+                   for count in histogram if count)
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    edge_stats = ImageStat.Stat(edges)
+    edge_density = sum(1 for value in edges.getdata() if value > 32) / (256 * 256)
+
+    flags: list[str] = []
+    if contrast < 8:
+        flags.append("low_contrast_or_near_uniform")
+    if entropy < 1.5:
+        flags.append("very_low_visual_detail")
+    if mean_luma < 8:
+        flags.append("almost_entirely_dark")
+    elif mean_luma > 247:
+        flags.append("almost_entirely_bright")
+    ratio = max(image.width / image.height, image.height / image.width)
+    if ratio > 2.5:
+        flags.append("extreme_aspect_ratio")
+    if edge_density < 0.002:
+        flags.append("very_few_detected_edges")
+
+    status = "flags_found" if flags else "no_obvious_flags"
+    return flags, status
 
 
 def inspect_image_bytes(data: bytes) -> dict:
@@ -38,6 +72,7 @@ def inspect_image_bytes(data: bytes) -> dict:
             image.verify()
         with Image.open(BytesIO(data)) as decoded:
             decoded.load()
+            visual_flags, visual_status = _visual_signals(decoded)
     except ImageQualityError:
         raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
@@ -50,6 +85,8 @@ def inspect_image_bytes(data: bytes) -> dict:
         "sha256": hashlib.sha256(data).hexdigest(),
         "quality_status": "passed",
         "quality_notes": "Technical checks passed: decoded image, supported format, dimensions and size.",
+        "visual_inspection_status": visual_status,
+        "visual_flags": visual_flags,
     }
 
 
