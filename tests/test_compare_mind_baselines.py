@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from research.compare_mind_baselines import count_baselines
+from research.mind_baseline_metrics import count_baselines
 
 
 def test_count_baselines_are_finite_and_positive():
