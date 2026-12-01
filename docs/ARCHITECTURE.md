@@ -1,0 +1,16 @@
+# Architecture
+
+## System boundary
+MediaOS is the production control plane. Research is a separate model-development plane. They exchange versioned model/provider metadata and approved assets; research workloads must not block production.
+
+## MediaOS pipeline
+Brief -> product knowledge -> story idea -> script -> storyboard -> provider selection -> generation -> voice/subtitles -> render -> QA -> human approval -> publishing.
+
+## Provider policy
+All generation providers implement a common interface. A provider must declare whether it is free, paid, or unknown; its licence/terms review status; and whether its output can be used commercially. Unknown or paid providers are blocked by default.
+
+## Fallback
+If video generation is unavailable, the system may use original AI-generated still images plus locally rendered motion graphics/animation, but must label this accurately. It must not represent image animation as genuine AI video generation.
+
+## Reliability
+Jobs have explicit states, timestamps and error messages. Retries are bounded. Checkpoints allow resumption. Paid fallback is never automatic.
