@@ -17,7 +17,7 @@ from mediaos.repository import Repository
 
 # Minimal MP4-shaped payload: enough to test transport, persistence and hashing.
 # It is deliberately not a decodable video and must never be treated as media QA.
-FAKE_MP4 = b"\\x00\\x00\\x00\\x18ftypisom" + b"northstar-contract-test"
+FAKE_MP4 = bytes([0, 0, 0, 24]) + b"ftypisom" + b"northstar-contract-test"
 
 
 class AgnesContractHandler(BaseHTTPRequestHandler):
