@@ -13,7 +13,7 @@ from mediaos.provider_catalog import provider_catalog
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 
-app = FastAPI(title="MediaOS", version="0.7.0",
+app = FastAPI(title="MediaOS", version="0.8.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -38,7 +38,7 @@ class StoryGenerationRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "0.7.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "0.8.0", "storage": "sqlite"}
 
 
 @app.get("/providers")
@@ -188,6 +188,8 @@ class RenderRequest(BaseModel):
     voiceover_path: str | None = None
     width: int = Field(default=1080, ge=320, le=1920)
     height: int = Field(default=1920, ge=320, le=1920)
+    motion_mode: str = Field(default="ken_burns", pattern="^(static|ken_burns)$")
+    audio_fade_seconds: float = Field(default=0.25, ge=0, le=2)
 
 
 @app.patch("/story-engine/drafts/{draft_id}/approval", response_model=StoryDraft)
@@ -355,7 +357,8 @@ def render_job(job_id: UUID, request: RenderRequest):
     try:
         result = render_storyboard(
             draft, requested_paths, request.output_path, request.voiceover_path,
-            width=request.width, height=request.height
+            width=request.width, height=request.height,
+            motion_mode=request.motion_mode, audio_fade_seconds=request.audio_fade_seconds
         )
     except RenderError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
