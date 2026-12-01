@@ -5,12 +5,12 @@ from pathlib import Path
 from typing import TypeVar
 from uuid import UUID
 from pydantic import BaseModel
-from mediaos.models import AssetRecord, Campaign, JobEvent, Product, ProductionJob, StoryDraft, StoryIdea
+from mediaos.models import AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea
 
 T = TypeVar("T", bound=BaseModel)
 MODEL_BY_TYPE = {
     "products": Product, "campaigns": Campaign, "stories": StoryIdea,
-    "drafts": StoryDraft, "jobs": ProductionJob, "assets": AssetRecord, "job_events": JobEvent,
+    "drafts": StoryDraft, "jobs": ProductionJob, "assets": AssetRecord, "job_events": JobEvent, "runs": ProductionRun,
 }
 
 
