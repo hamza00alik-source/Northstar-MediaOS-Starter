@@ -13,8 +13,9 @@ from mediaos.visual_planning import build_visual_plan
 from mediaos.provider_catalog import provider_catalog
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
+from mediaos.image_quality import ImageQualityError, inspect_image_file
 
-app = FastAPI(title="MediaOS", version="1.0.0",
+app = FastAPI(title="MediaOS", version="1.1.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
@@ -110,6 +111,12 @@ def advance_production_run(run_id: UUID):
         expected = len(draft.storyboard)
         if len(assets) != expected:
             raise HTTPException(status_code=409, detail=f"Requires exactly {expected} registered scene image(s); found {len(assets)}.")
+        shot_numbers = [asset.shot_number for asset in assets]
+        expected_shots = {shot.shot_number for shot in draft.storyboard}
+        if set(shot_numbers) != expected_shots or len(shot_numbers) != len(expected_shots):
+            raise HTTPException(status_code=409, detail="Scene images must map one-to-one to every storyboard shot.")
+        if any(asset.quality_status != "passed" for asset in assets):
+            raise HTTPException(status_code=409, detail="Every scene image must pass technical image QA before continuing.")
         if any(asset.approval != ApprovalState.APPROVED or
                asset.provenance.status != RightsStatus.APPROVED or
                not asset.provenance.publication_allowed for asset in assets):
@@ -135,7 +142,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "mediaos", "version": "1.0.0", "storage": "sqlite"}
+    return {"status": "ok", "service": "mediaos", "version": "1.1.0", "storage": "sqlite"}
 
 
 @app.get("/providers")
@@ -315,6 +322,37 @@ def list_assets(job_id: UUID | None = None):
     return [asset for asset in assets if job_id is None or asset.job_id == job_id]
 
 
+@app.post("/assets/{asset_id}/quality-check", response_model=AssetRecord)
+def quality_check_asset(asset_id: UUID):
+    asset = store.get("assets", asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    if asset.asset_type != "image_file":
+        raise HTTPException(status_code=422, detail="Technical image QA applies only to image_file assets")
+    asset_path = Path(asset.prompt_or_description).expanduser().resolve()
+    asset_root = Path(os.getenv("MEDIAOS_ASSET_DIR", "mediaos_assets")).expanduser().resolve()
+    if asset_root not in asset_path.parents:
+        raise HTTPException(status_code=403, detail="Image QA is restricted to files inside MEDIAOS_ASSET_DIR")
+    try:
+        report = inspect_image_file(asset_path)
+    except ImageQualityError as exc:
+        asset.quality_status = "failed"
+        asset.quality_notes = str(exc)
+        asset.sha256 = None
+        asset.byte_size = None
+        asset.image_width = None
+        asset.image_height = None
+        store.save("assets", asset)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    asset.sha256 = report["sha256"]
+    asset.byte_size = report["byte_size"]
+    asset.image_width = report["width"]
+    asset.image_height = report["height"]
+    asset.quality_status = report["quality_status"]
+    asset.quality_notes = report["quality_notes"]
+    return store.save("assets", asset)
+
+
 @app.patch("/assets/{asset_id}/approval", response_model=AssetRecord)
 def decide_asset(asset_id: UUID, decision: AssetApprovalRequest):
     asset = store.get("assets", asset_id)
@@ -434,11 +472,17 @@ def render_job(job_id: UUID, request: RenderRequest):
            asset.provenance.status != RightsStatus.APPROVED or
            not asset.provenance.publication_allowed for asset in assets):
         raise HTTPException(status_code=409, detail="Every registered asset must be approved for publication")
-    if len(request.image_paths) != len(draft.storyboard):
-        raise HTTPException(status_code=422, detail="Provide exactly one approved image per storyboard shot")
+    image_assets = [asset for asset in assets if asset.asset_type == "image_file"]
+    expected_shots = {shot.shot_number for shot in draft.storyboard}
+    if len(request.image_paths) != len(draft.storyboard) or len(image_assets) != len(draft.storyboard):
+        raise HTTPException(status_code=422, detail="Provide exactly one registered image per storyboard shot")
+    if {asset.shot_number for asset in image_assets} != expected_shots:
+        raise HTTPException(status_code=409, detail="Registered images must map one-to-one to storyboard shots")
+    if any(asset.quality_status != "passed" for asset in image_assets):
+        raise HTTPException(status_code=409, detail="Every scene image must pass technical image QA before rendering")
     approved_image_paths = {
         str(Path(asset.prompt_or_description).expanduser().resolve())
-        for asset in assets if asset.asset_type == "image_file"
+        for asset in image_assets
     }
     requested_paths = [str(Path(path).expanduser().resolve()) for path in request.image_paths]
     if any(path not in approved_image_paths for path in requested_paths):
