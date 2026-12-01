@@ -8,7 +8,7 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v0.8.0
+## Current milestone — v0.9.0
 MediaOS includes local storyboard-to-visual-prompt planning and a guarded Cloudflare Workers AI / FLUX.1 schnell image adapter. The adapter is implemented but disabled by default, not exposed through a public API route, and cannot send requests unless credentials, free-plan confirmation, hosted-service terms approval, provider enablement and explicit user approval are all present. No live provider request was made. See `docs/PROVIDER_EVALUATION.md` and `docs/CLOUDFLARE_ADAPTER.md`.
 
 The provider catalog continues to report no enabled generation provider. The Cloudflare adapter is integration code only; it does not establish that the account is free, that commercial rights are cleared, or that generation is available.
@@ -23,7 +23,7 @@ pip install -e ".[dev]"
 uvicorn mediaos.api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs. Run tests with `pytest`.
+Open http://127.0.0.1:8000/dashboard for the mobile-first production workspace, or http://127.0.0.1:8000/docs for the API reference. Run tests with `pytest`.
 
 The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another local path. No hosted database is provisioned.
 
@@ -56,7 +56,7 @@ Visual prompts are deterministic instructions derived from the storyboard. They 
 - The adapter does not retry, fail over, or automatically spend money.
 - Tests mock the HTTP response; they do not prove live availability, image quality, quota consumption or commercial rights.
 
-## Principles
+## Mobile production dashboard — v0.9.0\n- A local dashboard is served at `/dashboard`; the root endpoint links to the dashboard and API docs.\n- Product creation, verified-fact entry, story generation, draft approval, job creation and basic job progression are available in the UI.\n- Assets are listed with provenance state and an explicit publication-rights approval action. Only use that action after independently verifying the asset rights.\n- The dashboard is same-origin and uses the existing API; it introduces no hosted service, external JavaScript dependency or automatic publishing.\n- This is a single-operator local interface, not a secure multi-user product. The API still has no authentication and must not be exposed to the public internet.\n\n## Principles
 1. Provider-independent generation.
 2. No silent paid usage.
 3. Human approval before publishing or external commitments.
