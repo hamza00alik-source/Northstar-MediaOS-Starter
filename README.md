@@ -6,10 +6,10 @@ An independent AI-native media and technology venture with two separated divisio
 - **Studios:** commercial media production and distribution.
 - **Research:** model evaluation, dataset governance, fine-tuning experiments and future proprietary model development.
 
-MediaOS is designed around replaceable model providers. It does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
+MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
 ## Current milestone
-MediaOS v0.2.0 includes persistent local SQLite storage, product and campaign records, story and production-job records, and provider policy checks. It is a development scaffold, not a deployed service and does not yet generate videos.
+MediaOS v0.3.0 adds a deterministic story-drafting engine that uses only user-entered verified product facts. It creates hooks, short scripts and timed three-shot storyboards, checks draft similarity and saves outputs to local SQLite. It makes no external AI/API calls and does not generate video.
 
 ## Local setup
 Requires Python 3.11+.
@@ -21,28 +21,28 @@ pip install -e ".[dev]"
 uvicorn mediaos.api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs
+Open http://127.0.0.1:8000/docs. Run tests with `pytest`.
 
-Run tests: `pytest`
+The database defaults to `mediaos.db`; set `MEDIAOS_DB_PATH` to select another local path. No hosted database is provisioned.
 
-By default, the database is created as `mediaos.db` in the working directory. Set `MEDIAOS_DB_PATH` to choose another local path. No hosted database is provisioned.
-
-## API resources
-- `/products` — product knowledge records
-- `/campaigns` — campaign planning records
-- `/stories` — story ideas, optionally linked to a campaign
+## Main API resources
+- `/products` — product knowledge and verified facts
+- `/campaigns` — campaign planning
+- `/stories` — manually entered story ideas
+- `/story-engine/generate` — generate saved script/storyboard drafts
+- `/story-engine/drafts` — list generated drafts, optionally filtered by product_id
 - `/jobs` — production job records
 - `/providers/{provider_id}/check` — cost, terms and commercial-rights policy gate
+
+## Story engine limitations
+The current engine is template-based, not a trained or generative language model. Similarity checking is a lightweight text heuristic, not semantic duplicate detection. It will return fewer drafts when its finite angle library finds no sufficiently distinct option. Product facts must be supplied and verified by an operator; the engine must not invent claims.
 
 ## Principles
 1. Provider-independent generation.
 2. No silent paid usage.
 3. Human approval before publishing or external commitments.
 4. Rights and provenance recorded for assets and datasets.
-5. Media production remains operational while research models are offline.
+5. Production remains operational while research models are offline.
 6. No stock footage in the initial content strategy.
 
-## Current limitations
-Authentication, multi-user access, schema migrations, automated story generation, provider integrations, video rendering and deployment are not implemented. SQLite supports this zero-cost local milestone; PostgreSQL can be added later without provisioning it now.
-
-No provider credentials, paid services, GPU infrastructure or public publishing are configured.
+Authentication, multi-user access, schema migrations, model integrations, actual video rendering, and deployment remain unimplemented. No provider credentials, paid services, GPU infrastructure or public publishing are configured.
