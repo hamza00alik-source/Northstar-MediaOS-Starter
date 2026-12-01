@@ -27,7 +27,7 @@
       "commercial_use": "permissive_license_subject_to_review",
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Official repository reports Diffusers BF16 from 5GB VRAM and INT8 from 4.4GB minimum; 480x720, about 6 seconds, 8fps.",
+      "hardware_notes": "Official model card reports Diffusers FP16 from 4GB and INT8 from 3.6GB with optimizations; actual use varies by GPU/architecture and the low figures are not validated across devices. T4-class quantized inference is documented. About 6 seconds at 8fps, 720x480, English prompts. Kaggle notebook prepared for manual smoke test; no run yet.",
       "evaluation_priority": 1,
       "enabled": false,
       "generation_allowed": false,
