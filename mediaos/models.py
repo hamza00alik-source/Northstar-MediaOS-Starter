@@ -1,0 +1,68 @@
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Optional
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class ApprovalState(str, Enum):
+    DRAFT = "draft"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class ProviderCost(str, Enum):
+    FREE = "free"
+    PAID = "paid"
+    UNKNOWN = "unknown"
+
+
+class RightsStatus(str, Enum):
+    UNREVIEWED = "unreviewed"
+    APPROVED = "approved"
+    RESTRICTED = "restricted"
+    REJECTED = "rejected"
+
+
+class Product(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    name: str
+    description: str = ""
+    market: str = "global"
+    verified_facts: list[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=now_utc)
+
+
+class StoryIdea(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    product_id: UUID
+    title: str
+    angle: str
+    audience: str = "general"
+    status: ApprovalState = ApprovalState.DRAFT
+
+
+class AssetProvenance(BaseModel):
+    source: str
+    rights_holder: Optional[str] = None
+    licence_basis: str
+    publication_allowed: bool = False
+    training_allowed: bool = False
+    status: RightsStatus = RightsStatus.UNREVIEWED
+    notes: str = ""
+
+
+class ProductionJob(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    product_id: UUID
+    story_title: str
+    target_duration_seconds: int = Field(default=25, ge=5, le=180)
+    status: str = "draft"
+    created_at: datetime = Field(default_factory=now_utc)
+    error: Optional[str] = None
