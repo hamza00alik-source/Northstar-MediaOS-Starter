@@ -1,10 +1,12 @@
+import hashlib
 import os
+import tempfile
 from pathlib import Path
 from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, VideoSceneTask, now_utc
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -14,6 +16,8 @@ from mediaos.provider_catalog import provider_catalog
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 from mediaos.image_quality import ImageQualityError, inspect_image_file
+from mediaos.agnes_video import AgnesBlocked, AgnesServiceError, AgnesVideoClient
+from mediaos.video_assembly import VideoAssemblyError, assemble_video_clips, write_subtitles
 
 app = FastAPI(title="MediaOS", version="1.2.1",
               description="Independent AI media production control plane")
@@ -143,6 +147,230 @@ def advance_production_run(run_id: UUID):
     from mediaos.models import now_utc
     run.updated_at = now_utc()
     return store.save("runs", run)
+
+
+
+class SubmitVideoRequest(BaseModel):
+    confirm_external_generation: bool = False
+
+
+def _nearest_agnes_duration(seconds: int) -> int:
+    return min((4, 5, 6, 8, 10, 12), key=lambda value: (abs(value - seconds), value))
+
+
+def _save_video_clip(data: bytes, directory: Path, run_id: UUID, shot_number: int) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    destination = (directory / f"{run_id}-scene-{shot_number}.mp4").resolve()
+    if directory.resolve() not in destination.parents:
+        raise HTTPException(status_code=500, detail="Video output path escaped the configured directory")
+    handle = tempfile.NamedTemporaryFile(dir=directory, prefix=".mediaos-video-", suffix=".tmp", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def _initialize_video_scenes(run: ProductionRun, draft: StoryDraft) -> None:
+    if run.video_scenes:
+        return
+    plan_scenes = run.visual_plan.get("scenes", [])
+    if len(plan_scenes) != len(draft.storyboard):
+        raise HTTPException(status_code=409, detail="Visual plan does not match the approved storyboard")
+    for plan_scene, shot in zip(plan_scenes, draft.storyboard):
+        duration = _nearest_agnes_duration(int(plan_scene.get("duration_seconds", shot.duration_seconds)))
+        run.video_scenes.append(VideoSceneTask(
+            shot_number=shot.shot_number,
+            prompt=str(plan_scene.get("prompt", "")).strip(),
+            voiceover=shot.voiceover,
+            start_seconds=shot.start_seconds,
+            duration_seconds=duration,
+        ))
+    if any(not scene.prompt for scene in run.video_scenes):
+        raise HTTPException(status_code=409, detail="Every video scene requires a visual prompt")
+
+
+@app.post("/orchestration/runs/{run_id}/submit-video")
+def submit_run_video(run_id: UUID, request: SubmitVideoRequest):
+    """Submit missing storyboard clips to Agnes only after explicit confirmation and all policy gates."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    draft = store.get("drafts", run.story_draft_id)
+    if not draft or draft.status != ApprovalState.APPROVED:
+        raise HTTPException(status_code=409, detail="Approve the story draft before external video generation")
+    if run.stage not in {"visual_assets_required", "video_generation_partial", "video_generation_submitted"}:
+        raise HTTPException(status_code=409, detail=f"Run cannot submit video from stage: {run.stage}")
+    if not request.confirm_external_generation:
+        raise HTTPException(status_code=409, detail="Explicit confirmation of external video generation is required")
+    client = AgnesVideoClient()
+    try:
+        client.config.assert_allowed()
+    except AgnesBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    _initialize_video_scenes(run, draft)
+    store.save("runs", run)
+    for scene in run.video_scenes:
+        if scene.provider_task_id or scene.status not in {"not_submitted", "submission_failed"}:
+            continue
+        try:
+            scene.provider_task_id = client.create_text_to_video(scene.prompt, scene.duration_seconds)
+            scene.status = "submitted"
+            scene.error = ""
+        except (AgnesBlocked, AgnesServiceError, ValueError) as exc:
+            scene.status = "submission_failed"
+            scene.error = str(exc)[:500]
+            run.video_generation_status = "partially_submitted"
+            run.stage = "video_generation_partial"
+            run.blocker = f"Scene {scene.shot_number} submission failed. Completed submissions are retained; no automatic retry was attempted."
+            store.save("runs", run)
+            raise HTTPException(status_code=502, detail=run.blocker) from exc
+        store.save("runs", run)
+    run.video_generation_status = "submitted"
+    run.stage = "video_generation_submitted"
+    run.blocker = "Agnes tasks submitted. Poll the run to retrieve completed clips."
+    run.updated_at = now_utc()
+    store.save("runs", run)
+    return {
+        "run_id": str(run.id),
+        "status": run.video_generation_status,
+        "submitted_count": sum(bool(scene.provider_task_id) for scene in run.video_scenes),
+        "scenes": [scene.model_dump(mode="json") for scene in run.video_scenes],
+        "note": "Provider generation was explicitly requested. MediaOS does not automatically retry failed submissions.",
+    }
+
+
+@app.post("/orchestration/runs/{run_id}/poll-video")
+def poll_run_video(run_id: UUID):
+    """Poll persisted Agnes task IDs, download finished clips and assemble the approved script timeline."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    if not run.video_scenes:
+        raise HTTPException(status_code=409, detail="No Agnes video tasks have been submitted for this run")
+    client = AgnesVideoClient()
+    try:
+        client.config.assert_allowed()
+    except AgnesBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    output_dir = Path(os.getenv("MEDIAOS_VIDEO_DIR", "mediaos_videos")).expanduser().resolve()
+    for scene in run.video_scenes:
+        if not scene.provider_task_id or scene.status in {"downloaded", "failed"}:
+            continue
+        try:
+            state = client.get_task(scene.provider_task_id)
+            status = str(state.get("status", "")).lower()
+            if status == "completed":
+                data = client.download_video(scene.provider_task_id)
+                clip_path = _save_video_clip(data, output_dir, run.id, scene.shot_number)
+                scene.local_video_path = str(clip_path)
+                scene.status = "downloaded"
+                scene.error = ""
+            elif status == "failed":
+                scene.status = "failed"
+                scene.error = str(state.get("error") or state.get("current_message") or "Agnes task failed")[:500]
+            elif status in {"pending", "queued", "running"}:
+                scene.status = status
+            else:
+                scene.status = "unknown_status"
+                scene.error = f"Unrecognized Agnes task status: {status or 'missing'}"
+        except (AgnesBlocked, AgnesServiceError, ValueError) as exc:
+            scene.error = str(exc)[:500]
+            # Keep the scene resumable: a later poll can retry status/download retrieval.
+            scene.status = "download_pending" if scene.status == "download_pending" else "submitted"
+        store.save("runs", run)
+
+    failed = [scene for scene in run.video_scenes if scene.status == "failed"]
+    pending = [scene for scene in run.video_scenes if scene.status != "downloaded"]
+    if failed:
+        run.video_generation_status = "failed"
+        run.blocker = f"{len(failed)} Agnes scene task(s) failed. No automatic regeneration was attempted."
+        run.stage = "video_generation_failed"
+    elif not pending:
+        if not run.final_video_path:
+            scenes = [
+                {"duration_seconds": scene.duration_seconds, "voiceover": scene.voiceover}
+                for scene in run.video_scenes
+            ]
+            subtitle_path = output_dir / f"{run.id}-captions.srt"
+            write_subtitles(scenes, subtitle_path)
+            final_path = output_dir / f"{run.id}-final.mp4"
+            try:
+                assembled = assemble_video_clips(
+                    [scene.local_video_path for scene in run.video_scenes],
+                    final_path, subtitle_path,
+                )
+            except VideoAssemblyError as exc:
+                run.video_generation_status = "assembly_failed"
+                run.stage = "video_assembly_failed"
+                run.blocker = str(exc)[:1000]
+                run.updated_at = now_utc()
+                store.save("runs", run)
+                raise HTTPException(status_code=502, detail=run.blocker) from exc
+            run.final_video_path = assembled["output_path"]
+            run.subtitle_path = str(subtitle_path)
+            video_bytes = final_path.read_bytes()
+            existing = [
+                asset for asset in store.list("assets")
+                if asset.job_id == run.job_id and asset.asset_type == "video_file"
+                and asset.prompt_or_description == str(final_path)
+            ]
+            if not existing:
+                store.save("assets", AssetRecord(
+                    job_id=run.job_id,
+                    story_draft_id=run.story_draft_id,
+                    asset_type="video_file",
+                    prompt_or_description=str(final_path),
+                    sha256=hashlib.sha256(video_bytes).hexdigest(),
+                    byte_size=len(video_bytes),
+                    quality_status="not_checked",
+                    quality_notes="AI-generated clips concatenated; creative and rights review still required.",
+                    provenance={
+                        "source": "Agnes Video Generator hosted video model",
+                        "rights_holder": "Unverified",
+                        "licence_basis": "Hosted model output; commercial publication rights not yet independently confirmed",
+                        "publication_allowed": False,
+                        "training_allowed": False,
+                        "status": RightsStatus.UNREVIEWED,
+                        "notes": "Generated through explicitly enabled local Agnes service. No training rights are implied."
+                    },
+                    approval=ApprovalState.PENDING,
+                ))
+        run.video_generation_status = "completed"
+        run.stage = "video_ready_for_rights_review"
+        run.blocker = "Video assembled with burned-in script captions and an SRT sidecar. Review output rights and creative quality before use."
+    else:
+        run.video_generation_status = "in_progress"
+        run.blocker = f"{len(run.video_scenes) - len(pending)} of {len(run.video_scenes)} scene clips downloaded. Poll again to continue."
+    run.updated_at = now_utc()
+    store.save("runs", run)
+    return {
+        "run_id": str(run.id),
+        "status": run.video_generation_status,
+        "stage": run.stage,
+        "scenes": [scene.model_dump(mode="json") for scene in run.video_scenes],
+        "final_video_path": run.final_video_path,
+        "subtitle_path": run.subtitle_path,
+        "blocker": run.blocker,
+    }
+
+
+@app.get("/orchestration/runs/{run_id}/video", include_in_schema=False)
+def download_run_video(run_id: UUID):
+    run = store.get("runs", run_id)
+    if not run or not run.final_video_path:
+        raise HTTPException(status_code=404, detail="Final video is not available")
+    path = Path(run.final_video_path).expanduser().resolve()
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Final video file is missing")
+    return FileResponse(path, media_type="video/mp4", filename=f"northstar-{run_id}.mp4")
 
 
 @app.get("/dashboard", include_in_schema=False)
