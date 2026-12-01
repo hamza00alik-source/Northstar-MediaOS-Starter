@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREPARE = ROOT / "research" / "prepare_mind_dataset.py"
 TRAIN = ROOT / "research" / "train_northstar_mind.py"
-COMPARE = ROOT / "research" / "compare_mind_baselines.py"
+COMPARE = ROOT / "research" / "compare_mind_baselines.py"\nGENERATE = ROOT / "research" / "run_mind_generation_benchmark.py"
 
 
 def approved_ids(manifest: Path) -> list[str]:
@@ -93,7 +93,7 @@ def main() -> None:
 
     ids = approved_ids(args.manifest)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    rows: list[dict[str, object]] = []
+    rows: list[dict[str, object]] = []\n    generation_records: list[dict[str, object]] = []
 
     with tempfile.TemporaryDirectory(prefix="northstar-mind-benchmark-") as tmp:
         tmp_root = Path(tmp)
@@ -123,7 +123,7 @@ def main() -> None:
                     "--seed", str(seed),
                 ])
                 metrics = parse_metrics(comparison)
-                rows.append({
+                generation_dir = tmp_root / tag / "generation"\n                run([\n                    sys.executable, str(GENERATE), str(checkpoint), str(prepared / "train.txt"),\n                    "--output-dir", str(generation_dir), "--seed", str(seed),\n                ])\n                generation_file = generation_dir / "mind_generation_samples.jsonl"\n                for line in generation_file.read_text(encoding="utf-8").splitlines():\n                    record = json.loads(line)\n                    record.update({\n                        "fold": fold_index + 1,\n                        "training_source_ids": ",".join(sid for sid in ids if sid not in {validation_id, evaluation_id}),\n                        "validation_source_id": validation_id,\n                        "evaluation_source_id": evaluation_id,\n                    })\n                    generation_records.append(record)\n\n                rows.append({
                     "fold": fold_index + 1,
                     "training_source_ids": ",".join(sid for sid in ids if sid not in {validation_id, evaluation_id}),
                     "validation_source_id": validation_id,
