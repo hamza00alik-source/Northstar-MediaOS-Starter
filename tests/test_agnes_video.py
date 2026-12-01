@@ -22,6 +22,9 @@ def allowed_config(**changes):
         terms_reviewed=True,
         commercial_use_allowed=True,
         user_approved=True,
+        tts_enabled=True,
+        tts_terms_reviewed=True,
+        tts_commercial_use_allowed=True,
     )
     values.update(changes)
     return AgnesConfig(**values)
@@ -85,3 +88,25 @@ def test_task_identifier_cannot_change_api_path():
     client = AgnesVideoClient(allowed_config(), opener=lambda *a, **k: None)
     with pytest.raises(ValueError, match="identifier"):
         client.get_task("../other")
+
+def test_tts_is_separately_blocked_until_terms_and_commercial_rights_are_confirmed():
+    config = allowed_config(tts_terms_reviewed=False)
+    client = AgnesVideoClient(config, opener=lambda *a, **k: None)
+    with pytest.raises(AgnesBlocked, match="TTS service terms"):
+        client.create_narrated_manuscript("A short product story.")
+
+
+def test_create_narrated_manuscript_posts_exact_script_with_tts_and_subtitles():
+    captured = {}
+    def opener(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = request.data.decode("utf-8")
+        return FakeResponse(json.dumps({"task_id": "manuscript-42"}).encode())
+    client = AgnesVideoClient(allowed_config(), opener=opener)
+    script = "First scene.\\nSecond scene.\\nDiscover more."
+    assert client.create_narrated_manuscript(script, 8) == "manuscript-42"
+    assert captured["url"].endswith("/api/tasks/manuscript")
+    assert "First scene." in captured["body"]
+    assert 'name="audio_enabled"\\r\\n\\r\\ntrue' in captured["body"]
+    assert 'name="subtitle_enabled"\\r\\n\\r\\ntrue' in captured["body"]
+    assert 'name="audio_voice"\\r\\n\\r\\nen-US-AriaNeural' in captured["body"]
