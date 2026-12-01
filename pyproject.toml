@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "northstar-mediaos"
-version = "0.1.0"
+version = "0.4.0"
 description = "Provider-independent AI media production control plane"
 requires-python = ">=3.11"
 dependencies = [
@@ -18,3 +18,6 @@ dev = ["pytest>=8.0", "httpx>=0.27"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["mediaos"]
