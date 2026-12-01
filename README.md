@@ -32,6 +32,15 @@ uvicorn mediaos.api:app --reload
 
 Open http://127.0.0.1:8000/dashboard or http://127.0.0.1:8000/docs. Run tests with pytest. Database defaults to mediaos.db; set MEDIAOS_DB_PATH for another local path.
 
+## Proprietary model research
+
+Northstar Research now includes StoryScore, a small supervised editorial model,
+and Northstar Mind v0.1, a byte-level causal Transformer trained from random
+initialization. Mind has a CPU-only training script and an optional PyTorch extra.
+It is not yet a useful general-purpose language model: a rights-cleared corpus,
+training run, held-out evaluation and human quality review are still required.
+See `research/NORTHSTAR_MIND.md`. No paid compute or external model service is enabled.
+
 ## Provider safety
 The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are integration code only and blocked by default. Agnes must run separately on loopback; MediaOS does not store its API key. The Agnes adapter has unit tests but is not yet wired into persisted multi-scene orchestration, polling, recovery or rendering. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
 
