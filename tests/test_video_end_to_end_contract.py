@@ -119,7 +119,7 @@ def test_real_agnes_http_adapter_completes_local_narrated_workflow(tmp_path, mon
         polled = client.post(f"/orchestration/runs/{run_data['id']}/poll-video")
         assert polled.status_code == 200
         result = polled.json()
-        assert result["status"] == "completed"
+        assert result["status"] == "completed", result["blocker"]
         assert result["stage"] == "video_ready_for_rights_review"
         assert result["audio_included"] is True
         assert result["subtitles_burned_in"] is True
