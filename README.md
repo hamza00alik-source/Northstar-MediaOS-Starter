@@ -6,8 +6,8 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v1.2.0
-MediaOS adds conservative visual-signal inspection and resumable scene generation. Technical decoding remains separate from visual warnings and human approval. See docs/VISUAL_INSPECTION.md.
+## Current milestone — v1.2.1
+MediaOS adds conservative visual-signal inspection, resumable scene generation and a fail-closed Agnes local-service HTTP adapter. The adapter is tested but not connected to the production scheduler and remains disabled. See docs/VISUAL_INSPECTION.md and docs/AGNES_INTEGRATION.md.
 
 ## Production orchestration
 POST /orchestration/runs creates one local story draft, production job and visual prompt plan. Runs pause for human story approval. Advancing local stages does not call a provider. Read and advance runs through the orchestration endpoints.
@@ -33,7 +33,7 @@ uvicorn mediaos.api:app --reload
 Open http://127.0.0.1:8000/dashboard or http://127.0.0.1:8000/docs. Run tests with pytest. Database defaults to mediaos.db; set MEDIAOS_DB_PATH for another local path.
 
 ## Provider safety
-The Cloudflare FLUX.1 schnell adapter is integration code only, blocked by default and not exposed through an API route. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
+The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are integration code only and blocked by default. Agnes must run separately on loopback; MediaOS does not store its API key. The Agnes adapter has unit tests but is not yet wired into persisted multi-scene orchestration, polling, recovery or rendering. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
 
 ## Limitations and security
 The story engine is template-based, not a trained language model. Visual inspection uses basic image statistics, not a vision-language model. It cannot reliably detect wrong products, hallucinated scenes, text artifacts, brand misuse, factual errors or aesthetic problems. Human visual and rights review remain mandatory. The local renderer creates still-image motion graphics, not genuine AI-generated video.
