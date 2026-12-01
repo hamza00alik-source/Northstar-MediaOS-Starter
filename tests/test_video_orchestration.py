@@ -211,6 +211,13 @@ def test_narrated_manuscript_workflow_includes_audio_and_subtitles(tmp_path, mon
     assert video["provenance"]["publication_allowed"] is False
     assert video["approval"] == "pending"
 
+    # Repeated polling after completion must be idempotent.
+    repeated = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert repeated.status_code == 200
+    assert repeated.json()["status"] == "completed"
+    assert len([item for item in client.get(f"/assets?job_id={run['job_id']}").json()
+                if item["asset_type"] == "video_file"]) == 1
+
 
 def test_narrated_workflow_requires_explicit_confirmation(tmp_path, monkeypatch):
     client, run = make_approved_run(tmp_path, monkeypatch)
