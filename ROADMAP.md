@@ -19,7 +19,7 @@ One brief -> story -> storyboard -> approved assets -> narration/subtitles -> re
 Portfolio, onboarding, campaign workflow, cost/time tracking, customer feedback and repeat business.
 
 ## Milestone 4 — Research Lab
-Model/licence registry, benchmark suite, training-permitted dataset curation, reproducible fine-tuning experiments on approved compute.
+Model/licence registry, benchmark suite, training-permitted dataset curation, reproducible experiments. StoryScore v0.1 and Northstar Mind v0.1 CPU prototype are implemented; training on rights-cleared data and evaluation remain pending.
 
 ## Milestone 5 — Proprietary advantage
 Product/style adapters, motion and camera-control experiments, private model serving. Foundation-model feasibility only after data, compute, talent and funding gates are met.
