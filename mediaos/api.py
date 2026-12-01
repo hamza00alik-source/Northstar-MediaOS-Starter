@@ -326,7 +326,7 @@ def poll_run_video(run_id: UUID):
     run = store.get("runs", run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Production run not found")
-    if not run.video_scenes:
+    if run.video_workflow_mode != "agnes_manuscript" and not run.video_scenes:
         raise HTTPException(status_code=409, detail="No Agnes video tasks have been submitted for this run")
     client = AgnesVideoClient()
     try:
