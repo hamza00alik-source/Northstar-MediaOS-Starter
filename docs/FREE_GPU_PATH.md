@@ -13,7 +13,7 @@ It runs one 6.125-second CogVideoX-2B sample, records runtime/GPU/seed/output SH
 
 ### Why CogVideoX-2B
 
-The model card lists Apache-2.0 weights. Current Hugging Face Diffusers docs report about 12.5GB VRAM for optimized FP16 inference and 7.8GB for INT8 on the documented test setup. The optimization measurements have not been validated across all GPU architectures. Sequential CPU offload can reduce memory below 4GB, but is very slow. T4-class inference is a reasonable experiment, not a guarantee. It produces approximately six seconds at 8fps and 720×480, with English prompts. This is a first technical smoke test, not a final quality recommendation.
+The model card lists Apache-2.0 weights. Current Hugging Face Diffusers docs report about 12.5GB VRAM for optimized FP16 inference and 7.8GB for INT8 on the documented test setup. The optimization measurements have not been validated across all GPU architectures. Sequential CPU offload can reduce memory below 4GB, but is very slow. T4 inference is experimental, not guaranteed: T4 is Turing, while the model card says its optimized memory figures were measured on A100/H100 and its general adaptation guidance targets Ampere and newer. The card mentions a separate quantized T4 route, which this first notebook does not configure. It produces approximately six seconds at 8fps and 720×480, with English prompts. This is a first technical smoke test, not a final quality recommendation.
 
 Official card: https://huggingface.co/zai-org/CogVideoX-2b
 
