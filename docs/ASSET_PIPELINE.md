@@ -1,4 +1,4 @@
-# Scene asset pipeline — v0.7.0
+# Scene asset pipeline — v1.1.0
 
 ## Workflow
 
@@ -8,7 +8,7 @@
 4. Create a visual plan at `POST /visual-plans/{draft_id}`. This step is local and makes no provider calls.
 5. If a provider has separately been cleared, request `POST /jobs/{job_id}/generate-images` with `confirm_external_generation: true`.
 6. The endpoint verifies job state, product match, draft approval, duplicate-generation protection, and Cloudflare's local fail-closed configuration.
-7. Each returned image is checked for a supported file signature, written atomically under `MEDIAOS_ASSET_DIR` (default `mediaos_assets`), and registered in SQLite.
+7. Each returned image is decoded and checked for supported format, dimensions, size and integrity, then written atomically under `MEDIAOS_ASSET_DIR` (default `mediaos_assets`) and registered in SQLite with shot number, dimensions and SHA-256 checksum.
 8. Generated assets are always created with pending approval, unreviewed rights, publication disabled, and training disabled.
 9. Inspect every image. Approve it only after separately confirming visual suitability and publication rights through `PATCH /assets/{asset_id}/approval`.
 10. Once every scene image is approved, the existing FFmpeg render endpoint can assemble the video for review.
@@ -61,7 +61,9 @@ These environment flags are assertions, not proof of account status. No credenti
 - Each successfully generated scene is written and registered immediately.
 - If a later scene fails, prior scene files and records remain available through `GET /assets?job_id={job_id}`.
 - Regeneration is blocked while any image asset already exists for that job/draft, preventing accidental duplicate spend.
-- The pipeline checks PNG/JPEG/WebP file signatures; full image decoding and visual quality assessment remain separate QA steps.
+- The pipeline performs technical image QA (PNG/JPEG/WebP decoding, dimensions, size limits and checksum). It does not assess aesthetics, factual accuracy, product authenticity, or suitability; human visual review and rights approval remain mandatory.
+- `POST /assets/{asset_id}/quality-check` rechecks a locally stored image and persists the technical report. Files must be inside `MEDIAOS_ASSET_DIR`.
+- The render endpoint and orchestration gate require every scene image to have passed technical QA as well as separate publication-rights approval.
 - Asset storage is local filesystem storage. Backups, retention policy and cleanup tooling are not yet implemented.
 
 ## Current limits
