@@ -7,3 +7,7 @@ outputs/
 checkpoints/
 models/
 datasets/raw/
+# Local development database
+mediaos.db
+mediaos.db-shm
+mediaos.db-wal
