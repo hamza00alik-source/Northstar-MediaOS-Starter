@@ -1,4 +1,4 @@
-name: Northstar Mind first approved-corpus experiment
+name: Northstar Mind source-rotating CPU benchmark
 
 on:
   push:
@@ -11,15 +11,17 @@ on:
       - "research/train_northstar_mind.py"
       - "research/evaluate_northstar_mind.py"
       - "research/compare_mind_baselines.py"
+      - "research/mind_baseline_metrics.py"
+      - "research/run_mind_benchmark.py"
       - "research/northstar_mind.py"
 
 permissions:
   contents: read
 
 jobs:
-  train-and-evaluate:
+  benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,25 +33,15 @@ jobs:
           pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
           python -c "import torch; assert torch.version.cuda is None, f'Expected CPU-only PyTorch, got CUDA={torch.version.cuda}'; print('PyTorch:', torch.__version__, '| CUDA:', torch.version.cuda)"
           pip install -e ".[training]"
-      - name: Prepare hash-verified source-disjoint dataset
+      - name: Run source-rotating three-fold, three-seed benchmark
         run: |
-          python research/prepare_mind_dataset.py research/dataset/corpus_manifest.csv research/dataset/candidates --output-dir research/data/prepared --seed 42
-      - name: Train Northstar Mind from random initialization on CPU
-        run: |
-          python research/train_northstar_mind.py research/data/prepared/train.txt --validation-corpus research/data/prepared/validation.txt --output research/models/northstar_mind_first_experiment.pt --steps 100 --batch-size 4 --block-size 128 --learning-rate 0.0003 --seed 42
-      - name: Evaluate on source-disjoint held-out document
-        run: |
-          python research/evaluate_northstar_mind.py research/models/northstar_mind_first_experiment.pt research/data/prepared/evaluation.txt
-      - name: Compare trained model with untrained and statistical baselines
-        run: |
-          python research/compare_mind_baselines.py research/models/northstar_mind_first_experiment.pt research/data/prepared/train.txt research/data/prepared/evaluation.txt --seed 42
-      - name: Preserve checkpoint, metadata and dataset split as run artifacts
+          python research/run_mind_benchmark.py --steps 300 --batch-size 4 --block-size 128 --learning-rate 0.0003 --seeds 42,43,44 --output-dir research/benchmark-results
+      - name: Preserve benchmark metrics
         uses: actions/upload-artifact@v4
         with:
-          name: northstar-mind-first-cpu-experiment
+          name: northstar-mind-multifold-benchmark
           path: |
-            research/models/northstar_mind_first_experiment.pt
-            research/models/northstar_mind_first_experiment.pt.metadata.json
-            research/data/prepared/
+            research/benchmark-results/mind_benchmark_results.csv
+            research/benchmark-results/mind_benchmark_results.json
           if-no-files-found: error
           retention-days: 30
