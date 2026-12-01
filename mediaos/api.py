@@ -15,6 +15,7 @@ from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
 from mediaos.provider_catalog import provider_catalog
 from mediaos.model_registry import ModelRegistryError, assert_model_generation_allowed, get_model, load_registry
+from mediaos.comfyui_client import ComfyUIBlocked, ComfyUIClient, ComfyUIServiceError
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 from mediaos.image_quality import ImageQualityError, inspect_image_file
@@ -1069,3 +1070,28 @@ def score_model_benchmark(benchmark_id: UUID, request: BenchmarkScoreRequest):
     record.updated_at = now_utc()
     # Publication and training rights deliberately remain false.
     return store.save("benchmarks", record)
+
+
+
+@app.get("/execution/comfyui/status")
+def comfyui_status():
+    """Read-only local ComfyUI connectivity probe; never starts generation."""
+    client = ComfyUIClient()
+    try:
+        return client.status()
+    except ComfyUIBlocked as exc:
+        return {
+            "connected": False,
+            "execution_enabled": False,
+            "workflow_submission_enabled": False,
+            "blocked": True,
+            "detail": str(exc),
+        }
+    except ComfyUIServiceError as exc:
+        return {
+            "connected": False,
+            "execution_enabled": False,
+            "workflow_submission_enabled": False,
+            "blocked": False,
+            "detail": str(exc),
+        }
