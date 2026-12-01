@@ -12,7 +12,7 @@ on:
       - "research/evaluate_northstar_mind.py"
       - "research/compare_mind_baselines.py"
       - "research/mind_baseline_metrics.py"
-      - "research/run_mind_benchmark.py"
+      - "research/run_mind_benchmark.py"\n      - "research/run_mind_generation_benchmark.py"\n      - "tests/test_mind_generation_benchmark.py"
       - "research/northstar_mind.py"
 
 permissions:
@@ -42,6 +42,6 @@ jobs:
           name: northstar-mind-multifold-benchmark
           path: |
             research/benchmark-results/mind_benchmark_results.csv
-            research/benchmark-results/mind_benchmark_results.json
+            research/benchmark-results/mind_benchmark_results.json\n            research/benchmark-results/mind_generation_samples.jsonl\n            research/benchmark-results/mind_generation_review.csv
           if-no-files-found: error
           retention-days: 30
