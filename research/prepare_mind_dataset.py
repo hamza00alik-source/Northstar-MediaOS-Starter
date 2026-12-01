@@ -49,6 +49,11 @@ def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42):
         "validation": approved[n_train:n_train+n_val],
         "evaluation": approved[n_train+n_val:],
     }
+    sizes = {name: sum(len(body.encode("utf-8")) for _, body in docs) for name, docs in groups.items()}
+    if sizes["train"] < 2048:
+        raise ValueError("Approved training split must contain at least 2,048 UTF-8 bytes")
+    if sizes["validation"] <= 129 or sizes["evaluation"] <= 129:
+        raise ValueError("Validation and evaluation splits must each exceed 129 UTF-8 bytes")
     output_dir.mkdir(parents=True, exist_ok=True)
     for name, docs in groups.items():
         text = "\n\n".join(f"[SOURCE {sid}]\n{body}" for sid, body in docs) + "\n"
