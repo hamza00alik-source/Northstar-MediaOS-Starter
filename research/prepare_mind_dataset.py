@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 
-def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42):
+def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42, validation_source_id: str | None = None, evaluation_source_id: str | None = None):
     with manifest.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     required = {"source_id", "content_hash_sha256", "ml_training_permission", "rights_status"}
@@ -49,18 +49,32 @@ def build(manifest: Path, source_dir: Path, output_dir: Path, seed: int = 42):
         approved.append((source_id, content))
     if len(approved) < 3:
         raise ValueError("At least 3 approved, hash-verified source documents are required")
-    random.Random(seed).shuffle(approved)
-    n = len(approved)
-    n_train = max(1, int(n * 0.8))
-    n_val = max(1, int(n * 0.1))
-    if n_train + n_val >= n:
-        n_train = n - 2
-        n_val = 1
-    groups = {
-        "train": approved[:n_train],
-        "validation": approved[n_train:n_train+n_val],
-        "evaluation": approved[n_train+n_val:],
-    }
+    if validation_source_id or evaluation_source_id:
+        ids = {sid for sid, _ in approved}
+        if not validation_source_id or not evaluation_source_id:
+            raise ValueError("Both validation_source_id and evaluation_source_id are required for a fixed fold")
+        if validation_source_id == evaluation_source_id:
+            raise ValueError("Validation and evaluation source IDs must differ")
+        if validation_source_id not in ids or evaluation_source_id not in ids:
+            raise ValueError("Requested validation/evaluation source ID is not an approved source")
+        groups = {
+            "train": [item for item in approved if item[0] not in {validation_source_id, evaluation_source_id}],
+            "validation": [item for item in approved if item[0] == validation_source_id],
+            "evaluation": [item for item in approved if item[0] == evaluation_source_id],
+        }
+    else:
+        random.Random(seed).shuffle(approved)
+        n = len(approved)
+        n_train = max(1, int(n * 0.8))
+        n_val = max(1, int(n * 0.1))
+        if n_train + n_val >= n:
+            n_train = n - 2
+            n_val = 1
+        groups = {
+            "train": approved[:n_train],
+            "validation": approved[n_train:n_train+n_val],
+            "evaluation": approved[n_train+n_val:],
+        }
     sizes = {name: sum(len(body.encode("utf-8")) for _, body in docs) for name, docs in groups.items()}
     if sizes["train"] < 2048:
         raise ValueError("Approved training split must contain at least 2,048 UTF-8 bytes")
@@ -80,8 +94,10 @@ def main():
     parser.add_argument("source_dir", type=Path)
     parser.add_argument("--output-dir", type=Path, default=Path("research/data/prepared"))
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--validation-source-id")
+    parser.add_argument("--evaluation-source-id")
     args = parser.parse_args()
-    groups = build(args.manifest, args.source_dir, args.output_dir, args.seed)
+    groups = build(args.manifest, args.source_dir, args.output_dir, args.seed, args.validation_source_id, args.evaluation_source_id)
     for name, ids in groups.items():
         print(f"{name}: {len(ids)} source(s)")
     print(f"Prepared source-disjoint splits in {args.output_dir}")
