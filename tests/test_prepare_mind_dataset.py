@@ -112,8 +112,25 @@ def test_builder_supports_explicit_source_rotating_fold(tmp_path):
 
 
 def test_builder_requires_both_fixed_fold_sources(tmp_path):
+    source_dir = tmp_path / "sources"
+    source_dir.mkdir()
+    rows = []
+    for i in range(3):
+        content = (f"Approved source {i}. " * 30).encode()
+        (source_dir / f"src{i}.txt").write_bytes(content)
+        rows.append({
+            "source_id": f"src{i}",
+            "content_hash_sha256": hashlib.sha256(content).hexdigest(),
+            "ml_training_permission": "yes",
+            "rights_status": "approved",
+        })
+    manifest = tmp_path / "manifest.csv"
+    with manifest.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
     with pytest.raises(ValueError, match="Both validation_source_id"):
         build(
-            tmp_path / "missing.csv", tmp_path, tmp_path / "out",
+            manifest, source_dir, tmp_path / "out",
             validation_source_id="src1",
         )
