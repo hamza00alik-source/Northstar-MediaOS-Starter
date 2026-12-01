@@ -1,0 +1,42 @@
+NORTHSTAR PRODUCTION PLAYBOOK 002
+Designing short-form product videos as complete stories
+
+Objective
+A short-form video should communicate one useful idea in a compact, coherent sequence. A twenty-to-thirty-second story is not a collection of unrelated attractive shots. Every visual, sound, caption, and transition should contribute to the same message.
+
+Brief before production
+Create a compact brief with the intended audience, platform, objective, product, central question, confirmed facts, required qualification, desired action, language, duration, and aspect ratio. Identify what the video must not claim. If the product brief contains missing information, mark it as unknown rather than filling the gap with an invented detail.
+
+Structure the timeline
+A practical 25-second structure can use five beats:
+- 0–3 seconds: a clear hook and visual subject.
+- 3–8 seconds: context that identifies the product or problem.
+- 8–15 seconds: the main explanation or process.
+- 15–21 seconds: a specification, proof point, or practical implication.
+- 21–25 seconds: summary and next action.
+
+This is a planning guide, not a rigid formula. A single strong visual may need more time. A technical explanation may need fewer words and a slower pace. The edit should preserve comprehension rather than forcing every story into identical timing.
+
+Write for speech and screen
+Voiceover should sound natural when read aloud. Prefer short sentences, concrete nouns, and active verbs. Avoid stacking several technical claims in one line. Captions should reinforce the spoken message, not reproduce a dense paragraph. Keep important text away from platform interface areas and test readability on a small phone screen.
+
+Plan shots by purpose
+Each shot should have a job: establish place, reveal material, demonstrate a process, compare sizes, show packaging, communicate scale, or support a conclusion. Avoid generic decorative footage that could belong to any product. If no authentic footage is available, use clearly illustrative animation, diagrams, typography, or close-up abstractions. Never present generated imagery as documentary evidence of a real supplier or facility.
+
+Continuity and visual logic
+Maintain a consistent product appearance, lighting direction, color treatment, and spatial logic across shots. Keep the viewer oriented. A transition should clarify a change in time, place, scale, or idea. Unmotivated transitions and abrupt changes in product appearance reduce credibility.
+
+Audio and pacing
+Voiceover should be intelligible above music and effects. Music should support the mood without competing with the message. Use silence or restrained sound design when it improves emphasis. Avoid excessive cuts that make specifications difficult to understand. The pace should match the complexity of the information.
+
+Automation design
+An automated production pipeline should convert one approved brief into a script, shot plan, asset requirements, narration text, subtitle timings, and a render specification. Each stage should produce structured output that the next stage can validate. The pipeline should save intermediate artifacts, record provider and model versions, and support retries without duplicating completed work.
+
+Use checkpoints
+Recommended checkpoints include: brief validated; claims reviewed; script approved; storyboard approved; assets rights-checked; narration generated; subtitles checked; render completed; final quality review passed. Automation can prepare and route work, but high-risk factual, rights, and brand decisions should have explicit approval gates.
+
+Quality assurance
+Review the final video on a phone as well as a desktop. Check spelling, subtitle timing, audio clipping, aspect ratio, safe zones, visual continuity, factual claims, logos, and the final call to action. Confirm that all assets have appropriate usage rights. Ensure the final file plays from beginning to end and that the exported duration matches the brief.
+
+Northstar production principle
+Automate repetitive preparation and rendering, not accountability. A reliable system makes each production step traceable, repeatable, and easy to review. Speed is valuable only when the finished story remains clear, accurate, and fit for its audience.
