@@ -1,4 +1,5 @@
 from PIL import Image
+from uuid import UUID
 from fastapi.testclient import TestClient
 
 from mediaos import api
@@ -25,6 +26,9 @@ def test_quality_check_persists_decoded_image_metadata(tmp_path, monkeypatch):
     assert response.json()["image_width"] == 640
     assert response.json()["image_height"] == 512
     assert len(response.json()["sha256"]) == 64
+    Image.new("RGB", (640, 512), (1, 2, 3)).save(path, format="PNG")
+    saved = api.store.get("assets", UUID(asset["id"]))
+    assert api._asset_integrity_matches(saved) is False
 
 
 def test_quality_check_rejects_corrupt_file_and_external_path(tmp_path, monkeypatch):
