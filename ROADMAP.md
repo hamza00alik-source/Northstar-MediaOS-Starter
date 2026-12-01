@@ -13,7 +13,7 @@ Verified-fact-only deterministic story drafting, hook/script generation, timed s
 Script editing and approval states, asset/reference management, provider registry, job checkpoints and rendering specification.
 
 ## Milestone 2 — First production cycle
-One brief -> story -> storyboard -> approved assets -> narration/subtitles -> rendered MP4. Target 20–30 seconds. No manual per-scene prompt entry.
+One brief -> story -> storyboard -> approved assets -> narration/subtitles -> rendered MP4. Target 20–30 seconds. No manual per-scene prompt entry. The real Agnes HTTP adapter is now covered by a local simulated end-to-end contract test (submission, task polling, download, asset registration, idempotence and rights gate). This verifies integration mechanics only; the returned MP4-shaped bytes are synthetic. Real AI output, audio/video decoding, creative quality, commercial rights and a complete 20–30 second production remain unverified. See docs/PRODUCTION_VERIFICATION.md.
 
 ## Milestone 3 — Commercial validation
 Portfolio, onboarding, campaign workflow, cost/time tracking, customer feedback and repeat business.
