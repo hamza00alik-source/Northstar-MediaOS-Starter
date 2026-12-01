@@ -1,11 +1,13 @@
 import os
+from pathlib import Path
 from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, StoryDraft, StoryIdea
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, RightsStatus, StoryDraft, StoryIdea
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
+from mediaos.rendering import RenderError, render_storyboard
 
 app = FastAPI(title="MediaOS", version="0.4.0",
               description="Independent AI media production control plane")
@@ -138,6 +140,15 @@ class JobTransition(BaseModel):
     note: str = ""
 
 
+class RenderRequest(BaseModel):
+    story_draft_id: UUID
+    image_paths: list[str] = Field(min_length=1, max_length=12)
+    output_path: str
+    voiceover_path: str | None = None
+    width: int = Field(default=1080, ge=320, le=1920)
+    height: int = Field(default=1920, ge=320, le=1920)
+
+
 @app.patch("/story-engine/drafts/{draft_id}/approval", response_model=StoryDraft)
 def decide_draft(draft_id: UUID, decision: DraftDecision):
     draft = store.get("drafts", draft_id)
@@ -174,8 +185,10 @@ def transition_job(job_id: UUID, transition: JobTransition):
         raise HTTPException(status_code=409, detail=f"Invalid job transition: {job.status} -> {transition.status}")
     if transition.status == "ready_for_review":
         related_assets = [asset for asset in store.list("assets") if asset.job_id == job_id]
-        if any(asset.approval != ApprovalState.APPROVED for asset in related_assets):
-            raise HTTPException(status_code=409, detail="All registered assets must be approved before review")
+        if any(asset.approval != ApprovalState.APPROVED or
+               asset.provenance.status != RightsStatus.APPROVED or
+               not asset.provenance.publication_allowed for asset in related_assets):
+            raise HTTPException(status_code=409, detail="All registered assets must be approved for publication before review")
     previous = job.status
     job.status = transition.status
     if transition.status == "failed":
@@ -193,3 +206,48 @@ def list_job_events(job_id: UUID):
     if not store.exists("jobs", job_id):
         raise HTTPException(status_code=404, detail="Production job not found")
     return [event for event in store.list("job_events") if event.job_id == job_id]
+
+
+@app.post("/jobs/{job_id}/render")
+def render_job(job_id: UUID, request: RenderRequest):
+    job = store.get("jobs", job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Production job not found")
+    if job.status != "preparing":
+        raise HTTPException(status_code=409, detail="Job must be in preparing state before rendering")
+    draft = store.get("drafts", request.story_draft_id)
+    if not draft or draft.product_id != job.product_id:
+        raise HTTPException(status_code=404, detail="Approved story draft not found for this job's product")
+    if draft.status != ApprovalState.APPROVED:
+        raise HTTPException(status_code=409, detail="Story draft must be approved before rendering")
+    assets = [asset for asset in store.list("assets") if asset.job_id == job_id]
+    if any(asset.approval != ApprovalState.APPROVED or
+           asset.provenance.status != RightsStatus.APPROVED or
+           not asset.provenance.publication_allowed for asset in assets):
+        raise HTTPException(status_code=409, detail="Every registered asset must be approved for publication")
+    if len(request.image_paths) != len(draft.storyboard):
+        raise HTTPException(status_code=422, detail="Provide exactly one approved image per storyboard shot")
+    approved_image_paths = {
+        str(Path(asset.prompt_or_description).expanduser().resolve())
+        for asset in assets if asset.asset_type == "image_file"
+    }
+    requested_paths = [str(Path(path).expanduser().resolve()) for path in request.image_paths]
+    if any(path not in approved_image_paths for path in requested_paths):
+        raise HTTPException(status_code=403, detail="Each scene image must be registered and approved for publication")
+    if request.voiceover_path:
+        audio_path = str(Path(request.voiceover_path).expanduser().resolve())
+        approved_audio_paths = {
+            str(Path(asset.prompt_or_description).expanduser().resolve())
+            for asset in assets if asset.asset_type == "audio_file"
+        }
+        if audio_path not in approved_audio_paths:
+            raise HTTPException(status_code=403, detail="Voiceover must be registered and approved for publication")
+    try:
+        result = render_storyboard(
+            draft, requested_paths, request.output_path, request.voiceover_path,
+            width=request.width, height=request.height
+        )
+    except RenderError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    transition_job(job_id, JobTransition(status="ready_for_review", note="Local FFmpeg render completed"))
+    return {"job_id": str(job_id), "status": "ready_for_review", **result}
