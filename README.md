@@ -8,10 +8,10 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
-## Current milestone — v0.6.0
+## Current milestone — v0.6.1
 MediaOS now includes local storyboard-to-visual-prompt planning. It turns each storyboard shot into an image-generation prompt with negative prompts and a continuity guide, using only the supplied story context and source fact. This is prompt preparation only: no images are generated and no external model/API is called.
 
-The image-provider adapter contract is defined, but no provider is verified, configured or enabled. `GET /providers` deliberately reports an empty provider list until cost, current terms, commercial-use rights and integration reliability have been checked.
+The image-provider adapter contract is defined. `GET /providers` now lists Cloudflare Workers AI / FLUX.1 schnell as an evaluation candidate only; it remains blocked and cannot generate images until hosted-service terms, commercial rights, account billing and hard quota behavior are verified. See `docs/PROVIDER_EVALUATION.md`.
 
 ## Local setup
 Requires Python 3.11+.
