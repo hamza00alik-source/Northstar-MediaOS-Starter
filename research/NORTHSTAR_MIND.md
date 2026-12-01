@@ -179,3 +179,40 @@ seek explicit approval before expanding the corpus. Separately build a
 human-reviewed generation benchmark (coherence, brief adherence, factual
 grounding, repetition and editorial usefulness) before considering this model
 for any media-production role.
+
+## Human-reviewable generation benchmark (2026-12-02)
+
+The script `research/run_mind_generation_benchmark.py` generates three fixed,
+evaluation-only prompts covering product storytelling, short-form video
+scripts, and international buyer communication. For each trained fold/seed,
+the harness records the Northstar Mind output and a transparent byte-level
+bigram Markov baseline fitted only on that fold's training split.
+
+It records the checkpoint and training-corpus SHA-256 hashes, seed, exact
+prompt, full output, and simple mechanical diagnostics (output bytes, word
+count, unique-word ratio, repeated four-gram ratio, and replacement-character
+count). These diagnostics are not quality scores. The script also creates a
+human-review CSV with blank 1–5 ratings for coherence, brief adherence,
+factual grounding, repetition, and editorial usefulness for both systems.
+
+Run independently:
+
+```bash
+python research/run_mind_generation_benchmark.py \
+  research/models/northstar_mind.pt \
+  path/to/the-exact-training-split.txt \
+  --seed 42
+```
+
+The multi-fold benchmark invokes this harness for every fold/seed and
+preserves:
+- `mind_generation_samples.jsonl` — exact prompts, paired generations,
+  reproducibility hashes, fold/source IDs and mechanical diagnostics.
+- `mind_generation_review.csv` — paired outputs and blank human-rating
+  columns for editorial review.
+
+The three prompts are evaluation-only and are never ingested into training.
+The Markov baseline is deliberately simple and is not a commercial text model.
+No human quality score is claimed until a reviewer actually completes the
+rating columns. The workflow uses CPU-only PyTorch and does not call Agnes,
+external generation APIs, or paid services.
