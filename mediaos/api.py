@@ -7,13 +7,14 @@ from uuid import UUID
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, VideoSceneTask, now_utc
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, VideoSceneTask, now_utc
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
 from mediaos.provider_catalog import provider_catalog
+from mediaos.model_registry import ModelRegistryError, assert_model_generation_allowed, get_model, load_registry
 from mediaos.asset_pipeline import generate_scene_assets
 from mediaos.cloudflare_image import CloudflareProviderBlocked, CloudflareWorkersAIImageProvider
 from mediaos.image_quality import ImageQualityError, inspect_image_file
@@ -950,3 +951,121 @@ def render_job(job_id: UUID, request: RenderRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     transition_job(job_id, JobTransition(status="ready_for_review", note="Local FFmpeg render completed"))
     return {"job_id": str(job_id), "status": "ready_for_review", **result}
+
+
+
+# Model catalogue and benchmark endpoints are metadata-only. They never invoke inference.
+BENCHMARK_SCORE_KEYS = {
+    "product_truth", "prompt_adherence", "motion_quality", "continuity",
+    "artifacts", "audio", "duration_orientation", "runtime_repeatability",
+    "license_clarity",
+}
+
+
+class BenchmarkCreateRequest(BaseModel):
+    model_id: str = Field(min_length=1, max_length=100)
+    benchmark_name: str = Field(default="himalayan-pink-salt-20-30s", min_length=1, max_length=120)
+    prompt: str = Field(
+        default="Create an accurate, premium 20-30 second product story about Himalayan pink salt from Pakistan. No invented certifications, health claims, labels or logos.",
+        min_length=1, max_length=4000,
+    )
+    checkpoint: str = Field(default="", max_length=300)
+    hardware: dict = Field(default_factory=dict)
+
+
+class BenchmarkScoreRequest(BaseModel):
+    output_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    scores: dict[str, int]
+    reviewer_notes: str = Field(default="", max_length=4000)
+    runtime_seconds: float | None = Field(default=None, ge=0)
+
+
+@app.get("/models")
+def list_models():
+    """List candidate models and their current fail-closed policy state."""
+    try:
+        return load_registry()
+    except ModelRegistryError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/models/{model_id}")
+def read_model(model_id: str):
+    try:
+        model = get_model(model_id)
+    except ModelRegistryError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+    return model
+
+
+@app.post("/models/{model_id}/eligibility-check")
+def check_model_eligibility(model_id: str, request: dict):
+    """Dry-run policy check only; never downloads weights or starts inference."""
+    try:
+        model = get_model(model_id)
+        if not model:
+            raise HTTPException(status_code=404, detail="Model not found")
+        assert_model_generation_allowed(
+            model,
+            confirm=bool(request.get("confirm", False)),
+            territory=request.get("territory"),
+            publication=bool(request.get("publication", False)),
+            training=bool(request.get("training", False)),
+        )
+    except ModelRegistryError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"eligible": True, "model_id": model_id, "execution_started": False}
+
+
+@app.post("/benchmarks", response_model=ModelBenchmark)
+def create_model_benchmark(request: BenchmarkCreateRequest):
+    model = get_model(request.model_id)
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found in registry")
+    record = ModelBenchmark(
+        model_id=request.model_id,
+        benchmark_name=request.benchmark_name,
+        prompt=request.prompt,
+        checkpoint=request.checkpoint or model.get("checkpoint", ""),
+        hardware=request.hardware,
+    )
+    return store.save("benchmarks", record)
+
+
+@app.get("/benchmarks", response_model=list[ModelBenchmark])
+def list_model_benchmarks():
+    return store.list("benchmarks")
+
+
+@app.get("/benchmarks/{benchmark_id}", response_model=ModelBenchmark)
+def read_model_benchmark(benchmark_id: UUID):
+    record = store.get("benchmarks", benchmark_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Benchmark record not found")
+    return record
+
+
+@app.post("/benchmarks/{benchmark_id}/score", response_model=ModelBenchmark)
+def score_model_benchmark(benchmark_id: UUID, request: BenchmarkScoreRequest):
+    record = store.get("benchmarks", benchmark_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Benchmark record not found")
+    if set(request.scores) != BENCHMARK_SCORE_KEYS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Scores must include exactly: {', '.join(sorted(BENCHMARK_SCORE_KEYS))}",
+        )
+    if any(value < 1 or value > 5 for value in request.scores.values()):
+        raise HTTPException(status_code=422, detail="Every benchmark score must be between 1 and 5")
+    record.output_sha256 = request.output_sha256.lower()
+    # The API records the supplied digest but does not possess the file to verify it.
+    record.output_evidence_verified = False
+    record.scores = request.scores
+    record.reviewer_notes = request.reviewer_notes
+    record.runtime_seconds = request.runtime_seconds
+    record.status = "scored_unverified_output"
+    record.updated_at = now_utc()
+    # Publication and training rights deliberately remain false.
+    return store.save("benchmarks", record)
