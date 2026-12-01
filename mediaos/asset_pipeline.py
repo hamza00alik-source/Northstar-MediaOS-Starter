@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 from uuid import UUID, uuid4
 
 from mediaos.models import ApprovalState, AssetProvenance, AssetRecord, RightsStatus
@@ -61,6 +61,7 @@ def generate_scene_assets(
     provider: ImageProvider,
     output_dir: str | Path,
     visual_style: str = "",
+    on_asset: Callable[[AssetRecord], None] | None = None,
 ) -> list[AssetRecord]:
     """Generate each storyboard scene once and save it as pending/unreviewed.
 
@@ -74,7 +75,7 @@ def generate_scene_assets(
         task_id = provider.generate(scene.prompt, scene.negative_prompt)
         image_bytes = provider.fetch_result(task_id)
         path = _store_image(image_bytes, directory, job_id, scene.shot_number)
-        assets.append(AssetRecord(
+        asset = AssetRecord(
             job_id=job_id,
             story_draft_id=draft.id,
             asset_type="image_file",
@@ -92,5 +93,8 @@ def generate_scene_assets(
                 notes=f"Model: @cf/black-forest-labs/flux-1-schnell; prompt: {scene.prompt}",
             ),
             approval=ApprovalState.PENDING,
-        ))
+        )
+        assets.append(asset)
+        if on_asset is not None:
+            on_asset(asset)
     return assets
