@@ -146,3 +146,41 @@ not a substitute for a larger, diverse corpus.
 The fold-construction unit tests verify source separation and hash enforcement.
 The full workflow result must be inspected before drawing conclusions about
 whether Northstar Mind beats the count-based baselines.
+
+## First multi-fold, multi-seed result (2026-12-01)
+
+The CPU workflow completed all 9 runs (3 held-out-document folds × 3 random
+seeds; 100 training steps per run). Every fold kept training, validation and
+evaluation source documents separate. The same held-out bytes were scored by
+the trained model and all baselines.
+
+Across the 9 runs:
+
+| Metric | Mean nats/byte | Range |
+|---|---:|---:|
+| Trained Northstar Mind | 3.669344 | 3.444656–3.929483 |
+| Smoothed bigram baseline | 2.733949 | 2.706036–2.763808 |
+| Trained minus best baseline | +0.935395 | +0.738620–+1.197480 |
+
+**Result: 0 of 9 neural runs beat the best baseline.** The best baseline was
+the smoothed bigram in every run. The neural model did consistently beat the
+untrained Transformer and uniform-byte baseline, so training is doing
+something—but the simpler count model remains better at next-byte prediction
+on this corpus.
+
+This confirms the first result was not a one-fold anomaly. The present
+Northstar Mind v0.1 architecture/training recipe is not yet justified as a
+better byte-level language model than the statistical baseline. Do not scale
+the Transformer based on these results. The data set remains only three
+small documents, and 100 steps is a smoke-scale training budget.
+
+Workflow run: https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46725798041
+
+Artifact (9 checkpoints, metadata, source-disjoint splits, results.csv and
+summary.txt; 30-day retention):
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46725798041/artifacts/15530011567
+
+Next research work should focus on expanding the approved corpus, testing
+longer training and tuning against the count baselines, and evaluating actual
+generation quality with a separate human-reviewed benchmark. Do not claim
+general language ability from byte-level cross-entropy.
