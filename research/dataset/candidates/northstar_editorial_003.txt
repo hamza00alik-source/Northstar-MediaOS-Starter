@@ -1,0 +1,39 @@
+NORTHSTAR BUYER COMMUNICATION GUIDE 003
+Clear, useful communication for international product enquiries
+
+Purpose
+Business communication should reduce uncertainty. A buyer needs enough accurate information to decide whether a supplier or product is worth investigating. A polished message is not a substitute for a verified offer, and a fast reply should not create commitments that the supplier has not confirmed.
+
+Separate enquiry, indication, and offer
+An enquiry gathers requirements. An indicative response shares preliminary information that may change. A formal offer states commercial terms and should be issued only when the responsible party has confirmed them. Keep these stages distinct in messages, quotations, and internal records.
+
+Capture the buyer's requirements
+For a product enquiry, collect the product name and intended use, grade or specification, quantity, packaging, destination, delivery term, target delivery date, required documents or certifications, sample expectations, and payment preferences. Not every buyer will know every detail. Ask only for information that materially affects supplier selection or pricing, and explain why it is needed.
+
+Verify the supplier response
+Record the supplier's legal or trading name, operating location, product capability, available quantity, production or dispatch lead time, packaging options, minimum order quantity, sample policy, payment terms, and quotation validity. Request supporting documents where appropriate. Check whether the supplier's stated capacity and certifications apply to the exact product and facility being discussed.
+
+Do not invent commercial terms
+Never create a price, stock position, lead time, certificate, shipping cost, or payment commitment to make a message appear complete. If a detail is pending, state that it is being confirmed. A buyer should know whether a number is ex-works, FOB, CFR, CIF, delivered, or based on another clearly named term. Currency, unit, quantity basis, validity period, and exclusions should be explicit.
+
+Use precise units
+Specify whether quantity means pieces, kilograms, metric tonnes, cartons, or containers. State dimensions and tolerances where relevant. Distinguish gross weight from net weight and product weight from shipping weight. Avoid ambiguous abbreviations when a buyer may interpret them differently.
+
+Make logistics assumptions visible
+International delivery depends on origin, destination, route, shipment size, cargo characteristics, customs requirements, and the agreed Incoterm. A freight estimate is not a final landed cost. Duties, taxes, destination handling, inspection, insurance, and local delivery may be excluded. State who is responsible for each cost and document rather than hiding assumptions inside a single total.
+
+Protect trust in follow-up
+A good follow-up adds information or asks a clear question. It should not pressure the buyer with false urgency. Summarize what has been confirmed, what remains open, and the next expected action. Keep a record of dates, versions, and the person who confirmed each important detail.
+
+Use a concise message structure
+1. Acknowledge the exact requirement.
+2. Repeat the key specification and quantity to confirm understanding.
+3. State what has been verified so far.
+4. Identify any missing information or supplier checks.
+5. Give the next action and a realistic response expectation.
+
+Confidentiality and data minimization
+Collect only the buyer and supplier information needed for the transaction. Do not place personal contact details, confidential quotations, bank information, identity documents, or private correspondence in public model-training datasets. Restrict access to commercial records and define retention and deletion practices before building automated workflows.
+
+Northstar communication principle
+Clarity is a commercial advantage. Buyers are more likely to trust a sourcing partner who distinguishes verified facts from estimates, explains the basis of a quotation, and communicates uncertainty honestly. The goal is not merely to answer quickly; it is to make the next business decision easier and safer.
