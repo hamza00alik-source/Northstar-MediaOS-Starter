@@ -73,3 +73,49 @@ because arbitrary byte generation is not guaranteed to form valid UTF-8.
 3. Inspect generations for memorisation, toxicity, repetition and factual errors.
 4. Expand architecture/data only after reproducible evaluation justifies it.
 5. Do not integrate into customer-facing production until human evaluation passes.
+
+## First reproducible CPU experiment (2026-12-01)
+
+The first source-disjoint experiment used the three owner-approved Northstar
+editorial documents: one for training, one for validation, and one for held-out
+evaluation. The CPU workflow trained for 100 steps from random initialization.
+The held-out document contained 4,164 bytes; the training document contained
+4,300 bytes.
+
+Measured cross-entropy on the exact same held-out bytes (nats per byte; lower
+is better):
+
+| System | Nats/byte |
+|---|---:|
+| Trained Northstar Mind | 3.438309 |
+| Untrained same architecture | 85.838475 |
+| Smoothed training unigram | 3.143304 |
+| Smoothed training bigram | 2.711316 |
+| Uniform 256-byte baseline | 5.545177 |
+
+Northstar Mind learned useful byte-sequence statistics relative to random
+initialization and the uniform baseline, but it did **not** beat the unigram
+or bigram baselines. The bigram baseline was better by 0.726993 nats per byte.
+This is a negative result for the claim that the current neural model is the
+best predictor on this tiny corpus; it is not a failure of the training
+pipeline.
+
+Reproduce the comparison after training with:
+
+```bash
+python research/compare_mind_baselines.py \
+  research/models/northstar_mind_first_experiment.pt \
+  research/data/prepared/train.txt \
+  research/data/prepared/evaluation.txt --seed 42
+```
+
+Workflow run: https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46724173005
+
+The checkpoint and prepared splits are preserved in the workflow artifact
+(nominal 30-day retention): https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46724173005/artifacts/15527891523
+
+This is a smoke-scale result from one small held-out document. It does not
+establish general language ability, editorial quality, factuality, or
+production readiness. The next research priority is a larger, diverse,
+rights-cleared corpus and repeated source-disjoint evaluations—not a larger
+Transformer.
