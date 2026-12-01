@@ -30,15 +30,14 @@ def _visual_signals(image: Image.Image) -> tuple[list[str], str]:
     entropy = -sum((count / total) * math.log2(count / total)
                    for count in histogram if count)
     edges = gray.filter(ImageFilter.FIND_EDGES)
-    edge_stats = ImageStat.Stat(edges)
-    edge_density = sum(1 for value in edges.getdata() if value > 32) / (256 * 256)
+    edge_density = sum(1 for value in edges.tobytes() if value > 32) / (256 * 256)
 
     flags: list[str] = []
     if contrast < 8:
         flags.append("low_contrast_or_near_uniform")
     if entropy < 1.5:
         flags.append("very_low_visual_detail")
-    if mean_luma < 8:
+    if mean_luma < 16:
         flags.append("almost_entirely_dark")
     elif mean_luma > 247:
         flags.append("almost_entirely_bright")
