@@ -138,6 +138,19 @@ def list_work_task_events(task_id: UUID):
     return store.list_task_events(task_id)
 
 
+
+@app.post("/work/tasks/{task_id}/retry")
+def retry_failed_work_task(task_id: UUID, additional_attempts: int = 2):
+    """Explicitly requeue a dead-letter task; its handler rechecks all gates."""
+    try:
+        task = store.retry_failed_task(task_id, additional_attempts=additional_attempts)
+    except ValueError as exc:
+        message = str(exc)
+        status = 404 if message == "Task not found" else 409
+        raise HTTPException(status_code=status, detail=message) from exc
+    return {"task": task, "note": "Manual retry queued. All handler approval and rights checks will run again."}
+
+
 @app.post("/work/run-once")
 def execute_one_local_task():
     """Execute at most one explicitly registered local task; no background polling."""
