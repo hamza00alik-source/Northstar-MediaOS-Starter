@@ -38,7 +38,7 @@ pub enum WorkerMessage {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "message_type", rename_all = "snake_case")]
 pub enum WorkerResponse {
     Accepted {
