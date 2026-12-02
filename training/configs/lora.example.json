@@ -1,0 +1,18 @@
+{
+  "run_name": "northstar-media-lora-experiment-001",
+  "modality": "image",
+  "training_method": "lora",
+  "base_model_id": "REPLACE_WITH_LICENSE_APPROVED_MODEL_ID",
+  "base_model_revision": "PIN_A_COMMIT_OR_REVISION",
+  "dataset_manifest": "data/manifest.jsonl",
+  "output_dir": "outputs/northstar-media-lora-experiment-001",
+  "seed": 42,
+  "resolution": 1024,
+  "batch_size": 1,
+  "gradient_accumulation_steps": 4,
+  "learning_rate": 0.0001,
+  "max_train_steps": 500,
+  "checkpoint_interval_steps": 100,
+  "mixed_precision": "bf16",
+  "training_approval": "REQUIRES_EXPLICIT_OPERATOR_APPROVAL"
+}
