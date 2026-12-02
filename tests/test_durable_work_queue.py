@@ -183,6 +183,12 @@ def test_manual_retry_rejects_running_or_succeeded_tasks_and_limit_overflow(tmp_
         queue.retry_failed_task(running.id)
     dead = queue.enqueue_task(TaskRecord(
         task_type="dead", idempotency_key="dead:1", max_attempts=20))
+    # Model a task that has consumed 19 attempts before its final claim.
+    with queue._connect() as connection:
+        stored = queue.get_task(dead.id)
+        stored.attempts = 19
+        connection.execute("UPDATE work_tasks SET payload=? WHERE id=?",
+                           (stored.model_dump_json(), str(dead.id)))
     claimed = queue.claim_task()
     queue.fail_task(dead.id, claimed.claim_token, "exhausted")
     with pytest.raises(ValueError, match="maximum lifetime"):
