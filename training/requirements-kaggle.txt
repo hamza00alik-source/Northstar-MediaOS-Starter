@@ -1,0 +1,9 @@
+# Kaggle usually provides a CUDA-enabled PyTorch build.
+# Do not reinstall torch/torchvision unless the selected recipe explicitly requires it.
+accelerate>=1.2,<2
+datasets>=3.2,<5
+diffusers>=0.32,<1
+huggingface_hub>=0.27,<1
+peft>=0.14,<1
+safetensors>=0.4,<1
+transformers>=4.47,<5
