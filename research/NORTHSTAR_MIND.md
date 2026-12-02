@@ -218,34 +218,38 @@ rating columns. The workflow uses CPU-only PyTorch and does not call Agnes,
 external generation APIs, or paid services.
 
 
-## Controlled training-recipe sweep (2026-12-02)
+## Controlled training-recipe sweep: first result (2026-12-02)
 
-The next experiment is a controlled CPU-only learning-rate sweep implemented
-in `research/run_mind_recipe_sweep.py`. It compares learning rates 0.0001,
-0.0003 and 0.001 across three source-rotating folds and seeds 42 and 43
-(18 runs at 150 steps each by default). Every run uses the existing approved,
-hash-verified documents only; validation and evaluation sources are held out
-from training. Each checkpoint is compared against unigram and bigram
-baselines on exactly the same evaluation bytes.
+The first 18-run CPU experiment completed successfully in GitHub Actions:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46812117242
+
+It compared learning rates 0.0001, 0.0003 and 0.001 across three source-rotating folds and two seeds, using 150 training steps per run. Every fold used one approved source for training, one for validation and one untouched source for evaluation.
+
+| Learning rate | Mean neural nats/byte | Mean bigram nats/byte | Mean gap |
+|---|---:|---:|---:|
+| 0.0001 | 5.633846 | 2.731872 | +2.901973 |
+| 0.0003 | 3.313286 | 2.731872 | +0.581414 |
+| 0.001 | 3.048069 | 2.731872 | +0.316197 |
+
+The highest tested learning rate was best, but the neural model lost to the bigram baseline in all 18 runs. This is a negative result: no recipe is selected for production and no capability improvement is claimed.
+
+The exact CSV and JSON are retained in the GitHub Actions artifact (expires 2027-01-01):
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46812117242
+
+## Next experiment: longer training with two training sources
+
+The follow-up experiment improves the fold design. Each fold now uses two approved documents, each split deterministically into 90% training bytes and 10% validation bytes. The third approved document remains completely untouched for final evaluation. The validation segments are used only for checkpoint selection; statistical baselines are estimated only from training bytes.
+
+The experiment is implemented in `research/run_mind_recipe_sweep.py` and runs six folds/seeds per learning rate: three held-out-source folds × two seeds. It tests learning rates 0.001 and 0.002 for 600 steps, for 12 total runs. Source hashes and manifest permissions are checked again before any data is admitted.
 
 Run locally:
 
 ```bash
 python research/run_mind_recipe_sweep.py \
-  --seeds 42 43 --learning-rates 0.0001 0.0003 0.001 \
-  --steps 150 --batch-size 4 --block-size 128
+  --seeds 42 43 --learning-rates 0.001 0.002 \
+  --steps 600 --batch-size 4 --block-size 128
 ```
 
-The output is grouped by learning rate in
-`research/benchmark-results/recipe-sweep/mind_recipe_sweep.json` and includes
-per-run CSV results. The automated CPU-only workflow
-`.github/workflows/northstar-mind-recipe-sweep.yml` runs this experiment and
-preserves its results as a 30-day artifact. It does not use Kaggle, a GPU,
-external inference, Agnes, or paid services. The workflow result—not the
-existence of the script—is the evidence needed to select a recipe.
+The automated workflow is `.github/workflows/northstar-mind-recipe-sweep.yml`. It uses CPU-only PyTorch, preserves JSON/CSV results as a 30-day artifact, and does not use Kaggle, a GPU, external inference, Agnes or paid services.
 
-This experiment does not expand the corpus and cannot solve the data scarcity
-problem. With only three approved documents, each fold trains on one source.
-No larger model should be selected until the sweep results and human-reviewed
-generation benchmark justify that decision. A larger and more diverse corpus
-requires separate explicit owner approval.
+This is still a tiny-corpus diagnostic, not a general language benchmark. The three approved internal documents remain the entire training corpus. No additional sources have been added. A model-size increase or production use remains blocked until the model demonstrates robust held-out performance and passes human-reviewed generation evaluation.
