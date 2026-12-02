@@ -41,6 +41,21 @@ pub enum MiniLabError {
     NonFiniteFeature,
 }
 
+impl std::fmt::Display for MiniLabError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::EmptyDataset => "training or evaluation dataset is empty",
+            Self::InvalidConfig => "invalid model or training configuration",
+            Self::InvalidFeatureCount => "feature vector has the wrong number of values",
+            Self::InvalidLabel => "example label is outside the configured class range",
+            Self::NonFiniteFeature => "feature vector contains a non-finite value",
+        };
+        f.write_str(message)
+    }
+}
+
+impl std::error::Error for MiniLabError {}
+
 impl LinearClassifier {
     pub fn new(input_size: usize, class_count: usize) -> Result<Self, MiniLabError> {
         if input_size == 0 || class_count < 2 { return Err(MiniLabError::InvalidConfig); }
