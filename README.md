@@ -1,5 +1,7 @@
 # Northstar — MediaOS + Research Lab
 
+**Language decision (2026-12-02): Northstar is migrating to a Rust-first, ultimately Python-free application runtime.** The existing Python v1.8.0 implementation remains the legacy baseline until every capability is ported and verified. See [docs/RUST_MIGRATION.md](docs/RUST_MIGRATION.md) and [rust/README.md](rust/README.md). The first dependency-free Rust domain crate and Rust CI workflow are now present; this is a migration foundation, not yet a complete runtime replacement.
+
 **Northstar is an internal working name only; public brand clearance is pending.**
 
 An independent AI-native media and technology venture with two separated divisions: Studios (commercial media production) and Research (model evaluation, dataset governance, fine-tuning experiments and future proprietary model development).
