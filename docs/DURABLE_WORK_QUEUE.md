@@ -65,3 +65,13 @@ successful completion, retry scheduling and dead-letter failure. Retrieve it
 with `GET /work/tasks/{task_id}/events`. This is an append-only event history
 for operational traceability; it does not imply that external side effects are
 reversible.
+
+
+## Explicit manual retry
+
+A dead-letter task can be requeued through `POST /work/tasks/{task_id}/retry`.
+This is an operator action, not an automatic retry loop. It preserves the prior
+attempt count and event history, grants a bounded 1–5 additional attempts, and
+enforces a lifetime cap of 20. The task handler runs all approval, integrity,
+rights and cost gates again before any side effect. Only tasks in the failed
+state can be retried.
