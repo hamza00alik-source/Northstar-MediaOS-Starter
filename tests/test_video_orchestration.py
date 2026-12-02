@@ -293,7 +293,7 @@ def test_scene_video_uses_only_one_approved_unchanged_audio_asset(tmp_path, monk
 
     polled = client.post(f"/orchestration/runs/{run['id']}/poll-video")
     assert polled.status_code == 200, polled.text
-    assert captured["audio_path"] == str(audio.resolve())
+    assert Path(captured["audio_path"]) == audio.resolve()
     assert polled.json()["audio_included"] is True
 
 
