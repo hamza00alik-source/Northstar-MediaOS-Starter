@@ -86,3 +86,20 @@ moves it to the failed/dead-letter state and records a `dead_lettered` event.
 It is not handed out again and cannot exceed its configured attempt ceiling.
 An operator may then use the explicit manual-retry endpoint, subject to the
 existing lifetime attempt cap and handler-level safety checks.
+
+
+## Lease renewal for long-running work
+
+A worker now renews its current lease in a lightweight heartbeat while its
+registered handler is executing. Renewal is fenced by the task ID and current
+claim token, and is accepted only before the existing lease expires. This
+prevents a healthy long-running local render from being reclaimed merely
+because its original lease duration elapsed. Lease renewals update the task
+record but do not create a new audit event on every heartbeat, keeping the
+event history compact. If renewal fails, the worker will not commit a result
+with a stale token. Handlers should still be idempotent because a heartbeat
+cannot undo external side effects that occurred before lease loss.
+
+The worker remains bounded and explicitly invoked; the heartbeat is scoped
+to one active task and does not create an always-on queue service. Lease
+durations are bounded to 1 second through 24 hours.
