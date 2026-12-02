@@ -1,4 +1,6 @@
 """Small SQLite repository; no external database service is required."""
+from __future__ import annotations
+
 import os
 import sqlite3
 from pathlib import Path
@@ -65,7 +67,6 @@ class Repository:
 
     def enqueue_task(self, task: TaskRecord) -> TaskRecord:
         """Insert once by idempotency key; repeated requests return the original task."""
-        import json
         with self._connect() as connection:
             connection.execute(
                 """INSERT OR IGNORE INTO work_tasks
