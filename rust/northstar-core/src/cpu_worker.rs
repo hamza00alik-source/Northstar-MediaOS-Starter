@@ -3,7 +3,7 @@
 use crate::{cpu_media::{render_cpu_video, CpuScene, CpuVideoRequest}, queue::{QueueError, QueueRepository, TaskRecord}};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{fs, path::{Component, Path, PathBuf}, process::Command};
+use std::{fs, io::Write, path::{Component, Path, PathBuf}, process::Command};
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -39,6 +39,61 @@ fn probe_duration(path: &Path) -> Result<f64,CpuWorkerError> {
     let raw=String::from_utf8_lossy(&output.stdout);
     raw.trim().parse::<f64>().map_err(|_|CpuWorkerError::Probe("ffprobe returned an invalid duration".into()))
 }
+fn has_stream(path: &Path, selector: &str) -> Result<bool,CpuWorkerError> {
+    let output=Command::new("ffprobe").args(["-v","error","-select_streams",selector,"-show_entries","stream=index","-of","csv=p=0"]).arg(path).output()?;
+    if !output.status.success() { return Err(CpuWorkerError::Probe(String::from_utf8_lossy(&output.stderr).chars().take(500).collect())); }
+    Ok(!String::from_utf8_lossy(&output.stdout).trim().is_empty())
+}
+fn srt_time(milliseconds: u64) -> String {
+    let hours=milliseconds/3_600_000;
+    let minutes=(milliseconds/60_000)%60;
+    let seconds=(milliseconds/1_000)%60;
+    let millis=milliseconds%1_000;
+    format!("{hours:02}:{minutes:02}:{seconds:02},{millis:03}")
+}
+fn write_scene_srt(scenes: &[CpuScene], path: &Path) -> Result<(),CpuWorkerError> {
+    let mut file=fs::File::create(path)?;
+    let mut cursor=0u64;
+    for (index,scene) in scenes.iter().enumerate() {
+        let end=cursor+u64::from(scene.duration_seconds)*1000;
+        writeln!(file,"{}\n{} --> {}\n{}\n",index+1,srt_time(cursor),srt_time(end),scene.title)?;
+        cursor=end;
+    }
+    Ok(())
+}
+fn generate_offline_narration(payload: &Value, work: &Path) -> Result<Option<PathBuf>,CpuWorkerError> {
+    let Some(text)=payload.get("narration_text").and_then(Value::as_str) else { return Ok(None); };
+    if text.trim().is_empty() { return Ok(None); }
+    if text.chars().count()>5000 { return Err(CpuWorkerError::Invalid("narration_text exceeds 5000 characters".into())); }
+    let voice=payload.get("narration_voice").and_then(Value::as_str).unwrap_or("en-us");
+    if voice.is_empty() || voice.len()>32 || !voice.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_') {
+        return Err(CpuWorkerError::Invalid("narration_voice contains unsupported characters".into()));
+    }
+    let speed=payload.get("narration_speed").and_then(Value::as_u64).unwrap_or(165);
+    if !(80..=260).contains(&speed) { return Err(CpuWorkerError::Invalid("narration_speed must be 80..260 words per minute".into())); }
+    let wav=work.join("narration.wav");
+    let status=Command::new("espeak-ng").args(["-v",voice,"-s",&speed.to_string(),"-w"]).arg(&wav).arg(text).status()
+        .map_err(|e|CpuWorkerError::Invalid(format!("offline narration requires espeak-ng: {e}")))?;
+    if !status.success() { return Err(CpuWorkerError::Invalid("espeak-ng narration generation failed".into())); }
+    if fs::metadata(&wav)?.len()<1024 { return Err(CpuWorkerError::Invalid("offline narration output is unexpectedly small".into())); }
+    Ok(Some(wav))
+}
+fn mux_audio_and_captions(video: &Path, audio: Option<&Path>, srt: &Path, duration: f64, work: &Path) -> Result<(),CpuWorkerError> {
+    let muxed=work.join("final-with-audio-captions.mp4");
+    let mut command=Command::new("ffmpeg");
+    command.args(["-hide_banner","-loglevel","error","-y","-i"]).arg(video);
+    if let Some(audio)=audio { command.arg("-i").arg(audio); }
+    command.args(["-f","srt","-i"]).arg(srt).args(["-map","0:v:0"]);
+    if audio.is_some() { command.args(["-map","1:a:0"]); } else { command.arg("-an"); }
+    let subtitle_input=if audio.is_some() { "2:0" } else { "1:0" };
+    command.args(["-map",subtitle_input,"-c:v","copy"]);
+    if audio.is_some() { command.args(["-c:a","aac","-b:a","128k","-af","apad"]); }
+    command.args(["-c:s","mov_text","-t"]).arg(format!("{duration:.3}")).arg(&muxed);
+    let status=command.status()?;
+    if !status.success() { return Err(CpuWorkerError::Probe(format!("FFmpeg audio/caption mux exited with {status}"))); }
+    fs::rename(muxed,video)?;
+    Ok(())
+}
 pub fn enqueue_cpu_render(queue: &mut QueueRepository, payload: Value, idempotency_key: impl Into<String>) -> Result<TaskRecord,CpuWorkerError> {
     let mut task=TaskRecord::new("production.cpu_render",idempotency_key,payload);
     task.max_attempts=2;
@@ -68,8 +123,22 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
         return Err(CpuWorkerError::Invalid("output file already exists; refusing to overwrite".into()));
     }
     let work=root.join(format!(".northstar-work-{}",task.id));
+    fs::create_dir_all(&work)?;
     let request=CpuVideoRequest{width,height,fps,output:output.clone(),scenes};
     render_cpu_video(&request,&work)?;
+    let silent_duration=probe_duration(&output)?;
+    let srt=work.join("captions.srt");
+    write_scene_srt(&request.scenes,&srt)?;
+    let narration=generate_offline_narration(p,&work)?;
+    if let Some(audio)=narration.as_deref() {
+        let audio_duration=probe_duration(audio)?;
+        if audio_duration>silent_duration+0.5 {
+            return Err(CpuWorkerError::Invalid(format!("narration is too long ({audio_duration:.2}s) for the video ({silent_duration:.2}s); shorten the script or increase scene durations")));
+        }
+    }
+    mux_audio_and_captions(&output,narration.as_deref(),&srt,silent_duration,&work)?;
+    let audio_present=has_stream(&output,"a:0")?;
+    let subtitles_present=has_stream(&output,"s:0")?;
     let metadata=fs::metadata(&output)?;
     if metadata.len()<1024 { return Err(CpuWorkerError::Invalid("rendered MP4 is unexpectedly small".into())); }
     let duration=probe_duration(&output)?;
@@ -83,7 +152,8 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
         "duration_seconds":duration,
         "container":"mp4",
         "video_codec":"h264",
-        "audio_present":false,
+        "audio_present":audio_present,
+        "subtitles_present":subtitles_present,
         "generation_engine":"northstar_cpu_motion_graphics",
         "gpu_used":false,
         "approval":"pending",
@@ -162,6 +232,8 @@ mod tests {
         assert_eq!(done.result["publication_allowed"],false);
         assert_eq!(done.result["training_allowed"],false);
         assert!(done.result["sha256"].as_str().unwrap().len()==64);
+        assert_eq!(done.result["audio_present"],false);
+        assert_eq!(done.result["subtitles_present"],true);
         assert!(root.path().join("drafts/queue-proof.mp4").metadata().unwrap().len()>1000);
     }
     #[test] fn result_rights_are_fail_closed_by_contract() {
