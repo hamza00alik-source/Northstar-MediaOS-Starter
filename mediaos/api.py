@@ -489,6 +489,8 @@ def poll_run_video(run_id: UUID):
                 raise HTTPException(status_code=502, detail=run.blocker) from exc
             run.final_video_path = assembled["output_path"]
             run.subtitle_path = str(subtitle_path)
+            run.audio_included = assembled["audio_included"]
+            run.subtitles_burned_in = assembled["subtitle_burned_in"]
             video_bytes = final_path.read_bytes()
             existing = [
                 asset for asset in store.list("assets")
@@ -520,8 +522,6 @@ def poll_run_video(run_id: UUID):
                 ))
         run.video_generation_status = "completed"
         run.stage = "video_ready_for_rights_review"
-        run.audio_included = bool(run.video_workflow_mode != "agnes_manuscript" and locals().get("audio_path"))
-        run.subtitles_burned_in = True
         run.blocker = "Video assembled with script captions and an SRT sidecar. Review output rights and creative quality before use."
     else:
         run.video_generation_status = "in_progress"
