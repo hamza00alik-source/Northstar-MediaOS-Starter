@@ -23,6 +23,11 @@ def test_visual_plan_has_one_prompt_per_storyboard_shot():
     assert len(plan.scenes) == len(draft.storyboard)
     assert [scene.shot_number for scene in plan.scenes] == [1, 2]
     assert all(scene.prompt and scene.negative_prompt for scene in plan.scenes)
+    assert plan.scenes[0].framing == "wide establishing composition"
+    assert plan.scenes[0].transition_in == "fade from black"
+    assert plan.scenes[-1].framing == "premium product hero close-up"
+    assert plan.scenes[-1].transition_out == "fade to black"
+    assert "Camera movement:" in plan.scenes[0].prompt
     assert plan.generation_status == "prompts_only"
 
 
