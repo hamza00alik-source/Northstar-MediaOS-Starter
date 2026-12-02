@@ -148,3 +148,48 @@ def test_assembly_rejects_missing_audio_track(tmp_path, monkeypatch):
 def test_assembly_rejects_out_of_range_audio_volume(tmp_path):
     with pytest.raises(VideoAssemblyError, match="audio_volume"):
         assemble_video_clips([], tmp_path / "out.mp4", audio_volume=3.0)
+
+
+def test_real_ffmpeg_mixed_clip_assembly_with_audio(tmp_path):
+    import shutil
+    import subprocess
+
+    from mediaos.video_quality import inspect_video_file
+
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        pytest.skip("FFmpeg and FFprobe are required for the real-media integration test.")
+
+    landscape = tmp_path / "landscape.mp4"
+    portrait = tmp_path / "portrait.mp4"
+    audio = tmp_path / "narration.wav"
+    output = tmp_path / "final-vertical.mp4"
+
+    subprocess.run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=navy:s=640x360:r=24:d=1",
+        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(landscape),
+    ], check=True, capture_output=True)
+    subprocess.run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=orange:s=360x640:r=30:d=1",
+        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(portrait),
+    ], check=True, capture_output=True)
+    subprocess.run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.8",
+        "-c:a", "pcm_s16le", str(audio),
+    ], check=True, capture_output=True)
+
+    result = assemble_video_clips(
+        [landscape, portrait], output, audio_path=audio,
+        width=540, height=960, fps=24, fit_mode="contain",
+    )
+    report = inspect_video_file(output, expected_audio=True, min_duration=1.5, max_duration=3.0)
+    assert result["audio_included"] is True
+    assert result["resolution"] == "540x960"
+    assert report["quality_status"] == "passed", report["quality_notes"]
+    assert report["metadata"]["width"] == 540
+    assert report["metadata"]["height"] == 960
+    assert report["metadata"]["has_audio"] is True
