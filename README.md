@@ -92,5 +92,5 @@ A host-independent SQLite queue supports idempotent enqueue, transactional claim
 
 ## Independent CogVideoX worker (experimental)
 
-An isolated, opt-in local CogVideoX-2B worker now implements the JSON-Lines generation contract. It requires an immutable model commit, explicit local-inference and license-review environment gates, CUDA, FFmpeg and a separate Python environment. It has contract tests only; actual GPU inference has not yet been run. See [docs/COGVIDEOX_LOCAL_WORKER.md](docs/COGVIDEOX_LOCAL_WORKER.md).
+An isolated, opt-in local CogVideoX-2B worker and subprocess supervisor now implement the JSON-Lines generation contract, enforce output-directory confinement, and independently verify output hashes and FFprobe metadata. It requires an immutable model commit, explicit local-inference and license-review environment gates, CUDA, FFmpeg and a separate Python environment. It has contract tests only; actual GPU inference has not yet been run. See [docs/COGVIDEOX_LOCAL_WORKER.md](docs/COGVIDEOX_LOCAL_WORKER.md).
 
