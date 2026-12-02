@@ -132,10 +132,14 @@ impl QueueRepository {
         } else {
             self.connection.prepare("SELECT payload FROM work_tasks ORDER BY available_at,id")?
         };
-        let rows = if let Some(s) = status { stmt.query_map([s], |r| r.get::<_, String>(0))? }
-            else { stmt.query_map([], |r| r.get::<_, String>(0))? };
         let mut out = Vec::new();
-        for row in rows { out.push(serde_json::from_str(&row?)?); }
+        if let Some(s) = status {
+            let rows = stmt.query_map([s], |r| r.get::<_, String>(0))?;
+            for row in rows { out.push(serde_json::from_str(&row?)?); }
+        } else {
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            for row in rows { out.push(serde_json::from_str(&row?)?); }
+        }
         Ok(out)
     }
     pub fn claim(&mut self, lease_seconds: i64) -> Result<Option<TaskRecord>, QueueError> {
