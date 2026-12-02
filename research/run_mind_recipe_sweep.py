@@ -1,14 +1,16 @@
-"""Controlled CPU recipe sweep for Northstar Mind.
+"""Longer CPU experiment with two training sources and one untouched test source.
 
-Uses only the already-approved, hash-verified corpus. Each run uses a
-source-disjoint train/validation/evaluation fold and compares the trained
-checkpoint with count-based baselines on the exact same held-out bytes.
-No network access, model downloads, GPU, or paid service is used.
+Each fold holds out one approved source for final evaluation. The other two
+sources are each split deterministically into 90% training bytes and 10%
+validation bytes. Validation is used only for checkpoint selection; statistical
+baselines are fitted on training bytes only. Manifest hashes and permissions
+are rechecked before any source is admitted.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import statistics
 import subprocess
@@ -17,30 +19,62 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PREPARE = ROOT / "research" / "prepare_mind_dataset.py"
 TRAIN = ROOT / "research" / "train_northstar_mind.py"
 COMPARE = ROOT / "research" / "compare_mind_baselines.py"
 DEFAULT_MANIFEST = ROOT / "research" / "dataset" / "corpus_manifest.csv"
 DEFAULT_SOURCE_DIR = ROOT / "research" / "dataset" / "candidates"
 
 
-def approved_ids(manifest: Path) -> list[str]:
+def approved_sources(manifest: Path, source_dir: Path) -> dict[str, bytes]:
     with manifest.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
-    required = {"source_id", "rights_status", "ml_training_permission"}
+    required = {"source_id", "content_hash_sha256", "rights_status", "ml_training_permission"}
     if not rows or not required.issubset(rows[0]):
         raise ValueError(f"Manifest must contain {sorted(required)}")
-    ids = [
-        row["source_id"].strip()
-        for row in rows
-        if row.get("rights_status", "").strip().lower() == "approved"
-        and row.get("ml_training_permission", "").strip().lower() == "yes"
-    ]
-    if len(ids) < 3:
-        raise ValueError("At least three approved ML-permitted sources are required")
-    if len(ids) != len(set(ids)):
-        raise ValueError("Approved source IDs must be unique")
-    return sorted(ids)
+    sources: dict[str, bytes] = {}
+    for row in rows:
+        if row.get("rights_status", "").strip().lower() != "approved":
+            continue
+        if row.get("ml_training_permission", "").strip().lower() != "yes":
+            continue
+        source_id = row["source_id"].strip()
+        expected = row["content_hash_sha256"].strip().lower()
+        if source_id in sources:
+            raise ValueError(f"Duplicate approved source ID: {source_id}")
+        if len(expected) != 64:
+            raise ValueError(f"Invalid SHA-256 for {source_id}")
+        path = source_dir / f"{source_id}.txt"
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"SHA-256 mismatch for approved source {source_id}")
+        if len(raw) < 256:
+            raise ValueError(f"Approved source {source_id} is too short")
+        sources[source_id] = raw
+    if len(sources) < 3:
+        raise ValueError("At least three approved sources are required")
+    return dict(sorted(sources.items()))
+
+
+def write_fold(sources: dict[str, bytes], evaluation_id: str, folder: Path) -> tuple[Path, Path, Path, list[str]]:
+    train_parts: list[bytes] = []
+    validation_parts: list[bytes] = []
+    train_ids = [sid for sid in sources if sid != evaluation_id]
+    if len(train_ids) < 2:
+        raise ValueError("Each fold requires at least two training sources")
+    for sid in train_ids:
+        raw = sources[sid].strip()
+        cut = int(len(raw) * 0.9)
+        if cut <= 129 or len(raw) - cut <= 129:
+            raise ValueError(f"Source {sid} is too short for a safe 90/10 split")
+        train_parts.append(b"[SOURCE " + sid.encode() + b"]\n" + raw[:cut])
+        validation_parts.append(b"[SOURCE " + sid.encode() + b"]\n" + raw[cut:])
+    train_path = folder / "train.txt"
+    validation_path = folder / "validation.txt"
+    evaluation_path = folder / "evaluation.txt"
+    train_path.write_bytes(b"\n\n".join(train_parts) + b"\n")
+    validation_path.write_bytes(b"\n\n".join(validation_parts) + b"\n")
+    evaluation_path.write_bytes(b"[SOURCE " + evaluation_id.encode() + b"]\n" + sources[evaluation_id].strip() + b"\n")
+    return train_path, validation_path, evaluation_path, train_ids
 
 
 def parse_metrics(output: str) -> dict[str, float]:
@@ -76,15 +110,9 @@ def aggregate(rows: list[dict[str, object]]) -> list[dict[str, object]]:
         summaries.append({
             "learning_rate": learning_rate,
             "runs": len(items),
-            "mean_neural_nats_per_byte": statistics.fmean(
-                float(item["trained_northstar_nats_per_byte"]) for item in items
-            ),
-            "mean_unigram_nats_per_byte": statistics.fmean(
-                float(item["training_unigram_nats_per_byte"]) for item in items
-            ),
-            "mean_bigram_nats_per_byte": statistics.fmean(
-                float(item["training_bigram_nats_per_byte"]) for item in items
-            ),
+            "mean_neural_nats_per_byte": statistics.fmean(float(x["trained_northstar_nats_per_byte"]) for x in items),
+            "mean_validation_loss": statistics.fmean(float(x["best_validation_loss"]) for x in items),
+            "mean_bigram_nats_per_byte": statistics.fmean(float(x["training_bigram_nats_per_byte"]) for x in items),
             "mean_gap_to_best_baseline": statistics.fmean(gaps),
             "neural_wins": sum(gap < 0 for gap in gaps),
         })
@@ -106,8 +134,8 @@ def main() -> None:
     parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE_DIR)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "research" / "benchmark-results" / "recipe-sweep")
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43])
-    parser.add_argument("--learning-rates", type=float, nargs="+", default=[1e-4, 3e-4, 1e-3])
-    parser.add_argument("--steps", type=int, default=150)
+    parser.add_argument("--learning-rates", type=float, nargs="+", default=[0.001, 0.002])
+    parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--block-size", type=int, default=128)
     args = parser.parse_args()
@@ -121,76 +149,73 @@ def main() -> None:
     if args.steps < 1 or args.batch_size < 1 or args.block_size < 8:
         parser.error("steps/batch-size must be positive and block-size at least 8")
 
-    ids = approved_ids(args.manifest)
+    sources = approved_sources(args.manifest, args.source_dir)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
 
     with tempfile.TemporaryDirectory(prefix="northstar-mind-recipe-") as tmp:
         temp_root = Path(tmp)
-        for fold, evaluation_id in enumerate(ids):
-            validation_id = ids[(fold + 1) % len(ids)]
+        for fold, evaluation_id in enumerate(sources):
             for learning_rate in args.learning_rates:
                 for seed in args.seeds:
                     tag = f"fold-{fold + 1}-lr-{learning_rate:g}-seed-{seed}"
                     work = temp_root / tag
-                    prepared = work / "prepared"
+                    work.mkdir(parents=True)
+                    train_path, validation_path, evaluation_path, train_ids = write_fold(
+                        sources, evaluation_id, work
+                    )
                     checkpoint = work / "northstar_mind.pt"
                     run([
-                        sys.executable, str(PREPARE), str(args.manifest), str(args.source_dir),
-                        "--output-dir", str(prepared), "--seed", str(seed),
-                        "--validation-source-id", validation_id,
-                        "--evaluation-source-id", evaluation_id,
-                    ])
-                    run([
-                        sys.executable, str(TRAIN), str(prepared / "train.txt"),
-                        "--validation-corpus", str(prepared / "validation.txt"),
+                        sys.executable, str(TRAIN), str(train_path),
+                        "--validation-corpus", str(validation_path),
                         "--output", str(checkpoint), "--steps", str(args.steps),
                         "--batch-size", str(args.batch_size), "--block-size", str(args.block_size),
                         "--learning-rate", str(learning_rate), "--seed", str(seed),
+                        "--eval-interval", "100",
                     ])
+                    metadata_path = checkpoint.with_suffix(checkpoint.suffix + ".metadata.json")
+                    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
                     metrics = parse_metrics(run([
                         sys.executable, str(COMPARE), str(checkpoint),
-                        str(prepared / "train.txt"), str(prepared / "evaluation.txt"),
-                        "--seed", str(seed),
+                        str(train_path), str(evaluation_path), "--seed", str(seed),
                     ]))
                     rows.append({
                         "fold": fold + 1,
-                        "training_source_id": next(
-                            sid for sid in ids if sid not in {validation_id, evaluation_id}
-                        ) if len(ids) == 3 else ";".join(
-                            sid for sid in ids if sid not in {validation_id, evaluation_id}
-                        ),
-                        "validation_source_id": validation_id,
+                        "training_source_ids": ";".join(train_ids),
+                        "validation_source_ids": ";".join(train_ids) + " (held-out 10% tails)",
                         "evaluation_source_id": evaluation_id,
                         "learning_rate": learning_rate,
                         "seed": seed,
                         "steps": args.steps,
                         "batch_size": args.batch_size,
                         "block_size": args.block_size,
+                        "training_bytes": train_path.stat().st_size,
+                        "validation_bytes": validation_path.stat().st_size,
+                        "evaluation_bytes": evaluation_path.stat().st_size,
+                        "best_validation_step": metadata["best_validation_step"],
+                        "best_validation_loss": metadata["best_full_validation_loss"],
                         **metrics,
                     })
 
     summaries = aggregate(rows)
     result = {
         "model": "Northstar Mind v0.1",
-        "experiment": "CPU learning-rate sweep",
+        "experiment": "two-source training, held-out-source evaluation, longer CPU recipe sweep",
         "device": "CPU only",
-        "approved_source_ids": ids,
+        "approved_source_ids": list(sources),
         "data_policy": "Only manifest-approved, hash-verified source documents; no new data admitted.",
+        "split_policy": "Two approved sources provide 90% training bytes and 10% validation bytes each; the third source is untouched for final evaluation.",
         "runs": len(rows),
         "configuration": {
-            "seeds": args.seeds,
-            "learning_rates": args.learning_rates,
-            "steps": args.steps,
-            "batch_size": args.batch_size,
-            "block_size": args.block_size,
+            "seeds": args.seeds, "learning_rates": args.learning_rates,
+            "steps": args.steps, "batch_size": args.batch_size, "block_size": args.block_size,
         },
         "per_run": rows,
         "by_learning_rate": summaries,
         "limitations": [
             "Only three short approved internal documents are available.",
-            "Each fold trains on one source document with the current three-source corpus.",
-            "This is a hyperparameter diagnostic, not evidence of general language ability.",
+            "Validation segments are from the two training documents; final evaluation remains source-disjoint.",
+            "This is a small-corpus diagnostic, not evidence of general language ability.",
             "Byte-level loss does not measure generation quality or media-production usefulness.",
         ],
     }
