@@ -27,6 +27,19 @@ Use `POST /orchestration/runs/{run_id}/submit-video` with `{"confirm_external_ge
 ## Output and rights
 The final MP4 is registered as an unreviewed asset. Creative review and publication-rights review are required before any use. Nothing is published automatically. Training permission is separate and remains false.
 
+## Provider terms and commercial-use status (checked 2026-12-02)
+
+The Agnes Video Generator repository describes its own application code as MIT-licensed, but its public FAQ explicitly says commercial use depends on the upstream model terms. The app licence therefore does not grant Northstar commercial rights to Agnes model or TTS outputs. The project documentation also advertises free access for some model paths, but promotions, model availability and limits can change; confirm the selected model and billing state in the Agnes Platform console immediately before any run.
+
+Official references:
+- [Agnes Video Generator repository](https://github.com/lcy362/agnes-video-generator)
+- [Agnes Video Generator FAQ — commercial use and system requirements](https://github.com/lcy362/agnes-video-generator/wiki/FAQ)
+- [Agnes AI official website](https://agnes-ai.com/)
+- [Agnes AI Terms of Service](https://agnes-ai.com/terms)
+- [Agnes AI Privacy Policy](https://agnes-ai.com/privacy)
+
+**Northstar status: unresolved / not approved.** The current upstream terms, output ownership/licence, data retention and model-improvement rights have not been verified against a live account or accepted by the user. Do not set the provider or TTS gates until this review is completed. Do not send confidential customer or supplier material through the free hosted service before its data-handling terms are understood.
+
 ## Safety gates
 All flags default to false:
 ```text
