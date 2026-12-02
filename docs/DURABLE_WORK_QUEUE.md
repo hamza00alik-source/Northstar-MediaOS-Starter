@@ -1,0 +1,22 @@
+# Durable work queue
+
+The MediaOS repository now includes a SQLite-backed, provider-independent work queue.
+
+## Contract
+
+- `TaskRecord` stores task type, JSON payload, unique idempotency key, status, attempts, retry limit, due time, lease expiry, last error and result.
+- `enqueue_task` inserts by unique idempotency key. Repeated submissions return the original task instead of duplicating work.
+- `claim_task` uses a SQLite `BEGIN IMMEDIATE` transaction to atomically lease one due task.
+- A worker crash does not permanently strand a task: an expired `running` lease can be claimed again.
+- `complete_task` accepts only a running task.
+- `fail_task` records a bounded error and either requeues within the configured attempt limit or marks the task failed.
+
+## Important boundary
+
+This is queue persistence and lease/recovery logic, not a running worker service. No task is automatically executed, no provider is called, and no new background process or server is required. Worker concurrency, task-specific handlers, cancellation, metrics and API exposure are later milestones.
+
+The queue is local SQLite storage today. Its interface is intentionally provider- and host-independent so a future worker can be selected without changing task semantics.
+
+## Tests
+
+`tests/test_durable_work_queue.py` covers idempotent enqueue, persistence across repository restart, atomic claiming, completion, retry exhaustion, expired lease recovery and invalid transitions.
