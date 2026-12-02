@@ -18,7 +18,7 @@ This is original procedural artwork and animated motion graphics. It is not neur
 ## Rust implementation
 The Rust core module cpu_media.rs provides CpuVideoRequest and CpuScene validation, deterministic PPM artwork generation, and render_cpu_video using FFmpeg software libx264. Tests cover request validation, deterministic artwork and text escaping.
 
-The Rust renderer is an explicit core capability. It is not yet connected to the legacy Python API/dashboard or durable production queue. That integration is a separate migration task and must preserve existing approval and rights gates.
+Run the included 12-second sample from the Rust crate directory with `cargo run --release --example cpu_sample -- ./northstar-pink-salt-cpu.mp4`. It writes a video file and temporary scene plates; FFmpeg must be installed with the libx264 encoder. The Rust renderer is an explicit core capability. It is not yet connected to the legacy Python API/dashboard or durable production queue. That integration is a separate migration task and must preserve existing approval and rights gates.
 
 ## Operating constraints
 - No GPU use or GPU rental.
