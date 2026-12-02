@@ -35,13 +35,13 @@ def test_parse_metrics_rejects_incomplete_comparison():
 
 def test_aggregate_groups_by_learning_rate_and_counts_wins():
     rows = [
-        {"learning_rate": 0.001, "trained_northstar_nats_per_byte": 2.5,
+        {"learning_rate": 0.001, "block_size": 128, "trained_northstar_nats_per_byte": 2.5,
          "best_validation_loss": 2.4, "training_bigram_nats_per_byte": 2.8,
          "trained_minus_best_baseline_nats_per_byte": -0.3},
-        {"learning_rate": 0.001, "trained_northstar_nats_per_byte": 3.1,
+        {"learning_rate": 0.001, "block_size": 128, "trained_northstar_nats_per_byte": 3.1,
          "best_validation_loss": 2.8, "training_bigram_nats_per_byte": 2.8,
          "trained_minus_best_baseline_nats_per_byte": 0.3},
-        {"learning_rate": 0.002, "trained_northstar_nats_per_byte": 3.2,
+        {"learning_rate": 0.002, "block_size": 128, "trained_northstar_nats_per_byte": 3.2,
          "best_validation_loss": 2.9, "training_bigram_nats_per_byte": 2.8,
          "trained_minus_best_baseline_nats_per_byte": 0.4},
     ]
