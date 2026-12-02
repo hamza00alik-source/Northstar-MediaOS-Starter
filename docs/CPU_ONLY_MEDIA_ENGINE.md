@@ -1,0 +1,29 @@
+# Northstar CPU-only media engine
+
+## Decision
+Northstar production is GPU-free by design. The core production path must not require CUDA, a GPU runtime, Kaggle accelerators, NVENC, paid compute, or a hosted video-generation API. The CogVideoX/Kaggle experiment is retired from the active workflow.
+
+## Honest capability boundary
+Open-weight neural video generators commonly require substantial accelerator memory. The official LTX-Video repository documents CUDA-based local inference (with Apple MPS support on tested macOS hardware); contemporary model comparisons likewise show large model weights and GPU-memory requirements. A CPU-only deployment of these large diffusion/transformer models is not a credible baseline for reliable production.
+
+Northstar instead implements a deterministic CPU motion-graphics engine:
+- Original raster artwork plates generated in Rust from deterministic colour, texture and geometric procedures.
+- Per-scene Ken Burns zoom movement and titles.
+- H.264 software encoding through FFmpeg libx264.
+- Deterministic concatenation into a single MP4.
+- No GPU detection, CUDA libraries, remote inference, external provider or network access in the renderer.
+
+This is original procedural artwork and animated motion graphics. It is not neural text-to-video, photorealistic generated footage, or documentary footage. Human review remains required.
+
+## Rust implementation
+The Rust core module cpu_media.rs provides CpuVideoRequest and CpuScene validation, deterministic PPM artwork generation, and render_cpu_video using FFmpeg software libx264. Tests cover request validation, deterministic artwork and text escaping.
+
+The Rust renderer is an explicit core capability. It is not yet connected to the legacy Python API/dashboard or durable production queue. That integration is a separate migration task and must preserve existing approval and rights gates.
+
+## Operating constraints
+- No GPU use or GPU rental.
+- No Kaggle notebook submission or accelerator workflow.
+- No Agnes or other hosted generation calls.
+- FFmpeg and libx264 must be installed locally.
+- CPU render time depends on resolution, duration and CPU cores.
+- Completed MP4s remain pending human creative and rights review; generation grants no publication or model-training rights.
