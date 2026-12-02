@@ -24,8 +24,9 @@ MediaOS exposes `GET /execution/comfyui/status` and a mobile dashboard status in
 ## Model registry and benchmark API
 The read-only model catalogue is available at `GET /models` and `GET /models/{model_id}`. `POST /models/{model_id}/eligibility-check` is a dry-run fail-closed policy check and never starts inference. Create and list persistent benchmark records at `POST /benchmarks` and `GET /benchmarks`; score records at `POST /benchmarks/{id}/score` with a SHA-256 digest of the output. The API records the supplied digest but does not verify the file bytes; `output_evidence_verified` therefore remains false. Benchmark records calculate a weighted score (1–5) and a quality screen from the fixed rubric. The screen is only a triage aid; it cannot grant publication or training rights. Supplied output hashes are recorded but not independently verified. No model execution is wired to these endpoints.
 
-## Free GPU experiment path
-A manual Kaggle notebook for a single CogVideoX-2B pink-salt sample is available at [`notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb`](notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb). Read [`docs/FREE_GPU_PATH.md`](docs/FREE_GPU_PATH.md) first. It does not auto-run, use credentials, or switch to paid compute; free accelerator availability must be checked by the user.
+## CPU-only production path
+
+Northstar production is GPU-free by design. The Rust core includes a deterministic CPU artwork and FFmpeg/libx264 motion-graphics renderer; it requires no CUDA, GPU, Kaggle accelerator or hosted generation provider. It creates original procedural visual compositions and animated scenes, not neural text-to-video footage. See [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md).
 
 ## Open model evaluation
 
@@ -89,8 +90,4 @@ The API has no authentication and must only be run in a trusted local environmen
 ## Durable work queue
 
 A host-independent SQLite queue supports idempotent enqueue, transactional claims, fenced leases, active lease renewal for long tasks, bounded retries, crash recovery and audited task transitions. The explicitly invoked worker executes registered local handlers only; no always-on service or provider generation is enabled. See [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
-
-## Independent CogVideoX worker (experimental)
-
-An isolated, opt-in local CogVideoX-2B worker and subprocess supervisor now implement the JSON-Lines generation contract, enforce output-directory confinement, and independently verify output hashes and FFprobe metadata. It requires an immutable model commit, explicit local-inference and license-review environment gates, CUDA, FFmpeg and a separate Python environment. It has contract tests only; actual GPU inference has not yet been run. See [docs/COGVIDEOX_LOCAL_WORKER.md](docs/COGVIDEOX_LOCAL_WORKER.md).
 
