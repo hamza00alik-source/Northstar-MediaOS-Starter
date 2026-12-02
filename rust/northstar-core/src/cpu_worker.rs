@@ -86,7 +86,7 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
 /// Claim and execute at most one explicitly queued CPU render task.
 /// Uses a 24-hour lease to avoid expiring during slow CPU encoding.
 pub fn run_cpu_render_once(queue: &mut QueueRepository, output_root: &Path) -> Result<Option<TaskRecord>,CpuWorkerError> {
-    let Some(claimed)=queue.claim(86400)? else { return Ok(None); };
+    let Some(claimed)=queue.claim_type("production.cpu_render",86400)? else { return Ok(None); };
     let token=claimed.claim_token.ok_or_else(||CpuWorkerError::Invalid("claimed task has no fencing token".into()))?;
     match render_payload(&claimed,output_root) {
         Ok(result)=>Ok(Some(queue.complete(claimed.id,token,result)?)),
