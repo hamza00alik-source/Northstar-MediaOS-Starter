@@ -71,9 +71,9 @@ class Repository:
         return [model.model_validate_json(row[0]) for row in rows]
 
     def enqueue_task(self, task: TaskRecord) -> TaskRecord:
-        """Insert once by idempotency key; repeated requests return the original task."""
+        """Insert once by idempotency key and record acceptance atomically."""
         with self._connect() as connection:
-            connection.execute(
+            cursor = connection.execute(
                 """INSERT OR IGNORE INTO work_tasks
                 (id,idempotency_key,status,available_at,locked_until,payload)
                 VALUES(?,?,?,?,?,?)""",
@@ -82,6 +82,10 @@ class Repository:
             row = connection.execute(
                 "SELECT payload FROM work_tasks WHERE idempotency_key=?",
                 (task.idempotency_key,)).fetchone()
+            if cursor.rowcount:
+                self._insert_task_event(connection, TaskEvent(
+                    task_id=task.id, event_type="enqueued", from_status="",
+                    to_status=task.status, note="Task accepted into durable queue"))
         return TaskRecord.model_validate_json(row[0])
 
     def get_task(self, task_id: UUID) -> TaskRecord | None:
@@ -102,7 +106,7 @@ class Repository:
         return [TaskRecord.model_validate_json(row[0]) for row in rows]
 
     def claim_task(self, lease_seconds: int = 300) -> TaskRecord | None:
-        """Atomically claim one due task; expired worker leases are recoverable."""
+        """Atomically claim one due task; expired leases are recoverable and audited."""
         from datetime import timedelta
         now = now_utc()
         lease_end = now + timedelta(seconds=max(1, lease_seconds))
@@ -118,6 +122,7 @@ class Repository:
                 connection.commit()
                 return None
             task = TaskRecord.model_validate_json(row[1])
+            previous_status = task.status
             task.status = "running"
             task.attempts += 1
             task.locked_until = lease_end
@@ -126,10 +131,16 @@ class Repository:
             connection.execute(
                 """UPDATE work_tasks SET status=?,locked_until=?,payload=? WHERE id=?""",
                 (task.status, lease_end.isoformat(), task.model_dump_json(), row[0]))
+            self._insert_task_event(connection, TaskEvent(
+                task_id=task.id,
+                event_type="lease_reclaimed" if previous_status == "running" else "claimed",
+                from_status=previous_status, to_status="running",
+                note="Expired lease reclaimed" if previous_status == "running" else "Worker claimed task"))
             connection.commit()
         return task
 
-    def complete_task(self, task_id: UUID, claim_token: UUID, result: dict | None = None) -> TaskRecord:
+    def complete_task(self, task_id: UUID, claim_token: UUID,
+                      result: dict | None = None) -> TaskRecord:
         """Complete only when the caller still owns the current lease."""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -147,6 +158,9 @@ class Repository:
             connection.execute(
                 """UPDATE work_tasks SET status=?,locked_until=NULL,payload=? WHERE id=?""",
                 (task.status, task.model_dump_json(), str(task.id)))
+            self._insert_task_event(connection, TaskEvent(
+                task_id=task.id, event_type="completed", from_status="running",
+                to_status="succeeded", note="Task handler completed successfully"))
             connection.commit()
         return task
 
@@ -174,8 +188,32 @@ class Repository:
             connection.execute(
                 """UPDATE work_tasks SET status=?,available_at=?,locked_until=NULL,payload=? WHERE id=?""",
                 (task.status, task.available_at.isoformat(), task.model_dump_json(), str(task.id)))
+            self._insert_task_event(connection, TaskEvent(
+                task_id=task.id,
+                event_type="retry_scheduled" if task.status == "queued" else "dead_lettered",
+                from_status="running", to_status=task.status, note=task.last_error))
             connection.commit()
         return task
+
+    def _insert_task_event(self, connection, event: TaskEvent) -> None:
+        connection.execute(
+            """INSERT INTO work_task_events
+            (id,task_id,event_type,from_status,to_status,note,created_at)
+            VALUES(?,?,?,?,?,?,?)""",
+            (str(event.id), str(event.task_id), event.event_type,
+             event.from_status, event.to_status, event.note, event.created_at.isoformat()))
+
+    def list_task_events(self, task_id: UUID) -> list[TaskEvent]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT id,task_id,event_type,from_status,to_status,note,created_at
+                FROM work_task_events WHERE task_id=? ORDER BY created_at,id""",
+                (str(task_id),)).fetchall()
+        return [TaskEvent.model_validate({
+            "id": row[0], "task_id": row[1], "event_type": row[2],
+            "from_status": row[3], "to_status": row[4],
+            "note": row[5], "created_at": row[6],
+        }) for row in rows]
 
     def _write_task(self, task: TaskRecord) -> None:
         with self._connect() as connection:
