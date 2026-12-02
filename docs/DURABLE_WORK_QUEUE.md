@@ -42,3 +42,16 @@ token. `run_once` handles at most one task and `run_batch` has a hard limit of
 100. There is no always-on polling loop, automatic provider discovery, network
 access, or external generation in this module. Production handlers must enforce
 their own rights, approval, cost and idempotency checks before side effects.
+
+
+## Production workflow integration: local render
+
+A run can be queued for local FFmpeg rendering only from `ready_to_render`,
+after the story is approved and every scene image passes technical QA and has
+explicit publication-rights approval. The worker rechecks those conditions at
+execution time, renders locally, probes the MP4 with FFprobe, and registers the
+result as a pending video asset with publication/training rights disabled.
+The output remains blocked until a human reviews the video and separately
+approves its rights. The idempotency key prevents duplicate queue entries.
+`POST /work/run-once` executes at most one explicitly registered local task;
+it is not an always-on service. No AI provider is called by this task.
