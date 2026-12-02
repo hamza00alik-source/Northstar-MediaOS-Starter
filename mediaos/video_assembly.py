@@ -112,8 +112,7 @@ def assemble_video_clips(
             f"fps={fps},format=yuv420p[{label}]"
         )
         labels.append(f"[{label}]")
-    filters.append("".join(labels) + f"concat=n={len(clips)}:v=1:a=0[vout]")
-    command += ["-filter_complex", ";".join(filters), "-map", "[vout]"]
+    filters.append("".join(labels) + f"concat=n={len(clips)}:v=1:a=0[vcat]")
 
     if subtitle_path:
         subtitles = Path(subtitle_path).expanduser().resolve()
@@ -125,7 +124,10 @@ def assemble_video_clips(
             "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,"
             "Alignment=2,MarginV=80'"
         )
-        command += ["-vf", subtitle_filter]
+        filters.append(f"[vcat]{subtitle_filter}[vout]")
+    else:
+        filters.append("[vcat]null[vout]")
+    command += ["-filter_complex", ";".join(filters), "-map", "[vout]"]
 
     command += [
         "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
