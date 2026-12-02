@@ -36,11 +36,11 @@ jobs:
           python -c "import torch; assert torch.version.cuda is None; print('CPU-only PyTorch:', torch.__version__)"
       - name: Test recipe-sweep utilities
         run: pytest -q tests/test_run_mind_recipe_sweep.py
-      - name: Run controlled two-source, two-rate, two-seed longer-training experiment
+      - name: Repeat best candidate across five seeds and three held-out-source folds
         run: |
           python research/run_mind_recipe_sweep.py \
-            --seeds 42 43 \
-            --learning-rates 0.001 0.002 \
+            --seeds 42 43 44 45 46 \
+            --learning-rates 0.002 \
             --steps 600 --batch-size 4 --block-size 128
       - name: Preserve experiment results
         uses: actions/upload-artifact@v4
