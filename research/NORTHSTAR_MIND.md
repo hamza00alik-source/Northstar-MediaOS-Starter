@@ -291,3 +291,31 @@ The output JSON and CSV are preserved in the workflow artifact. The temporary
 per-run checkpoints were not retained; the experiment can be reproduced from
 the committed code, manifest and approved source documents.
 
+
+
+## Five-seed repeatability check (2026-12-02)
+
+The repeatability workflow completed successfully:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46815932770
+Artifact (30-day retention):
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46815932770/artifacts/15573836397
+
+Protocol: three held-out-source folds × five random seeds = 15 CPU runs,
+learning rate 0.002, 600 steps per run. The same three approved and
+hash-verified internal documents were used; no additional corpus sources.
+
+| Learning rate | Runs | Mean neural nats/byte | Mean bigram nats/byte | Mean gap | Neural wins |
+|---|---:|---:|---:|---:|---:|
+| 0.002 | 15 | 2.616554 | 2.620465 | -0.003911 | 9/15 |
+
+The model beat the bigram baseline in 9 of 15 runs, but the mean advantage
+was only 0.003911 nats/byte. This is a small, mixed result, not a robust
+statistical win or evidence of general language competence. The earlier
+12-run experiment's marginal advantage was therefore not consistently
+strong enough to establish a dependable improvement. Do not select this
+checkpoint for production.
+
+Next, investigate architecture and context-length choices under the same
+source-held-out protocol, then evaluate actual paired generations with human
+ratings. Corpus expansion remains blocked until the user explicitly approves
+additional training sources.
