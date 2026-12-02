@@ -7,7 +7,7 @@ This folder is an isolated research/training environment. It is **not imported b
 1. Use a hosted notebook with a GPU (Kaggle is the initial low-cost option when GPU quota is available).
 2. Select a specific open-weight base model only after checking its license, commercial-use terms, training code, memory requirements, and export format.
 3. Begin with a small LoRA/adapter fine-tune rather than training a foundation image/video model from scratch.
-4. Validate the dataset manifest and rights before training. Only assets marked `approved` may enter the training set.
+4. Validate the JSONL dataset manifest with `python training/validate_manifest.py data/manifest.jsonl`. Only assets explicitly marked `rights_status: approved` and `training_allowed: true` may enter the training set. The validator checks required fields, duplicate IDs, file paths, and SHA-256 hashes.
 5. Keep checkpoints, run metadata, evaluation results, and dataset version identifiers together.
 6. Export a model artifact plus its manifest. Northstar's Rust model registry will ingest only validated, explicitly approved artifacts.
 
@@ -19,7 +19,7 @@ This folder is an isolated research/training environment. It is **not imported b
 - Install optional packages from `training/requirements-kaggle.txt` only when the selected training recipe needs them. Do not reinstall PyTorch blindly: use the CUDA-enabled build supplied by the notebook image.
 - Copy `training/configs/lora.example.json` and fill in the chosen model and dataset paths.
 
-The environment checker does not download models, upload data, spend paid credits, or start training.
+The environment checker does not download models, upload data, spend paid credits, or start training. The manifest validator also runs locally and does not upload assets or start training.
 
 ## Initial model strategy
 
