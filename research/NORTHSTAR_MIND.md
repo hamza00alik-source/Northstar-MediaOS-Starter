@@ -253,3 +253,41 @@ python research/run_mind_recipe_sweep.py \
 The automated workflow is `.github/workflows/northstar-mind-recipe-sweep.yml`. It uses CPU-only PyTorch, preserves JSON/CSV results as a 30-day artifact, and does not use Kaggle, a GPU, external inference, Agnes or paid services.
 
 This is still a tiny-corpus diagnostic, not a general language benchmark. The three approved internal documents remain the entire training corpus. No additional sources have been added. A model-size increase or production use remains blocked until the model demonstrates robust held-out performance and passes human-reviewed generation evaluation.
+
+
+## Longer two-source training sweep: measured result (2026-12-02)
+
+The follow-up experiment completed successfully on GitHub Actions using CPU-only
+PyTorch, with no Kaggle runtime, GPU, Agnes, external inference API or paid
+service. Run: https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46814004293
+Artifact (30-day retention):
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46814004293/artifacts/15572560997
+
+Protocol: 3 source-rotating folds × 2 seeds × 2 learning rates = 12 runs.
+Each fold trained on 90% segments from two approved documents, used their
+remaining 10% segments for validation, and kept the third approved document
+untouched for final evaluation. Each run trained for 600 steps. Only the same
+three owner-approved, hash-verified internal documents were admitted.
+
+| Learning rate | Runs | Mean neural nats/byte | Mean bigram nats/byte | Mean gap | Neural wins |
+|---|---:|---:|---:|---:|---:|
+| 0.001 | 6 | 2.676963 | 2.620465 | +0.056498 | 0/6 |
+| 0.002 | 6 | 2.616649 | 2.620465 | -0.003817 | 4/6 |
+
+Across all 12 runs, the neural model beat the bigram baseline in 4 runs.
+At learning rate 0.002, its mean score was marginally better than the bigram
+baseline by 0.003817 nats/byte, but this tiny average difference across only
+six runs is not sufficient evidence of a robust improvement. At learning rate
+0.001 it remained worse. This is a promising experimental signal, not a
+validated capability gain and not a production-ready recipe.
+
+The experiment also confirms that longer training with two-source training
+splits is a more useful setup than the earlier one-source/one-validation-source
+fold. The next step is a repeatability check with more seeds and per-fold
+analysis, followed by human review of paired generated samples. Do not promote
+the checkpoint into Media Studio or customer-facing workflows on this result.
+
+The output JSON and CSV are preserved in the workflow artifact. The temporary
+per-run checkpoints were not retained; the experiment can be reproduced from
+the committed code, manifest and approved source documents.
+
