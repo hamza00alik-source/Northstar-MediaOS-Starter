@@ -6,6 +6,10 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
 
+## System-first architecture
+
+Northstar is being built as a runtime-independent production and research system. Android app, server, hosting and deployment choices are deliberately deferred until the core system is complete. See [docs/SYSTEM_FIRST_ARCHITECTURE.md](docs/SYSTEM_FIRST_ARCHITECTURE.md) for system boundaries, lifecycle, completion criteria and implementation order.
+
 ## Current milestone — v1.5.1
 MediaOS now supports two gated Agnes video paths: per-scene AI clips with persisted task tracking and FFmpeg assembly, or a manuscript workflow that submits the approved Northstar script for AI scenes, TTS narration and subtitles. A local background poller can complete tasks without repeated manual polling. All provider and TTS calls remain disabled until separate service terms, commercial rights and explicit approval are confirmed. Completed videos are probed with FFprobe, and video rights approval is blocked unless technical QA passes. See docs/AGNES_INTEGRATION.md and docs/PRODUCTION_VERIFICATION.md.
 
