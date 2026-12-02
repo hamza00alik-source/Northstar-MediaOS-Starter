@@ -447,10 +447,38 @@ def poll_run_video(run_id: UUID):
             subtitle_path = output_dir / f"{run.id}-captions.srt"
             write_subtitles(scenes, subtitle_path)
             final_path = output_dir / f"{run.id}-final.mp4"
+            approved_audio_assets = [
+                asset for asset in store.list("assets")
+                if asset.job_id == run.job_id and asset.asset_type == "audio_file"
+                and asset.approval == ApprovalState.APPROVED
+                and asset.provenance.status == RightsStatus.APPROVED
+                and asset.provenance.publication_allowed
+            ]
+            if len(approved_audio_assets) > 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail="More than one approved audio asset is attached to this job. Keep one final mixed narration/music track to avoid ambiguous selection.",
+                )
+            audio_path = None
+            if approved_audio_assets:
+                audio_asset = approved_audio_assets[0]
+                candidate = Path(audio_asset.prompt_or_description).expanduser().resolve()
+                if (
+                    not candidate.is_file()
+                    or not audio_asset.sha256
+                    or not audio_asset.byte_size
+                    or candidate.stat().st_size != audio_asset.byte_size
+                    or hashlib.sha256(candidate.read_bytes()).hexdigest() != audio_asset.sha256
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Approved audio asset is missing or changed since registration.",
+                    )
+                audio_path = candidate
             try:
                 assembled = assemble_video_clips(
                     [scene.local_video_path for scene in run.video_scenes],
-                    final_path, subtitle_path,
+                    final_path, subtitle_path, audio_path=audio_path,
                 )
             except VideoAssemblyError as exc:
                 run.video_generation_status = "assembly_failed"
@@ -468,7 +496,7 @@ def poll_run_video(run_id: UUID):
                 and asset.prompt_or_description == str(final_path)
             ]
             if not existing:
-                video_report = inspect_video_file(final_path, expected_audio=False)
+                video_report = inspect_video_file(final_path, expected_audio=audio_path is not None)
                 store.save("assets", AssetRecord(
                     job_id=run.job_id,
                     story_draft_id=run.story_draft_id,
@@ -492,7 +520,9 @@ def poll_run_video(run_id: UUID):
                 ))
         run.video_generation_status = "completed"
         run.stage = "video_ready_for_rights_review"
-        run.blocker = "Video assembled with burned-in script captions and an SRT sidecar. Review output rights and creative quality before use."
+        run.audio_included = bool(run.video_workflow_mode != "agnes_manuscript" and locals().get("audio_path"))
+        run.subtitles_burned_in = True
+        run.blocker = "Video assembled with script captions and an SRT sidecar. Review output rights and creative quality before use."
     else:
         run.video_generation_status = "in_progress"
         run.blocker = f"{len(run.video_scenes) - len(pending)} of {len(run.video_scenes)} scene clips downloaded. Poll again to continue."
