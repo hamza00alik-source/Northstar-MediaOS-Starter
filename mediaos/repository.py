@@ -189,10 +189,6 @@ class Repository:
             connection.execute(
                 "UPDATE work_tasks SET locked_until=?,payload=? WHERE id=?",
                 (lease_end.isoformat(), task.model_dump_json(), str(task.id)))
-            self._insert_task_event(connection, TaskEvent(
-                task_id=task.id, event_type="lease_renewed",
-                from_status="running", to_status="running",
-                note=f"Worker renewed lease for {lease_seconds} seconds"))
             connection.commit()
         return task
 
