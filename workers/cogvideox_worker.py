@@ -171,7 +171,11 @@ def generate(request: dict[str, Any]) -> dict[str, Any]:
     if metadata["width"] != 720 or metadata["height"] != 480:
         raise RuntimeError("output dimensions differ from requested dimensions")
 
-    digest = hashlib.sha256(output_path.read_bytes()).hexdigest()
+    digest_state = hashlib.sha256()
+    with output_path.open("rb") as output_file:
+        for chunk in iter(lambda: output_file.read(1024 * 1024), b""):
+            digest_state.update(chunk)
+    digest = digest_state.hexdigest()
     elapsed = time.monotonic() - started
     receipt = {
         "schema_version": 1,
