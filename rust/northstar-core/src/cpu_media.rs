@@ -1,5 +1,6 @@
 //! Deterministic CPU-only visual generation and video assembly.
 //! Procedural motion graphics, not a neural text-to-video model. No GPU probing or use.
+use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::{Path, PathBuf}, process::Command};
 use thiserror::Error;
 
@@ -9,7 +10,7 @@ pub enum CpuMediaError {
     #[error("filesystem error: {0}")] Io(#[from] std::io::Error),
     #[error("FFmpeg failed: {0}")] Ffmpeg(String),
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CpuScene {
     pub title: String,
     pub eyebrow: String,
