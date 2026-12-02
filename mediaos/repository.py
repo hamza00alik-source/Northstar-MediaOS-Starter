@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TypeVar
 from uuid import UUID, uuid4
 from pydantic import BaseModel
-from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea, TaskRecord, now_utc
+from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea, TaskEvent, TaskRecord, now_utc
 from mediaos.business import BusinessEvent, BusinessTask, Customer, InvoiceDraft, Lead, QuoteDraft
 
 T = TypeVar("T", bound=BaseModel)
@@ -38,6 +38,11 @@ class Repository:
                 status TEXT NOT NULL, available_at TEXT NOT NULL,
                 locked_until TEXT, payload TEXT NOT NULL)""")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_work_tasks_claim ON work_tasks(status, available_at, locked_until)")
+            connection.execute("""CREATE TABLE IF NOT EXISTS work_task_events (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, event_type TEXT NOT NULL,
+                from_status TEXT NOT NULL, to_status TEXT NOT NULL,
+                note TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_work_task_events_task ON work_task_events(task_id, created_at, id)")
             connection.execute("""CREATE TABLE IF NOT EXISTS records (
                 entity_type TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
                 PRIMARY KEY (entity_type, id))""")
