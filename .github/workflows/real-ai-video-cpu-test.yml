@@ -1,6 +1,10 @@
 name: Northstar real AI video CPU test
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/real-ai-video-cpu-test.yml"
   workflow_dispatch:
 
 permissions:
@@ -37,7 +41,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install -e '.[cpu]'
-          pip install pytest
 
       - name: Verify CPU-only hardware and execution plan
         working-directory: _videogen
