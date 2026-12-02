@@ -50,6 +50,7 @@ pub enum ProductionEvent {
     QueueLocalRender,
     CompleteLocalRender,
     SubmitExternalVideo { explicit_confirmation: bool },
+    SubmitRemainingExternalVideo { explicit_confirmation: bool, preserves_existing_task_ids: bool },
     PartialExternalSubmission,
     CompleteExternalVideo,
     FailExternalVideo,
@@ -63,6 +64,7 @@ pub enum ProductionEvent {
 pub enum ProductionTransitionError {
     Invalid { from: ProductionStage, event: &'static str },
     ExternalConfirmationRequired,
+    ExistingProviderTasksMustBePreserved,
     PublicationRightsRequired,
 }
 
@@ -73,6 +75,8 @@ impl fmt::Display for ProductionTransitionError {
                 write!(f, "event {event} is invalid from production stage {}", from.as_str()),
             Self::ExternalConfirmationRequired =>
                 write!(f, "explicit external-generation confirmation is required"),
+            Self::ExistingProviderTasksMustBePreserved =>
+                write!(f, "resuming partial external work must preserve all existing provider task IDs"),
             Self::PublicationRightsRequired =>
                 write!(f, "video publication rights must be explicitly approved before review-ready transition"),
         }
@@ -91,11 +95,18 @@ impl ProductionStage {
             (VisualAssetsRequired, ApproveVisualAssets) => ReadyToRender,
             (ReadyToRender, QueueLocalRender) => RenderQueued,
             (RenderQueued, CompleteLocalRender) => VideoReadyForRightsReview,
-            (VisualAssetsRequired | VideoGenerationPartial,
-             SubmitExternalVideo { explicit_confirmation: true }) => VideoGenerationSubmitted,
-            (VisualAssetsRequired | VideoGenerationPartial,
-             SubmitExternalVideo { explicit_confirmation: false }) =>
+            (VisualAssetsRequired, SubmitExternalVideo { explicit_confirmation: true }) => VideoGenerationSubmitted,
+            (VisualAssetsRequired, SubmitExternalVideo { explicit_confirmation: false }) =>
                 return Err(ProductionTransitionError::ExternalConfirmationRequired),
+            (VideoGenerationPartial, SubmitRemainingExternalVideo {
+                explicit_confirmation: true, preserves_existing_task_ids: true
+            }) => VideoGenerationSubmitted,
+            (VideoGenerationPartial, SubmitRemainingExternalVideo {
+                explicit_confirmation: false, ..
+            }) => return Err(ProductionTransitionError::ExternalConfirmationRequired),
+            (VideoGenerationPartial, SubmitRemainingExternalVideo {
+                explicit_confirmation: true, preserves_existing_task_ids: false
+            }) => return Err(ProductionTransitionError::ExistingProviderTasksMustBePreserved),
             (VideoGenerationSubmitted, PartialExternalSubmission) => VideoGenerationPartial,
             (VideoGenerationSubmitted | VideoGenerationPartial, CompleteExternalVideo) =>
                 VideoReadyForRightsReview,
@@ -117,6 +128,7 @@ impl ProductionStage {
                     QueueLocalRender => "queue_local_render",
                     CompleteLocalRender => "complete_local_render",
                     SubmitExternalVideo { .. } => "submit_external_video",
+                    SubmitRemainingExternalVideo { .. } => "submit_remaining_external_video",
                     PartialExternalSubmission => "partial_external_submission",
                     CompleteExternalVideo => "complete_external_video",
                     FailExternalVideo => "fail_external_video",
@@ -165,7 +177,17 @@ mod tests {
         let stage = ProductionStage::VideoGenerationSubmitted
             .transition(ProductionEvent::PartialExternalSubmission).unwrap();
         assert_eq!(stage, ProductionStage::VideoGenerationPartial);
-        assert_eq!(stage.transition(ProductionEvent::CompleteExternalVideo).unwrap(),
+        assert_eq!(
+            stage.transition(ProductionEvent::SubmitRemainingExternalVideo {
+                explicit_confirmation: true, preserves_existing_task_ids: false
+            }),
+            Err(ProductionTransitionError::ExistingProviderTasksMustBePreserved)
+        );
+        let resumed = stage.transition(ProductionEvent::SubmitRemainingExternalVideo {
+            explicit_confirmation: true, preserves_existing_task_ids: true
+        }).unwrap();
+        assert_eq!(resumed, ProductionStage::VideoGenerationSubmitted);
+        assert_eq!(resumed.transition(ProductionEvent::CompleteExternalVideo).unwrap(),
                    ProductionStage::VideoReadyForRightsReview);
     }
 
