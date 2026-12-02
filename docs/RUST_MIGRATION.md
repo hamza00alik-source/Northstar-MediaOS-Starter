@@ -46,4 +46,4 @@ Remove Python runtime, packaging, scripts and CI only after the Rust implementat
 
 ## Current verified status
 
-The existing production runtime is still Python. The initial Rust crate is only the foundation; it is not yet a replacement for the API, queue, repository, AI training, providers or media workflows. No production feature is considered migrated merely because a Rust file exists.
+The existing production runtime is still Python. The Rust crate now includes the additive SQLite queue and a pure production lifecycle state machine mirroring the legacy Python run stages. The state machine enforces explicit story and visual approvals, explicit confirmation before external-generation transitions, separate publication/training rights, and explicit failure/retry/cancellation transitions. It does not execute providers or media work and is not wired into the production API. The Rust crate remains a migration foundation, not a replacement for the API, full repository, worker, AI training, providers or media workflows. No production feature is considered migrated merely because a Rust file exists.
