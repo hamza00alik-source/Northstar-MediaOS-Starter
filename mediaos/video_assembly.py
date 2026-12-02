@@ -1,9 +1,13 @@
-"""Assemble downloaded AI video clips and burn in script subtitles."""
+"""Deterministic FFmpeg timeline assembly for generated video clips.
+
+Each source is normalized before concatenation so different input resolutions,
+frame rates and time bases do not make the concat demuxer fail. This module
+assembles supplied footage; it does not generate AI video.
+"""
 from __future__ import annotations
 
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Sequence
 
@@ -19,7 +23,7 @@ def _escape_filter_path(path: Path) -> str:
 
 def write_subtitles(scenes: Sequence[dict], output_path: str | Path) -> Path:
     """Write SRT captions using the actual generated clip timeline."""
-    cursor = 0
+    cursor = 0.0
     blocks = []
 
     def stamp(seconds: float) -> str:
@@ -33,7 +37,9 @@ def write_subtitles(scenes: Sequence[dict], output_path: str | Path) -> Path:
         return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
 
     for index, scene in enumerate(scenes, start=1):
-        duration = int(scene["duration_seconds"])
+        duration = float(scene["duration_seconds"])
+        if duration <= 0:
+            raise VideoAssemblyError("Scene durations must be positive.")
         text = str(scene.get("voiceover", "")).strip()
         if text:
             blocks.append(
@@ -51,10 +57,25 @@ def assemble_video_clips(
     output_path: str | Path,
     subtitle_path: str | Path | None = None,
     ffmpeg_bin: str = "ffmpeg",
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+    fit_mode: str = "contain",
 ) -> dict:
-    """Concatenate clips, normalize video format and optionally burn SRT captions."""
+    """Normalize and concatenate clips into one H.264 MP4.
+
+    contain preserves the complete source frame and pads the canvas; cover
+    fills the canvas and center-crops excess edges. Audio is deliberately
+    removed in this silent-scene workflow.
+    """
     if not clip_paths:
         raise VideoAssemblyError("At least one completed video clip is required.")
+    if width < 2 or height < 2 or width % 2 or height % 2:
+        raise VideoAssemblyError("Output width and height must be positive even numbers.")
+    if fps < 1 or fps > 60:
+        raise VideoAssemblyError("Output frame rate must be between 1 and 60.")
+    if fit_mode not in {"contain", "cover"}:
+        raise VideoAssemblyError("fit_mode must be 'contain' or 'cover'.")
     ffmpeg = shutil.which(ffmpeg_bin)
     if not ffmpeg:
         raise VideoAssemblyError("FFmpeg is not installed or not available on PATH.")
@@ -68,30 +89,54 @@ def assemble_video_clips(
         raise VideoAssemblyError("Output filename must end in .mp4.")
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix="mediaos-concat-") as temp_dir:
-        manifest = Path(temp_dir) / "clips.txt"
-        manifest.write_text(
-            "".join("file '" + str(path).replace("'", "'\\''") + "'\n" for path in clips),
-            encoding="utf-8",
+    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    for clip in clips:
+        command += ["-i", str(clip)]
+
+    filters = []
+    labels = []
+    for index in range(len(clips)):
+        label = f"v{index}"
+        if fit_mode == "contain":
+            fit = (
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
+            )
+        else:
+            fit = (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height}"
+            )
+        filters.append(
+            f"[{index}:v]setpts=PTS-STARTPTS,{fit},setsar=1,"
+            f"fps={fps},format=yuv420p[{label}]"
         )
-        command = [
-            ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "concat", "-safe", "0", "-i", str(manifest),
-        ]
-        if subtitle_path:
-            subtitles = Path(subtitle_path).expanduser().resolve()
-            if not subtitles.is_file():
-                raise VideoAssemblyError("Subtitle sidecar does not exist.")
-            command += ["-vf", f"subtitles='{_escape_filter_path(subtitles)}':force_style='FontName=Arial,FontSize=24,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=80'"]
-        command += [
-            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
-        ]
-        try:
-            subprocess.run(command, check=True, capture_output=True, text=True)
-        except subprocess.CalledProcessError as exc:
-            detail = (exc.stderr or "FFmpeg failed").strip()[-1500:]
-            raise VideoAssemblyError(detail) from exc
+        labels.append(f"[{label}]")
+    filters.append("".join(labels) + f"concat=n={len(clips)}:v=1:a=0[vout]")
+    command += ["-filter_complex", ";".join(filters), "-map", "[vout]"]
+
+    if subtitle_path:
+        subtitles = Path(subtitle_path).expanduser().resolve()
+        if not subtitles.is_file():
+            raise VideoAssemblyError("Subtitle sidecar does not exist.")
+        subtitle_filter = (
+            f"subtitles='{_escape_filter_path(subtitles)}':"
+            "force_style='FontName=Arial,FontSize=24,PrimaryColour=&H00FFFFFF,"
+            "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,"
+            "Alignment=2,MarginV=80'"
+        )
+        command += ["-vf", subtitle_filter]
+
+    command += [
+        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-r", str(fps), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        str(output),
+    ]
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or "FFmpeg failed").strip()[-1500:]
+        raise VideoAssemblyError(detail) from exc
 
     if not output.is_file() or output.stat().st_size == 0:
         raise VideoAssemblyError("FFmpeg did not produce a non-empty MP4.")
@@ -100,6 +145,9 @@ def assemble_video_clips(
         "clip_count": len(clips),
         "subtitle_burned_in": bool(subtitle_path),
         "audio_included": False,
-        "renderer": "ffmpeg_ai_video_clip_concatenation",
+        "renderer": "ffmpeg_normalized_ai_video_clip_assembly",
+        "resolution": f"{width}x{height}",
+        "frame_rate": fps,
+        "fit_mode": fit_mode,
         "output_bytes": output.stat().st_size,
     }
