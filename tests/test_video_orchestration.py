@@ -329,3 +329,44 @@ def test_scene_video_rejects_multiple_approved_audio_assets(tmp_path, monkeypatc
     response = client.post(f"/orchestration/runs/{run['id']}/poll-video")
     assert response.status_code == 409
     assert "More than one approved audio asset" in response.json()["detail"]
+
+
+def test_scene_video_blocks_audio_changed_after_rights_approval(tmp_path, monkeypatch):
+    import hashlib
+
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "video-tampered-audio-output"))
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True},
+    )
+    assert submitted.status_code == 200
+    audio = tmp_path / "narration.wav"
+    audio.write_bytes(b"original audio")
+    asset = client.post("/assets", json={
+        "job_id": run["job_id"],
+        "story_draft_id": run["story_draft_id"],
+        "asset_type": "audio_file",
+        "prompt_or_description": str(audio),
+        "sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
+        "byte_size": audio.stat().st_size,
+        "approval": "pending",
+        "provenance": {
+            "source": "Operator-provided narration",
+            "licence_basis": "Operator-confirmed rights",
+            "publication_allowed": False,
+            "training_allowed": False,
+            "status": "unreviewed",
+        },
+    })
+    assert asset.status_code == 200
+    rights = client.patch(f"/assets/{asset.json()['id']}/approval", json={
+        "decision": "approved", "rights_reviewed": True, "publication_allowed": True,
+    })
+    assert rights.status_code == 200
+    audio.write_bytes(b"tampered audio")
+    response = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert response.status_code == 409
+    assert "missing or changed since registration" in response.json()["detail"]
