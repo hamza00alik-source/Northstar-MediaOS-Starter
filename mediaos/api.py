@@ -131,6 +131,13 @@ def list_work_tasks(status: str | None = None):
     return store.list_tasks(status=status)
 
 
+@app.get("/work/tasks/{task_id}/events")
+def list_work_task_events(task_id: UUID):
+    if not store.get_task(task_id):
+        raise HTTPException(status_code=404, detail="Work task not found")
+    return store.list_task_events(task_id)
+
+
 @app.post("/work/run-once")
 def execute_one_local_task():
     """Execute at most one explicitly registered local task; no background polling."""
