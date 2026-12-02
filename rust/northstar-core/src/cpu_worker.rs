@@ -12,6 +12,7 @@ pub enum CpuWorkerError {
     #[error("render failed: {0}")] Render(#[from] crate::cpu_media::CpuMediaError),
     #[error("queue failed: {0}")] Queue(#[from] QueueError),
     #[error("filesystem failed: {0}")] Io(#[from] std::io::Error),
+    #[error("JSON failed: {0}")] Json(#[from] serde_json::Error),
     #[error("video probe failed: {0}")] Probe(String),
     #[error("task is not a Northstar CPU render task")] WrongTask,
 }
@@ -25,6 +26,10 @@ fn safe_relative_path(value: &str) -> Result<PathBuf, CpuWorkerError> {
         return Err(CpuWorkerError::Invalid("output_path must be a clean relative path without '.', '..' or root components".into()));
     }
     Ok(path.to_path_buf())
+}
+fn payload_sha256(payload: &Value) -> Result<String,CpuWorkerError> {
+    let bytes=serde_json::to_vec(payload)?;
+    Ok(format!("{:x}",Sha256::digest(bytes)))
 }
 fn sha256(path: &Path) -> Result<String,CpuWorkerError> {
     let bytes=fs::read(path)?;
@@ -99,6 +104,33 @@ pub fn enqueue_cpu_render(queue: &mut QueueRepository, payload: Value, idempoten
     task.max_attempts=2;
     Ok(queue.enqueue(&task)?)
 }
+fn existing_render_receipt(task: &TaskRecord, output: &Path, receipt_path: &Path, payload_digest: &str) -> Result<Value,CpuWorkerError> {
+    if !output.exists() { return Err(CpuWorkerError::Invalid("render output missing during receipt recovery".into())); }
+    if !receipt_path.exists() { return Err(CpuWorkerError::Invalid("existing output has no Northstar receipt; refusing to assume it is valid".into())); }
+    let receipt:Value=serde_json::from_slice(&fs::read(receipt_path)?)?;
+    if receipt["task_id"].as_str()!=Some(&task.id.to_string()) || receipt["payload_sha256"].as_str()!=Some(payload_digest) {
+        return Err(CpuWorkerError::Invalid("existing output receipt does not match this task and payload".into()));
+    }
+    let digest=sha256(output)?;
+    if receipt["output_sha256"].as_str()!=Some(&digest) {
+        return Err(CpuWorkerError::Invalid("existing output digest does not match its receipt".into()));
+    }
+    let metadata=fs::metadata(output)?;
+    let duration=probe_duration(output)?;
+    if !(1.0..=600.0).contains(&duration) || (receipt["duration_seconds"].as_f64().unwrap_or(-1.0)-duration).abs()>0.05 {
+        return Err(CpuWorkerError::Invalid("existing output duration does not match its receipt".into()));
+    }
+    let audio_present=has_stream(output,"a:0")?;
+    let subtitles_present=has_stream(output,"s:0")?;
+    Ok(json!({
+        "asset_type":"video_file","output_path":output.to_string_lossy(),"sha256":digest,
+        "file_size_bytes":metadata.len(),"duration_seconds":duration,"container":"mp4","video_codec":"h264",
+        "audio_present":audio_present,"subtitles_present":subtitles_present,
+        "generation_engine":"northstar_cpu_motion_graphics","gpu_used":false,"approval":"pending",
+        "publication_allowed":false,"training_allowed":false,"rights_status":"unreviewed",
+        "quality_status":"technical_probe_passed","recovered_from_receipt":true
+    }))
+}
 fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWorkerError> {
     if task.task_type != "production.cpu_render" { return Err(CpuWorkerError::WrongTask); }
     let p=&task.payload;
@@ -119,8 +151,13 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
     if output.extension().and_then(|v|v.to_str()) != Some("mp4") {
         return Err(CpuWorkerError::Invalid("output_path must end in .mp4".into()));
     }
-    if output.exists() || fs::symlink_metadata(&output).is_ok() {
-        return Err(CpuWorkerError::Invalid("output file already exists; refusing to overwrite".into()));
+    if fs::symlink_metadata(&output).map(|m|m.file_type().is_symlink()).unwrap_or(false) {
+        return Err(CpuWorkerError::Invalid("output path must not be a symbolic link".into()));
+    }
+    let receipt_path=output.with_file_name(format!("{}.northstar.json",output.file_name().unwrap().to_string_lossy()));
+    let request_payload_digest=payload_sha256(p)?;
+    if output.exists() {
+        return existing_render_receipt(task,&output,&receipt_path,&request_payload_digest);
     }
     let work=root.join(format!(".northstar-work-{}",task.id));
     fs::create_dir_all(&work)?;
@@ -144,7 +181,7 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
     let duration=probe_duration(&output)?;
     if !(1.0..=600.0).contains(&duration) { return Err(CpuWorkerError::Invalid("rendered MP4 duration outside accepted 1..600 seconds".into())); }
     let digest=sha256(&output)?;
-    Ok(json!({
+    let result=json!({
         "asset_type":"video_file",
         "output_path":output.to_string_lossy(),
         "sha256":digest,
@@ -160,8 +197,22 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
         "publication_allowed":false,
         "training_allowed":false,
         "rights_status":"unreviewed",
-        "quality_status":"technical_probe_passed"
-    }))
+        "quality_status":"technical_probe_passed",
+        "recovered_from_receipt":false
+    });
+    let receipt=json!({
+        "task_id":task.id.to_string(),
+        "payload_sha256":request_payload_digest,
+        "output_sha256":digest,
+        "duration_seconds":duration,
+        "file_size_bytes":metadata.len()
+    });
+    let receipt_tmp=receipt_path.with_extension("northstar.json.tmp");
+    let mut receipt_file=fs::File::create(&receipt_tmp)?;
+    receipt_file.write_all(&serde_json::to_vec_pretty(&receipt)?)?;
+    receipt_file.sync_all()?;
+    fs::rename(receipt_tmp,&receipt_path)?;
+    Ok(result)
 }
 /// Claim and execute at most one explicitly queued CPU render task.
 /// Uses a 24-hour lease to avoid expiring during slow CPU encoding.
@@ -234,7 +285,11 @@ mod tests {
         assert!(done.result["sha256"].as_str().unwrap().len()==64);
         assert_eq!(done.result["audio_present"],false);
         assert_eq!(done.result["subtitles_present"],true);
+        assert_eq!(done.result["recovered_from_receipt"],false);
         assert!(root.path().join("drafts/queue-proof.mp4").metadata().unwrap().len()>1000);
+        let recovered=render_payload(&queued,root.path()).unwrap();
+        assert_eq!(recovered["recovered_from_receipt"],true);
+        assert_eq!(recovered["sha256"],done.result["sha256"]);
     }
     #[test] fn result_rights_are_fail_closed_by_contract() {
         let source=include_str!("cpu_worker.rs");
