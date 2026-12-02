@@ -38,6 +38,17 @@ impl CpuVideoRequest {
         Ok(())
     }
 }
+fn inside_polygon(x: f32, y: f32, points: &[(f32, f32)]) -> bool {
+    let mut inside=false;
+    let mut j=points.len()-1;
+    for i in 0..points.len() {
+        let (xi,yi)=points[i]; let (xj,yj)=points[j];
+        let crosses=(yi>y)!=(yj>y) && x < (xj-xi)*(y-yi)/(yj-yi+f32::EPSILON)+xi;
+        if crosses { inside=!inside; }
+        j=i;
+    }
+    inside
+}
 /// Create an original deterministic abstract mineral artwork plate using CPU raster operations.
 pub fn render_scene_ppm(scene: &CpuScene, width: u32, height: u32, path: &Path) -> Result<(), CpuMediaError> {
     if width == 0 || height == 0 || width > 1920 || height > 1920 { return Err(CpuMediaError::Invalid("invalid PPM dimensions".into())); }
@@ -45,6 +56,13 @@ pub fn render_scene_ppm(scene: &CpuScene, width: u32, height: u32, path: &Path) 
     writeln!(file, "P6\n{} {}\n255", width, height)?;
     let mut rng = scene.seed.max(1);
     let mut row = vec![0u8; width as usize * 3];
+    let crystals: [[(f32,f32);5];4] = [
+        [(0.04,0.86),(0.10,0.66),(0.17,0.58),(0.26,0.86),(0.04,0.86)],
+        [(0.19,0.87),(0.28,0.59),(0.38,0.46),(0.49,0.87),(0.19,0.87)],
+        [(0.43,0.87),(0.52,0.67),(0.62,0.57),(0.74,0.87),(0.43,0.87)],
+        [(0.68,0.87),(0.78,0.70),(0.86,0.64),(0.98,0.87),(0.68,0.87)]
+    ];
+    let crystal_palette=[[232u8,204,204],[248,228,222],[202,151,160],[238,211,207]];
     for y in 0..height {
         let t = y as f32 / height.saturating_sub(1).max(1) as f32;
         for x in 0..width {
@@ -57,12 +75,20 @@ pub fn render_scene_ppm(scene: &CpuScene, width: u32, height: u32, path: &Path) 
                 let base = scene.start_rgb[c] as f32 * (1.0-t) + scene.end_rgb[c] as f32 * t;
                 row[x as usize*3+c] = (base as i16 + grain + glow as i16).clamp(0,255) as u8;
             }
-            let facet = ((x.wrapping_mul(17) + y.wrapping_mul(11) + scene.seed as u32) % 211) as i32;
-            let ridge = ((nx-0.5).abs()*90.0) as i32;
-            if y > height*2/3 && facet < 5 + ridge {
-                row[x as usize*3] = row[x as usize*3].saturating_add(24);
-                row[x as usize*3+1] = row[x as usize*3+1].saturating_add(19);
-                row[x as usize*3+2] = row[x as usize*3+2].saturating_add(15);
+            for (index,poly) in crystals.iter().enumerate() {
+                if inside_polygon(nx,ny,poly) {
+                    let center=(poly[0].0+poly[2].0+poly[3].0)/3.0;
+                    let side=if nx<center {1.0} else {0.70};
+                    let vertical=(1.0-((ny-0.45)/0.5).clamp(0.0,1.0)*0.22).max(0.65);
+                    for c in 0..3 {
+                        let crystal=crystal_palette[index][c] as f32*side*vertical;
+                        let old=row[x as usize*3+c] as f32;
+                        row[x as usize*3+c]=(old*0.16+crystal*0.84).clamp(0.0,255.0) as u8;
+                    }
+                }
+            }
+            if ny>0.865 && ny<0.875 {
+                for c in 0..3 { row[x as usize*3+c]=row[x as usize*3+c].saturating_add(18); }
             }
         }
         file.write_all(&row)?;
@@ -84,7 +110,8 @@ pub fn render_cpu_video(request: &CpuVideoRequest, work_dir: &Path) -> Result<Pa
         render_scene_ppm(scene, request.width, request.height, &plate)?;
         let frames = scene.duration_seconds * request.fps;
         let zoom = format!("zoompan=z='min(zoom+0.0007,1.08)':d={frames}:s={}x{}:fps={}", request.width, request.height, request.fps);
-        let draw = format!("drawtext=text='{}':fontcolor=white:fontsize={}:x=(w-text_w)/2:y=h*0.78:box=1:boxcolor=black@0.28:boxborderw=18", escape_drawtext(&scene.title), (request.width/24).max(18));
+        let eyebrow = format!("drawtext=text='{}':fontcolor=white@0.82:fontsize={}:x=(w-text_w)/2:y=h*0.835", escape_drawtext(&scene.eyebrow), (request.width/42).max(12));
+        let draw = format!("{eyebrow},drawtext=text='{}':fontcolor=white:fontsize={}:x=(w-text_w)/2:y=h*0.88:box=1:boxcolor=black@0.28:boxborderw=18", escape_drawtext(&scene.title), (request.width/24).max(18));
         let status = Command::new("ffmpeg")
             .args(["-hide_banner","-loglevel","error","-y","-loop","1","-framerate","1"]).arg("-i").arg(&plate).args(["-vf"]).arg(format!("{zoom},{draw}"))
             .args(["-t"]).arg(scene.duration_seconds.to_string())
