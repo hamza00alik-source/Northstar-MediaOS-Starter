@@ -61,6 +61,8 @@ def assemble_video_clips(
     height: int = 1920,
     fps: int = 30,
     fit_mode: str = "contain",
+    audio_path: str | Path | None = None,
+    audio_volume: float = 1.0,
 ) -> dict:
     """Normalize and concatenate clips into one H.264 MP4.
 
@@ -76,6 +78,8 @@ def assemble_video_clips(
         raise VideoAssemblyError("Output frame rate must be between 1 and 60.")
     if fit_mode not in {"contain", "cover"}:
         raise VideoAssemblyError("fit_mode must be 'contain' or 'cover'.")
+    if not 0.0 <= audio_volume <= 2.0:
+        raise VideoAssemblyError("audio_volume must be between 0 and 2.")
     ffmpeg = shutil.which(ffmpeg_bin)
     if not ffmpeg:
         raise VideoAssemblyError("FFmpeg is not installed or not available on PATH.")
@@ -83,6 +87,9 @@ def assemble_video_clips(
     missing = [str(item) for item in clips if not item.is_file() or item.stat().st_size == 0]
     if missing:
         raise VideoAssemblyError("Video clip(s) are missing or empty: " + ", ".join(missing))
+    audio = Path(audio_path).expanduser().resolve() if audio_path else None
+    if audio is not None and (not audio.is_file() or audio.stat().st_size == 0):
+        raise VideoAssemblyError("Audio track is missing or empty.")
 
     output = Path(output_path).expanduser().resolve()
     if output.suffix.lower() != ".mp4":
@@ -92,6 +99,8 @@ def assemble_video_clips(
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     for clip in clips:
         command += ["-i", str(clip)]
+    if audio is not None:
+        command += ["-i", str(audio)]
 
     filters = []
     labels = []
@@ -127,10 +136,19 @@ def assemble_video_clips(
         filters.append(f"[vcat]{subtitle_filter}[vout]")
     else:
         filters.append("[vcat]null[vout]")
+    if audio is not None:
+        audio_index = len(clips)
+        filters.append(
+            f"[{audio_index}:a]aresample=48000,volume={audio_volume},"
+            "apad[aout]"
+        )
     command += ["-filter_complex", ";".join(filters), "-map", "[vout]"]
-
+    if audio is not None:
+        command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+    else:
+        command += ["-an"]
     command += [
-        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-r", str(fps), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
         str(output),
     ]
@@ -146,7 +164,9 @@ def assemble_video_clips(
         "output_path": str(output),
         "clip_count": len(clips),
         "subtitle_burned_in": bool(subtitle_path),
-        "audio_included": False,
+        "audio_included": audio is not None,
+        "audio_source": str(audio) if audio is not None else None,
+        "audio_volume": audio_volume if audio is not None else None,
         "renderer": "ffmpeg_normalized_ai_video_clip_assembly",
         "resolution": f"{width}x{height}",
         "frame_rate": fps,
