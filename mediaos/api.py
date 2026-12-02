@@ -366,7 +366,6 @@ def poll_run_video(run_id: UUID):
                             byte_size=len(data),
                             quality_status=video_report["quality_status"],
                             quality_notes=video_report["quality_notes"] + " Human creative, factuality and rights review is still required.",
-                    video_metadata=video_report["metadata"],
                             video_metadata=video_report["metadata"],
                             provenance={
                                 "source": "Agnes Video Generator hosted video and TTS pipeline",
@@ -479,6 +478,7 @@ def poll_run_video(run_id: UUID):
                     byte_size=len(video_bytes),
                     quality_status=video_report["quality_status"],
                     quality_notes=video_report["quality_notes"] + " Human creative, factuality and rights review is still required.",
+                    video_metadata=video_report["metadata"],
                     provenance={
                         "source": "Agnes Video Generator hosted video model",
                         "rights_holder": "Unverified",
