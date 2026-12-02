@@ -80,6 +80,10 @@ def test_video_run_persists_tasks_downloads_and_assembles_without_publishing(tmp
     client, run = make_approved_run(tmp_path, monkeypatch)
     fake = FakeAgnesClient()
     monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setattr(api, "inspect_video_file", lambda *a, **k: {
+        "quality_status": "passed", "quality_notes": "Test fixture passed mocked FFprobe checks.",
+        "metadata": {"duration_seconds": 25.0, "width": 1280, "height": 720, "has_audio": False}
+    })
     monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "video-output"))
 
     submitted = client.post(
