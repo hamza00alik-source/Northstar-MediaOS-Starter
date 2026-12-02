@@ -5,7 +5,7 @@ import os
 import sqlite3
 from pathlib import Path
 from typing import TypeVar
-from uuid import UUID
+from uuid import UUID, uuid4
 from pydantic import BaseModel
 from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea, TaskRecord, now_utc
 from mediaos.business import BusinessEvent, BusinessTask, Customer, InvoiceDraft, Lead, QuoteDraft
@@ -116,6 +116,7 @@ class Repository:
             task.status = "running"
             task.attempts += 1
             task.locked_until = lease_end
+            task.claim_token = uuid4()
             task.updated_at = now
             connection.execute(
                 """UPDATE work_tasks SET status=?,locked_until=?,payload=? WHERE id=?""",
@@ -123,31 +124,52 @@ class Repository:
             connection.commit()
         return task
 
-    def complete_task(self, task_id: UUID, result: dict | None = None) -> TaskRecord:
-        task = self.get_task(task_id)
-        if not task or task.status != "running":
-            raise ValueError("Only a currently running task can be completed")
-        task.status = "succeeded"
-        task.result = result or {}
-        task.locked_until = None
-        task.updated_at = now_utc()
-        self._write_task(task)
+    def complete_task(self, task_id: UUID, claim_token: UUID, result: dict | None = None) -> TaskRecord:
+        """Complete only when the caller still owns the current lease."""
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE id=?", (str(task_id),)).fetchone()
+            task = TaskRecord.model_validate_json(row[0]) if row else None
+            if not task or task.status != "running" or task.claim_token != claim_token:
+                connection.rollback()
+                raise ValueError("Task lease is missing, expired or owned by another worker")
+            task.status = "succeeded"
+            task.result = result or {}
+            task.locked_until = None
+            task.claim_token = None
+            task.updated_at = now_utc()
+            connection.execute(
+                """UPDATE work_tasks SET status=?,locked_until=NULL,payload=? WHERE id=?""",
+                (task.status, task.model_dump_json(), str(task.id)))
+            connection.commit()
         return task
 
-    def fail_task(self, task_id: UUID, error: str, retry_delay_seconds: int = 0) -> TaskRecord:
+    def fail_task(self, task_id: UUID, claim_token: UUID, error: str,
+                  retry_delay_seconds: int = 0) -> TaskRecord:
+        """Fail/requeue only when the caller still owns the current lease."""
         from datetime import timedelta
-        task = self.get_task(task_id)
-        if not task or task.status != "running":
-            raise ValueError("Only a currently running task can be failed")
-        task.last_error = str(error)[:2000]
-        task.locked_until = None
-        task.updated_at = now_utc()
-        if task.attempts < task.max_attempts:
-            task.status = "queued"
-            task.available_at = now_utc() + timedelta(seconds=max(0, retry_delay_seconds))
-        else:
-            task.status = "failed"
-        self._write_task(task)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE id=?", (str(task_id),)).fetchone()
+            task = TaskRecord.model_validate_json(row[0]) if row else None
+            if not task or task.status != "running" or task.claim_token != claim_token:
+                connection.rollback()
+                raise ValueError("Task lease is missing, expired or owned by another worker")
+            task.last_error = str(error)[:2000]
+            task.locked_until = None
+            task.claim_token = None
+            task.updated_at = now_utc()
+            if task.attempts < task.max_attempts:
+                task.status = "queued"
+                task.available_at = now_utc() + timedelta(seconds=max(0, retry_delay_seconds))
+            else:
+                task.status = "failed"
+            connection.execute(
+                """UPDATE work_tasks SET status=?,available_at=?,locked_until=NULL,payload=? WHERE id=?""",
+                (task.status, task.available_at.isoformat(), task.model_dump_json(), str(task.id)))
+            connection.commit()
         return task
 
     def _write_task(self, task: TaskRecord) -> None:
