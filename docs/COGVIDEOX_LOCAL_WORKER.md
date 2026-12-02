@@ -73,6 +73,19 @@ inference. It does not yet support I2V, cancellation during an active diffusion
 step, multi-shot orchestration, retries, LoRA selection or automatic worker
 restart.
 
+## Supervisor boundary
+
+`workers/supervisor.py` launches the worker as a child process without a shell,
+passes one JSON request, enforces a bounded timeout, validates the accepted and
+terminal protocol messages, confines the returned output path to the configured
+artifact directory, checks file size and SHA-256, and independently runs
+FFprobe. It rejects receipts that grant publication or training rights.
+
+The supervisor is a standalone component and is not yet wired into the MediaOS
+API or durable task queue. Its tests use a fake worker and synthetic bytes with
+FFprobe mocked; they validate protocol and file-safety behavior, not playable
+video generation.
+
 ## Hardware expectations and limits
 
 The official model materials describe CogVideoX-2B as the entry-level
