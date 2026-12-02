@@ -23,7 +23,7 @@ from mediaos.agnes_video import AgnesBlocked, AgnesServiceError, AgnesVideoClien
 from mediaos.video_assembly import VideoAssemblyError, assemble_video_clips, write_subtitles
 from mediaos.video_quality import inspect_video_file
 
-app = FastAPI(title="MediaOS", version="1.5.0",
+app = FastAPI(title="MediaOS", version="1.5.1",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
