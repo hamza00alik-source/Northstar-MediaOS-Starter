@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Install CPU media tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
       - name: Build and render through durable CPU queue
         working-directory: rust/northstar-core
         run: cargo run --release --example cpu_queue_sample -- ../../northstar-artifacts
@@ -30,6 +30,8 @@ jobs:
           test -s "$VIDEO"
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json "$VIDEO" | tee northstar-artifacts/video-probe.json
           ffmpeg -v error -i "$VIDEO" -f null -
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$VIDEO" | grep -q aac
+          ffprobe -v error -select_streams s:0 -show_entries stream=codec_name -of csv=p=0 "$VIDEO" | grep -q mov_text
           sha256sum "$VIDEO" | tee northstar-artifacts/video-sha256.txt
       - name: Upload CPU-only video artifact
         uses: actions/upload-artifact@v4
