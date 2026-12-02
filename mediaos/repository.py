@@ -117,7 +117,7 @@ class Repository:
             exhausted = connection.execute(
                 """SELECT id,payload FROM work_tasks
                 WHERE status='running' AND locked_until IS NOT NULL AND locked_until<=?
-                  AND attempts>=max_attempts
+                  AND CAST(json_extract(payload,'$.attempts') AS INTEGER)>=CAST(json_extract(payload,'$.max_attempts') AS INTEGER)
                 ORDER BY available_at,id""",
                 (now.isoformat(),)).fetchall()
             for exhausted_id, exhausted_payload in exhausted:
@@ -142,7 +142,7 @@ class Repository:
                 """SELECT id,payload FROM work_tasks
                 WHERE (status='queued' AND available_at<=?)
                    OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?
-                       AND attempts<max_attempts)
+                       AND CAST(json_extract(payload,'$.attempts') AS INTEGER)<CAST(json_extract(payload,'$.max_attempts') AS INTEGER))
                 ORDER BY available_at,id LIMIT 1""",
                 (now.isoformat(), now.isoformat())).fetchone()
             if not row:
