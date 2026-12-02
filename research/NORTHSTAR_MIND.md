@@ -216,3 +216,36 @@ The Markov baseline is deliberately simple and is not a commercial text model.
 No human quality score is claimed until a reviewer actually completes the
 rating columns. The workflow uses CPU-only PyTorch and does not call Agnes,
 external generation APIs, or paid services.
+
+
+## Controlled training-recipe sweep (2026-12-02)
+
+The next experiment is a controlled CPU-only learning-rate sweep implemented
+in `research/run_mind_recipe_sweep.py`. It compares learning rates 0.0001,
+0.0003 and 0.001 across three source-rotating folds and seeds 42 and 43
+(18 runs at 150 steps each by default). Every run uses the existing approved,
+hash-verified documents only; validation and evaluation sources are held out
+from training. Each checkpoint is compared against unigram and bigram
+baselines on exactly the same evaluation bytes.
+
+Run locally:
+
+```bash
+python research/run_mind_recipe_sweep.py \
+  --seeds 42 43 --learning-rates 0.0001 0.0003 0.001 \
+  --steps 150 --batch-size 4 --block-size 128
+```
+
+The output is grouped by learning rate in
+`research/benchmark-results/recipe-sweep/mind_recipe_sweep.json` and includes
+per-run CSV results. The automated CPU-only workflow
+`.github/workflows/northstar-mind-recipe-sweep.yml` runs this experiment and
+preserves its results as a 30-day artifact. It does not use Kaggle, a GPU,
+external inference, Agnes, or paid services. The workflow result—not the
+existence of the script—is the evidence needed to select a recipe.
+
+This experiment does not expand the corpus and cannot solve the data scarcity
+problem. With only three approved documents, each fold trains on one source.
+No larger model should be selected until the sweep results and human-reviewed
+generation benchmark justify that decision. A larger and more diverse corpus
+requires separate explicit owner approval.
