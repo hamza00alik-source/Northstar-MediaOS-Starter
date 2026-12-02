@@ -29,6 +29,9 @@ jobs:
       - name: Train Northstar Motion Classifier from scratch (CPU only)
         working-directory: rust/northstar-core
         run: cargo run --release --example train_motion_model -- artifacts/northstar_motion_v0_1.json
+      - name: Train noisy motion stress model (CPU only)
+        working-directory: rust/northstar-core
+        run: cargo run --release --example train_motion_stress_model -- artifacts/northstar_motion_v0_2.json
       - name: Upload trained checkpoint and evaluation report
         uses: actions/upload-artifact@v4
         with:
@@ -36,4 +39,6 @@ jobs:
           path: |
             rust/northstar-core/artifacts/northstar_motion_v0_1.json
             rust/northstar-core/artifacts/northstar_motion_v0_1.report.json
+            rust/northstar-core/artifacts/northstar_motion_v0_2.json
+            rust/northstar-core/artifacts/northstar_motion_v0_2.report.json
           if-no-files-found: error
