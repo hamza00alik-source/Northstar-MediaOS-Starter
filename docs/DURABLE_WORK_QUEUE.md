@@ -75,3 +75,14 @@ attempt count and event history, grants a bounded 1–5 additional attempts, and
 enforces a lifetime cap of 20. The task handler runs all approval, integrity,
 rights and cost gates again before any side effect. Only tasks in the failed
 state can be retried.
+
+
+## Crash on the final attempt
+
+If a worker process disappears while holding a lease, the task can normally be
+reclaimed after lease expiry. There is one terminal case: if the expired claim
+already consumed the final permitted attempt, the next queue claim transaction
+moves it to the failed/dead-letter state and records a `dead_lettered` event.
+It is not handed out again and cannot exceed its configured attempt ceiling.
+An operator may then use the explicit manual-retry endpoint, subject to the
+existing lifetime attempt cap and handler-level safety checks.
