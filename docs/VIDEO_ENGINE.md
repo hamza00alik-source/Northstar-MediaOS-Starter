@@ -32,8 +32,12 @@ format before concatenation.
 Defaults are portrait 1080x1920 at 30 fps. The contain fit mode preserves the
 whole source image and pads the canvas; cover fills the canvas and center
 crops. Width and height must be positive even numbers, and frame rate is
-restricted to 1–60 fps. The scene-clip workflow intentionally strips source
-audio; narrated manuscript production is a separate path and expects audio.
+restricted to 1–60 fps. Scene-clip assembly can now attach one operator-approved,
+rights-approved audio asset (for example, a final narration/music mix). The
+pipeline verifies its registered SHA-256 and byte size before use, pads the
+audio to the video duration, and encodes AAC. It refuses ambiguous selection
+when multiple approved audio assets are attached. Generated clip audio is
+still not automatically retained or mixed.
 
 ## What this does not mean
 
@@ -57,7 +61,7 @@ source of truth for whether the latest code commit passes those tests.
 
 1. Real media fixture tests using short, locally generated clips when FFmpeg is
    available in CI.
-2. Audio bed / narration mixing with explicit loudness targets and fade controls.
+2. Audio loudness normalization, narration/music ducking, and fade controls.
 3. Scene-level transition and pacing controls, followed by visual continuity QA.
 4. A provider-independent generation interface and model adapters, each with
    separate rights, cost and explicit-approval gates.
