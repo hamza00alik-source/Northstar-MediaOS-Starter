@@ -1,0 +1,47 @@
+name: Northstar Mind context-64 generation review
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "research/run_mind_context64_generation_review.py"
+      - "research/run_mind_generation_benchmark.py"
+      - "research/run_mind_recipe_sweep.py"
+      - "research/train_northstar_mind.py"
+      - "research/northstar_mind.py"
+      - "research/dataset/corpus_manifest.csv"
+      - "research/dataset/candidates/**"
+      - ".github/workflows/northstar-mind-context64-review.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  context64-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+          python -c "import torch; assert torch.version.cuda is None; print('CPU-only PyTorch:', torch.__version__)"
+      - name: Validate review harness syntax
+        run: python -m py_compile research/run_mind_context64_generation_review.py research/run_mind_generation_benchmark.py
+      - name: Train context-64 candidate and generate paired human-review samples
+        run: |
+          python research/run_mind_context64_generation_review.py \
+            --seeds 42 43 44 45 46 \
+            --steps 600 --batch-size 4 --learning-rate 0.002 --block-size 64
+      - name: Preserve generation samples and blank human-review ratings
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-mind-context64-generation-review
+          path: research/benchmark-results/context64-generation/
+          if-no-files-found: error
+          retention-days: 30
