@@ -30,6 +30,8 @@ jobs:
           test -s "$VIDEO"
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json "$VIDEO" | tee northstar-artifacts/video-probe.json
           ffmpeg -v error -i "$VIDEO" -f null -
+          DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$VIDEO")
+          awk -v d="$DURATION" 'BEGIN { exit !(d >= 20 && d <= 30) }'
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$VIDEO" | grep -q aac
           ffprobe -v error -select_streams s:0 -show_entries stream=codec_name -of csv=p=0 "$VIDEO" | grep -q mov_text
           sha256sum "$VIDEO" | tee northstar-artifacts/video-sha256.txt
