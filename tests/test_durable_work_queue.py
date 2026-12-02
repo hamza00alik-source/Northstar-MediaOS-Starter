@@ -138,7 +138,7 @@ def test_task_event_history_is_transactional_and_persistent(tmp_path):
 def test_retry_and_lease_reclaim_are_audited(tmp_path):
     queue = Repository(tmp_path / "events.sqlite3")
     task = queue.enqueue_task(TaskRecord(
-        task_type="retry", idempotency_key="retry:1", max_attempts=2))
+        task_type="retry", idempotency_key="retry:1", max_attempts=3))
     first = queue.claim_task(lease_seconds=60)
     queue.fail_task(task.id, first.claim_token, "transient")
     second = queue.claim_task(lease_seconds=60)
