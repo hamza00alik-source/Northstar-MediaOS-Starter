@@ -5,6 +5,7 @@ use std::fmt;
 
 pub mod queue;
 pub mod production;
+pub mod generation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState { Queued, Running, Succeeded, Failed, Cancelled }
