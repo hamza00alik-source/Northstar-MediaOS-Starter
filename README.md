@@ -76,3 +76,7 @@ The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are blocked 
 The story engine is template-based, not a trained language model. Visual inspection uses basic image statistics, not a vision-language model. It cannot reliably detect wrong products, hallucinated scenes, text artifacts, brand misuse, factual errors or aesthetic problems. Human visual and rights review remain mandatory. The local still-image renderer creates motion graphics, not genuine AI-generated video. The Agnes route can assemble genuine AI-generated clips when a separately running Agnes service is explicitly enabled. Live video, voice and subtitle quality have not been verified. TTS requires its own terms and commercial-rights gate; no publication is automatic.
 
 The API has no authentication and must only be run in a trusted local environment; do not expose it to the public internet.
+
+## Durable work queue
+
+A host-independent SQLite task queue now supports idempotent enqueue, transactional claiming, expiring worker leases, retry limits and crash recovery. It persists work but does not yet run workers or invoke providers. See [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
