@@ -163,7 +163,7 @@ impl QueueRepository {
         let candidate: Option<(String,String)> = tx.query_row(
             "SELECT id,payload FROM work_tasks WHERE (status='queued' AND available_at<=?1) OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?1 AND CAST(json_extract(payload,'$.attempts') AS INTEGER)<CAST(json_extract(payload,'$.max_attempts') AS INTEGER)) ORDER BY available_at,id LIMIT 1",
             [now.to_rfc3339()], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
-        let Some((id, raw)) = candidate else { tx.commit()?; return Ok(None); };
+        let Some((_id, raw)) = candidate else { tx.commit()?; return Ok(None); };
         let mut task: TaskRecord = serde_json::from_str(&raw)?;
         let previous = task.status.clone();
         task.status = "running".into(); task.attempts += 1; task.locked_until = Some(until);
