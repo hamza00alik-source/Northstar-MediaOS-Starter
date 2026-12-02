@@ -30,3 +30,15 @@ If a lease expires and another worker reclaims the task, the earlier worker's to
 is stale and cannot overwrite the newer worker's result. This protects queue state
 from late workers; it cannot undo external side effects already started by a stale
 worker, so handlers must still use idempotent external operations where supported.
+
+
+## Explicit worker dispatcher
+
+`mediaos.worker.TaskWorker` provides a bounded, provider-independent execution
+layer. The embedding application must register each task-type handler explicitly.
+A missing handler fails closed; exceptions are recorded through the queue retry
+policy; successful dictionary results are committed only with the current claim
+token. `run_once` handles at most one task and `run_batch` has a hard limit of
+100. There is no always-on polling loop, automatic provider discovery, network
+access, or external generation in this module. Production handlers must enforce
+their own rights, approval, cost and idempotency checks before side effects.
