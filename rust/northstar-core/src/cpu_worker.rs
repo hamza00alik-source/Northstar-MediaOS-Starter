@@ -15,6 +15,10 @@ pub enum CpuWorkerError {
     #[error("video probe failed: {0}")] Probe(String),
     #[error("task is not a Northstar CPU render task")] WrongTask,
 }
+fn required_u32(payload: &Value, field: &str) -> Result<u32,CpuWorkerError> {
+    let value=payload.get(field).and_then(Value::as_u64).ok_or_else(||CpuWorkerError::Invalid(format!("{field} is required and must be an integer")))?;
+    u32::try_from(value).map_err(|_|CpuWorkerError::Invalid(format!("{field} is out of range")))
+}
 fn safe_relative_path(value: &str) -> Result<PathBuf, CpuWorkerError> {
     let path=Path::new(value);
     if value.trim().is_empty() || path.is_absolute() || path.components().any(|c| !matches!(c,Component::Normal(_))) {
@@ -44,9 +48,9 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
     if task.task_type != "production.cpu_render" { return Err(CpuWorkerError::WrongTask); }
     let p=&task.payload;
     let output_rel=safe_relative_path(p.get("output_path").and_then(Value::as_str).ok_or_else(||CpuWorkerError::Invalid("output_path is required".into()))?)?;
-    let width=p.get("width").and_then(Value::as_u64).ok_or_else(||CpuWorkerError::Invalid("width is required".into()))? as u32;
-    let height=p.get("height").and_then(Value::as_u64).ok_or_else(||CpuWorkerError::Invalid("height is required".into()))? as u32;
-    let fps=p.get("fps").and_then(Value::as_u64).ok_or_else(||CpuWorkerError::Invalid("fps is required".into()))? as u32;
+    let width=required_u32(p,"width")?;
+    let height=required_u32(p,"height")?;
+    let fps=required_u32(p,"fps")?;
     let scenes:Vec<CpuScene>=serde_json::from_value(p.get("scenes").cloned().ok_or_else(||CpuWorkerError::Invalid("scenes is required".into()))?)
         .map_err(|e|CpuWorkerError::Invalid(format!("scenes: {e}")))?;
     fs::create_dir_all(output_root)?;
@@ -57,6 +61,12 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
     let parent=parent.canonicalize()?;
     if !parent.starts_with(&root) { return Err(CpuWorkerError::Invalid("output path escapes output root".into())); }
     let output=parent.join(output.file_name().ok_or_else(||CpuWorkerError::Invalid("output filename is missing".into()))?);
+    if output.extension().and_then(|v|v.to_str()) != Some("mp4") {
+        return Err(CpuWorkerError::Invalid("output_path must end in .mp4".into()));
+    }
+    if output.exists() || fs::symlink_metadata(&output).is_ok() {
+        return Err(CpuWorkerError::Invalid("output file already exists; refusing to overwrite".into()));
+    }
     let work=root.join(format!(".northstar-work-{}",task.id));
     let request=CpuVideoRequest{width,height,fps,output:output.clone(),scenes};
     render_cpu_video(&request,&work)?;
@@ -112,6 +122,16 @@ mod tests {
         let b=enqueue_cpu_render(&mut q,payload,"cpu:demo").unwrap();
         assert_eq!(a.id,b.id); assert_eq!(a.task_type,"production.cpu_render");
         assert_eq!(a.max_attempts,2);
+    }
+    #[test] fn rejects_existing_output_and_non_mp4_extension() {
+        let root=tempdir().unwrap();
+        let existing=root.path().join("existing.mp4");
+        fs::write(&existing,b"do not overwrite").unwrap();
+        let t=TaskRecord::new("production.cpu_render","exists",json!({"output_path":"existing.mp4","width":320,"height":320,"fps":12,"scenes":[]}));
+        assert!(render_payload(&t,root.path()).is_err());
+        let t=TaskRecord::new("production.cpu_render","extension",json!({"output_path":"drafts/demo.mov","width":320,"height":320,"fps":12,"scenes":[]}));
+        assert!(render_payload(&t,root.path()).is_err());
+        assert_eq!(fs::read(existing).unwrap(),b"do not overwrite");
     }
     #[test] fn rejects_wrong_task_type() {
         let root=tempdir().unwrap();
