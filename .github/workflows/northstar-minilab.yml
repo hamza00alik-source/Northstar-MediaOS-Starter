@@ -1,4 +1,4 @@
-name: Northstar MiniLab CPU tests
+name: Northstar MiniLab CPU training and tests
 
 on:
   push:
@@ -17,12 +17,23 @@ permissions:
   contents: read
 
 jobs:
-  minilab-cpu-tests:
+  minilab-cpu:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust core and MiniLab tests (CPU only)
         working-directory: rust/northstar-core
         run: cargo test --locked --all-targets
+      - name: Train Northstar Motion Classifier from scratch (CPU only)
+        working-directory: rust/northstar-core
+        run: cargo run --release --locked --example train_motion_model -- artifacts/northstar_motion_v0_1.json
+      - name: Upload trained checkpoint and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-motion-v0.1-cpu
+          path: |
+            rust/northstar-core/artifacts/northstar_motion_v0_1.json
+            rust/northstar-core/artifacts/northstar_motion_v0_1.report.json
+          if-no-files-found: error
