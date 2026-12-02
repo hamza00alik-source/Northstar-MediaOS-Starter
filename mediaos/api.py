@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, VideoSceneTask, now_utc
+from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, VideoSceneTask, now_utc
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -22,6 +22,8 @@ from mediaos.image_quality import ImageQualityError, inspect_image_file
 from mediaos.agnes_video import AgnesBlocked, AgnesServiceError, AgnesVideoClient
 from mediaos.video_assembly import VideoAssemblyError, assemble_video_clips, write_subtitles
 from mediaos.video_quality import inspect_video_file
+from mediaos.worker import TaskWorker
+from mediaos.production_worker import register_production_handlers
 
 app = FastAPI(title="MediaOS", version="1.5.1",
               description="Independent AI media production control plane")
@@ -96,6 +98,46 @@ def create_production_run(request: ProductionRunRequest):
                         visual_plan=plan.model_dump(mode="json"),
                         blocker="Approve or reject the generated story draft.")
     return store.save("runs", run)
+
+
+
+@app.post("/orchestration/runs/{run_id}/enqueue-render")
+def enqueue_local_render(run_id: UUID):
+    """Queue a local FFmpeg render only after all story, image and rights gates pass."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    if run.stage not in {"ready_to_render", "render_queued"}:
+        raise HTTPException(status_code=409, detail="Run must pass story, image QA and publication-rights gates before rendering")
+    task = store.enqueue_task(TaskRecord(
+        task_type="production.render_storyboard",
+        payload={"run_id": str(run.id)},
+        idempotency_key=f"production-render:{run.id}",
+        max_attempts=2,
+    ))
+    if task.status in {"failed", "succeeded"} and run.stage == "ready_to_render":
+        if task.status == "failed":
+            raise HTTPException(status_code=409, detail="The idempotent render task has exhausted retries; inspect task history before creating a new run.")
+    if run.stage == "ready_to_render":
+        run.stage = "render_queued"
+        run.blocker = "Local render is queued. No external AI provider will be called."
+        run.updated_at = now_utc()
+        store.save("runs", run)
+    return {"run": run, "task": task}
+
+
+@app.get("/work/tasks")
+def list_work_tasks(status: str | None = None):
+    return store.list_tasks(status=status)
+
+
+@app.post("/work/run-once")
+def execute_one_local_task():
+    """Execute at most one explicitly registered local task; no background polling."""
+    worker = TaskWorker(store)
+    register_production_handlers(worker, store)
+    task = worker.run_once()
+    return {"task": task, "note": "Only explicitly registered local handlers are available; provider tasks are not registered."}
 
 
 @app.get("/orchestration/runs", response_model=list[ProductionRun])
