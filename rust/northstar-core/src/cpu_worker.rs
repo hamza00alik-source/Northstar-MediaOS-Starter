@@ -4,7 +4,6 @@ use crate::{cpu_media::{render_cpu_video, CpuScene, CpuVideoRequest}, queue::{Qu
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Write, path::{Component, Path, PathBuf}, process::Command};
-use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CpuWorkerError {
