@@ -106,3 +106,45 @@ def test_assembly_rejects_invalid_fit_mode(tmp_path, monkeypatch):
     clip.write_bytes(b"mock-mp4")
     with pytest.raises(VideoAssemblyError, match="fit_mode"):
         assemble_video_clips([clip], tmp_path / "out.mp4", fit_mode="stretch")
+
+
+def test_assembly_includes_audio_track_and_pads_to_video_end(tmp_path, monkeypatch):
+    import mediaos.video_assembly as assembly
+
+    monkeypatch.setattr(assembly.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    clip = tmp_path / "clip.mp4"
+    audio = tmp_path / "approved-audio.wav"
+    clip.write_bytes(b"mock-mp4")
+    audio.write_bytes(b"mock-wav")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"rendered-with-audio")
+
+    monkeypatch.setattr(assembly.subprocess, "run", fake_run)
+    result = assemble_video_clips(
+        [clip], tmp_path / "final.mp4", audio_path=audio, audio_volume=0.7,
+    )
+    graph = captured["command"][captured["command"].index("-filter_complex") + 1]
+    assert "[1:a]aresample=48000,volume=0.7,apad[aout]" in graph
+    assert "-map" in captured["command"]
+    assert "[aout]" in captured["command"]
+    assert "-shortest" in captured["command"]
+    assert result["audio_included"] is True
+    assert result["audio_volume"] == 0.7
+
+
+def test_assembly_rejects_missing_audio_track(tmp_path, monkeypatch):
+    import mediaos.video_assembly as assembly
+
+    monkeypatch.setattr(assembly.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"mock-mp4")
+    with pytest.raises(VideoAssemblyError, match="Audio track is missing"):
+        assemble_video_clips([clip], tmp_path / "out.mp4", audio_path=tmp_path / "missing.wav")
+
+
+def test_assembly_rejects_out_of_range_audio_volume(tmp_path):
+    with pytest.raises(VideoAssemblyError, match="audio_volume"):
+        assemble_video_clips([], tmp_path / "out.mp4", audio_volume=3.0)
