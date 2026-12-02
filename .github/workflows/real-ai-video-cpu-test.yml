@@ -12,15 +12,24 @@ permissions:
 
 jobs:
   wan-cpu-inference:
-    # Standard GitHub-hosted CPU runner. No GPU, CUDA, Kaggle, or paid API.
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # Pin a stable CPU runner image; no GPU, CUDA, Kaggle, or paid API.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - name: Checkout Northstar
         uses: actions/checkout@v4
 
-      - name: Verify preinstalled media tools
+      - name: Set up supported Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: _videogen/pyproject.toml
+
+      - name: Install media tools
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
 
@@ -58,9 +67,13 @@ jobs:
           HF_HUB_DISABLE_XET: "1"
           VIDEOGEN_MODEL_DIR: ${{ runner.temp }}/northstar-models
           VIDEOGEN_OUTPUT_DIR: ${{ runner.temp }}/northstar-output
-          OMP_NUM_THREADS: "4"
-          MKL_NUM_THREADS: "4"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+          OPENBLAS_NUM_THREADS: "2"
+          TOKENIZERS_PARALLELISM: "false"
         run: |
+          set -euo pipefail
+          mkdir -p "$VIDEOGEN_OUTPUT_DIR"
           videogen t2v "Cinematic macro product film of genuine Himalayan pink rock salt crystals. Camera slowly glides through a field of translucent rose-pink and pale amber mineral crystals, intricate natural crystalline facets, realistic mineral texture, warm directional studio lighting, shallow depth of field, premium editorial food photography, physically coherent gentle camera movement." --model wan21-t2v-1.3b --preset draft --width 256 --height 256 --frames 9 --steps 4 --variant q6_k --allow-slow --output "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4"
           test -s "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4"
           ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,nb_frames -of json "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4" | tee "$VIDEOGEN_OUTPUT_DIR/ffprobe.json"
