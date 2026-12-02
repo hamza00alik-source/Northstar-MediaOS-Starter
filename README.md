@@ -89,3 +89,8 @@ The API has no authentication and must only be run in a trusted local environmen
 ## Durable work queue
 
 A host-independent SQLite queue supports idempotent enqueue, transactional claims, fenced leases, active lease renewal for long tasks, bounded retries, crash recovery and audited task transitions. The explicitly invoked worker executes registered local handlers only; no always-on service or provider generation is enabled. See [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
+
+## Independent CogVideoX worker (experimental)
+
+An isolated, opt-in local CogVideoX-2B worker now implements the JSON-Lines generation contract. It requires an immutable model commit, explicit local-inference and license-review environment gates, CUDA, FFmpeg and a separate Python environment. It has contract tests only; actual GPU inference has not yet been run. See [docs/COGVIDEOX_LOCAL_WORKER.md](docs/COGVIDEOX_LOCAL_WORKER.md).
+
