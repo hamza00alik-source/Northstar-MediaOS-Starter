@@ -73,6 +73,8 @@ def run_generation(
         raise ValueError("request_id is required")
     if message.get("protocol_version") != 1:
         raise ValueError("unsupported worker protocol")
+    if extra_env and "NORTHSTAR_OUTPUT_DIR" in extra_env:
+        raise ValueError("output directory is controlled by supervisor")
 
     root = Path(output_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
