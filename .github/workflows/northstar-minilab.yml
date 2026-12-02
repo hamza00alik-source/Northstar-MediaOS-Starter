@@ -1,0 +1,28 @@
+name: Northstar MiniLab CPU tests
+
+on:
+  push:
+    paths:
+      - 'rust/northstar-core/**'
+      - 'docs/NORTHSTAR_MINILAB.md'
+      - '.github/workflows/northstar-minilab.yml'
+  pull_request:
+    paths:
+      - 'rust/northstar-core/**'
+      - 'docs/NORTHSTAR_MINILAB.md'
+      - '.github/workflows/northstar-minilab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  minilab-cpu-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust core and MiniLab tests (CPU only)
+        working-directory: rust/northstar-core
+        run: cargo test --locked --all-targets
