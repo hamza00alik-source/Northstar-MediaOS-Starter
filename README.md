@@ -31,6 +31,10 @@ A manual Kaggle notebook for a single CogVideoX-2B pink-salt sample is available
 
 See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled. The machine-readable, fail-closed candidate list is [`research/model_registry.json`](research/model_registry.json); all model and execution-engine entries remain disabled.
 
+## Independent generation engine (research milestone)
+
+The Rust core now defines a provider-independent, versioned generation request/receipt contract and fail-closed execution policy. Hosted generation requires separate explicit consent and cost approval; generated assets never inherit publication or training rights. This is a domain contract only: it does not yet execute CogVideoX or replace the Agnes adapter. See [docs/INDEPENDENT_GENERATION_ENGINE.md](docs/INDEPENDENT_GENERATION_ENGINE.md) for the implementation boundary and first free-GPU experiment plan.
+
 ## Video-first production engine
 
 The scene-clip assembler now normalizes mixed source clips into a consistent portrait MP4 timeline (1080x1920, 30 fps by default), with configurable contain/cover framing and subtitle burn-in. This is a media-editing improvement, not a video-generation model. See [docs/VIDEO_ENGINE.md](docs/VIDEO_ENGINE.md) for the current pipeline, verification boundaries and next milestones.
