@@ -64,3 +64,18 @@ def test_run_batch_is_bounded_and_stops_on_empty_queue(tmp_path):
     results = worker.run_batch(max_tasks=2)
     assert len(results) == 2
     assert all(item.status == "succeeded" for item in results)
+
+
+def test_worker_renews_lease_for_a_long_running_handler(tmp_path):
+    import time
+
+    repository = Repository(tmp_path / "long-worker.sqlite3")
+    task = repository.enqueue_task(TaskRecord(
+        task_type="slow", idempotency_key="slow:1", max_attempts=2))
+    worker = TaskWorker(repository)
+    worker.register("slow", lambda _task: (time.sleep(1.3) or {"finished": True}))
+    result = worker.run_once(lease_seconds=1)
+    assert result.id == task.id
+    assert result.status == "succeeded"
+    assert result.attempts == 1
+    assert repository.claim_task() is None
