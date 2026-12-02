@@ -24,6 +24,7 @@ from mediaos.video_assembly import VideoAssemblyError, assemble_video_clips, wri
 from mediaos.video_quality import inspect_video_file
 from mediaos.worker import TaskWorker
 from mediaos.production_worker import register_production_handlers
+from mediaos.recovery import build_recovery_report
 
 app = FastAPI(title="MediaOS", version="1.8.0",
               description="Independent AI media production control plane")
@@ -158,6 +159,15 @@ def execute_one_local_task():
     register_production_handlers(worker, store)
     task = worker.run_once()
     return {"task": task, "note": "Only explicitly registered local handlers are available; provider tasks are not registered."}
+
+
+@app.get("/recovery/report")
+def production_recovery_report(run_id: UUID | None = None):
+    """Read-only consistency report; never starts work or contacts external providers."""
+    try:
+        return build_recovery_report(store, run_id=run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/orchestration/runs", response_model=list[ProductionRun])
