@@ -144,6 +144,26 @@ mod tests {
         assert!(render_payload(&t,root.path()).is_err());
         assert_eq!(fs::read_dir(root.path()).unwrap().count(),0);
     }
+    #[test] fn durable_queue_executes_real_cpu_mp4_and_keeps_rights_pending() {
+        if Command::new("ffmpeg").arg("-version").output().is_err() || Command::new("ffprobe").arg("-version").output().is_err() { return; }
+        let root=tempdir().unwrap();
+        let mut queue=QueueRepository::open_in_memory().unwrap();
+        let payload=json!({
+            "output_path":"drafts/queue-proof.mp4","width":320,"height":320,"fps":12,
+            "scenes":[{"title":"Northstar queue proof","eyebrow":"CPU ONLY","duration_seconds":1,
+                "start_rgb":[35,20,25],"end_rgb":[180,110,120],"seed":19}]
+        });
+        let queued=enqueue_cpu_render(&mut queue,payload,"test:cpu-render:proof").unwrap();
+        assert_eq!(queued.status,"queued");
+        let done=run_cpu_render_once(&mut queue,root.path()).unwrap().unwrap();
+        assert_eq!(done.id,queued.id);
+        assert_eq!(done.status,"succeeded");
+        assert_eq!(done.result["gpu_used"],false);
+        assert_eq!(done.result["publication_allowed"],false);
+        assert_eq!(done.result["training_allowed"],false);
+        assert!(done.result["sha256"].as_str().unwrap().len()==64);
+        assert!(root.path().join("drafts/queue-proof.mp4").metadata().unwrap().len()>1000);
+    }
     #[test] fn result_rights_are_fail_closed_by_contract() {
         let source=include_str!("cpu_worker.rs");
         assert!(source.contains("\"publication_allowed\":false"));
