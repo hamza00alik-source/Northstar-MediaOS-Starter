@@ -54,9 +54,9 @@ def test_aggregate_groups_by_learning_rate_and_counts_wins():
 
 def test_write_fold_trains_on_two_sources_and_evaluates_third(tmp_path):
     sources = {
-        "source_a": b"A" * 1000,
-        "source_b": b"B" * 1200,
-        "source_c": b"C" * 1400,
+        "source_a": b"A" * 3000,
+        "source_b": b"B" * 3200,
+        "source_c": b"C" * 3400,
     }
     train, validation, evaluation, train_ids = recipe_sweep.write_fold(
         sources, "source_c", tmp_path
