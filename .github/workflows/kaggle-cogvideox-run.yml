@@ -1,0 +1,137 @@
+name: Northstar CogVideoX Free GPU Proof
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/kaggle-cogvideox-run.yml"
+      - "notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cogvideox-free-gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out Northstar
+        uses: actions/checkout@v4
+
+      - name: Check Kaggle credentials are configured
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then
+            echo "::error::Kaggle credentials are not configured as repository Actions secrets KAGGLE_USERNAME and KAGGLE_KEY. No notebook was submitted."
+            exit 2
+          fi
+
+      - name: Configure Kaggle CLI
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          python -m pip install --upgrade kaggle
+          mkdir -p "$HOME/.kaggle"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = {
+              "username": os.environ["KAGGLE_USERNAME"],
+              "key": os.environ["KAGGLE_KEY"],
+          }
+          path = Path.home() / ".kaggle" / "kaggle.json"
+          path.write_text(json.dumps(config))
+          path.chmod(0o600)
+          PY
+          kaggle --version
+
+      - name: Prepare private Kaggle notebook metadata
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          mkdir -p kaggle-kernel
+          cp notebooks/kaggle_cogvideox2b_pink_salt_test.ipynb kaggle-kernel/northstar_cogvideox2b_pink_salt_test.ipynb
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          metadata = {
+              "id": os.environ["KAGGLE_USERNAME"] + "/northstar-cogvideox2b-pink-salt-test",
+              "title": "Northstar CogVideoX-2B Pink Salt Independent Generation Test",
+              "code_file": "northstar_cogvideox2b_pink_salt_test.ipynb",
+              "language": "python",
+              "kernel_type": "notebook",
+              "is_private": "true",
+              "enable_gpu": "true",
+              "enable_internet": "true",
+              "machine_shape": "",
+              "dataset_sources": [],
+              "competition_sources": [],
+              "kernel_sources": [],
+              "model_sources": []
+          }
+          Path("kaggle-kernel/kernel-metadata.json").write_text(json.dumps(metadata, indent=2))
+          PY
+
+      - name: Submit notebook to free Kaggle T4 GPU
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          set -o pipefail
+          kaggle kernels push -p kaggle-kernel --accelerator NvidiaTeslaT4 --timeout 21600 2>&1 | tee kaggle-push.log
+
+      - name: Wait for Kaggle generation
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          set +e
+          KERNEL="$KAGGLE_USERNAME/northstar-cogvideox2b-pink-salt-test"
+          mkdir -p kaggle-output
+          for attempt in $(seq 1 330); do
+            STATUS="$(kaggle kernels status "$KERNEL" 2>&1)"
+            CODE=$?
+            echo "Poll $attempt: $STATUS"
+            printf '%s\n' "$STATUS" >> kaggle-output/kaggle-status.log
+            if [ "$CODE" -ne 0 ]; then
+              echo "Kaggle status command failed."
+              kaggle kernels logs "$KERNEL" >> kaggle-output/kaggle-status.log 2>&1
+              exit 1
+            fi
+            if echo "$STATUS" | grep -Eqi 'COMPLETE|SUCCEEDED|SUCCESS'; then
+              echo "Kaggle kernel completed."
+              exit 0
+            fi
+            if echo "$STATUS" | grep -Eqi 'ERROR|FAILED|CANCELLED'; then
+              echo "Kaggle kernel failed."
+              kaggle kernels logs "$KERNEL" >> kaggle-output/kaggle-status.log 2>&1
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "Timed out waiting for Kaggle after 5.5 hours."
+          kaggle kernels logs "$KERNEL" >> kaggle-output/kaggle-status.log 2>&1
+          exit 1
+
+      - name: Download generated MP4 and metadata
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          KERNEL="$KAGGLE_USERNAME/northstar-cogvideox2b-pink-salt-test"
+          kaggle kernels output "$KERNEL" -p kaggle-output --force
+          test -s kaggle-output/northstar_cogvideox2b_pink_salt_test.mp4
+          test -s kaggle-output/northstar_cogvideox2b_pink_salt_test.json
+          ffprobe -v error -show_entries format=duration,size:stream=codec_type,width,height,r_frame_rate -of json kaggle-output/northstar_cogvideox2b_pink_salt_test.mp4 | tee kaggle-output/final-ffprobe.json
+
+      - name: Upload generated video and run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-cogvideox2b-pink-salt-generation
+          path: |
+            kaggle-output/
+            kaggle-push.log
+          if-no-files-found: warn
+          retention-days: 14
