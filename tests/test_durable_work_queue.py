@@ -220,3 +220,17 @@ def test_expired_lease_on_final_attempt_is_dead_lettered_not_reclaimed(tmp_path)
     assert [event.event_type for event in events] == [
         "enqueued", "claimed", "dead_lettered"
     ]
+
+
+def test_live_worker_can_extend_lease_and_stale_token_cannot(tmp_path):
+    queue = Repository(tmp_path / "lease-renew.sqlite3")
+    task = queue.enqueue_task(TaskRecord(
+        task_type="long", idempotency_key="long:renew"))
+    claimed = queue.claim_task(lease_seconds=30)
+    renewed = queue.extend_task_lease(task.id, claimed.claim_token, lease_seconds=90)
+    assert renewed.locked_until > claimed.locked_until
+    with pytest.raises(ValueError, match="Cannot renew"):
+        queue.extend_task_lease(task.id, uuid4(), lease_seconds=30)
+    assert [event.event_type for event in queue.list_task_events(task.id)] == [
+        "enqueued", "claimed"
+    ]
