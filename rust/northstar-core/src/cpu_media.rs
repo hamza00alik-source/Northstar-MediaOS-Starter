@@ -85,8 +85,7 @@ pub fn render_cpu_video(request: &CpuVideoRequest, work_dir: &Path) -> Result<Pa
         let zoom = format!("zoompan=z='min(zoom+0.0007,1.08)':d={frames}:s={}x{}:fps={}", request.width, request.height, request.fps);
         let draw = format!("drawtext=text='{}':fontcolor=white:fontsize={}:x=(w-text_w)/2:y=h*0.78:box=1:boxcolor=black@0.28:boxborderw=18", escape_drawtext(&scene.title), (request.width/24).max(18));
         let status = Command::new("ffmpeg")
-            .args(["-hide_banner","-loglevel","error","-y","-loop","1","-framerate"])
-            .arg(request.fps.to_string()).arg("-i").arg(&plate).args(["-vf"]).arg(format!("{zoom},{draw}"))
+            .args(["-hide_banner","-loglevel","error","-y","-loop","1","-framerate","1"]).arg("-i").arg(&plate).args(["-vf"]).arg(format!("{zoom},{draw}"))
             .args(["-t"]).arg(scene.duration_seconds.to_string())
             .args(["-an","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p"])
             .arg(&clip).status()?;
@@ -121,4 +120,17 @@ mod tests {
         assert_eq!(fs::read(a).unwrap(),fs::read(b).unwrap());
     }
     #[test] fn escapes_drawtext() { assert_eq!(escape_drawtext("A:B%"),"A\\:B\\%"); }
+    #[test] fn renders_a_real_cpu_mp4_when_ffmpeg_is_available() {
+        if Command::new("ffmpeg").arg("-version").output().is_err() { return; }
+        let d=tempfile::tempdir().unwrap();
+        let output=d.path().join("sample.mp4");
+        let work=d.path().join("work");
+        let request=CpuVideoRequest{width:320,height:320,fps:12,output:output.clone(),scenes:vec![CpuScene{title:"Northstar CPU proof".into(),eyebrow:"".into(),duration_seconds:1,start_rgb:[35,20,25],end_rgb:[180,110,120],seed:19}]};
+        render_cpu_video(&request,&work).unwrap();
+        assert!(output.metadata().unwrap().len()>1000);
+        let probe=Command::new("ffprobe").args(["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1"]).arg(&output).output().unwrap();
+        assert!(probe.status.success());
+        let duration=String::from_utf8(probe.stdout).unwrap().trim().parse::<f32>().unwrap();
+        assert!((0.8..=1.3).contains(&duration), "unexpected duration: {duration}");
+    }
 }
