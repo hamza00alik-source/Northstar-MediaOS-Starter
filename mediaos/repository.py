@@ -112,10 +112,37 @@ class Repository:
         lease_end = now + timedelta(seconds=max(1, lease_seconds))
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # A worker may crash on its final permitted attempt. Expired leases
+            # at the retry ceiling must be dead-lettered, never reclaimed again.
+            exhausted = connection.execute(
+                """SELECT id,payload FROM work_tasks
+                WHERE status='running' AND locked_until IS NOT NULL AND locked_until<=?
+                  AND attempts>=max_attempts
+                ORDER BY available_at,id""",
+                (now.isoformat(),)).fetchall()
+            for exhausted_id, exhausted_payload in exhausted:
+                exhausted_task = TaskRecord.model_validate_json(exhausted_payload)
+                exhausted_task.status = "failed"
+                exhausted_task.locked_until = None
+                exhausted_task.claim_token = None
+                exhausted_task.last_error = (
+                    exhausted_task.last_error or
+                    "Worker lease expired on the final permitted attempt"
+                )[:2000]
+                exhausted_task.updated_at = now
+                connection.execute(
+                    """UPDATE work_tasks SET status='failed',locked_until=NULL,payload=?
+                    WHERE id=?""",
+                    (exhausted_task.model_dump_json(), exhausted_id))
+                self._insert_task_event(connection, TaskEvent(
+                    task_id=exhausted_task.id, event_type="dead_lettered",
+                    from_status="running", to_status="failed",
+                    note=exhausted_task.last_error))
             row = connection.execute(
                 """SELECT id,payload FROM work_tasks
                 WHERE (status='queued' AND available_at<=?)
-                   OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?)
+                   OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?
+                       AND attempts<max_attempts)
                 ORDER BY available_at,id LIMIT 1""",
                 (now.isoformat(), now.isoformat())).fetchone()
             if not row:
