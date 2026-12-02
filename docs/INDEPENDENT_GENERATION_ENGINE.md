@@ -27,6 +27,22 @@ The Rust core now exposes `generation` contracts:
 The contract is deliberately runtime-neutral. It does not download weights,
 spawn a process, call an API, or execute inference.
 
+## Runtime adapter and worker protocol milestone
+
+The Rust core now includes `generation_adapter`:
+
+- A `GenerationAdapter` trait with runtime-kind and capability declarations.
+- Central validation of model ID, modality, duration, resolution, FPS and seed support.
+- Policy authorization is rechecked at the adapter boundary.
+- Versioned JSON worker messages for generate, cancel and ping, with accepted,
+  completed, failed and pong responses.
+- Contract tests using a fake adapter; no inference backend is registered.
+
+This defines a safe boundary for a separate local inference worker. It does not
+yet spawn a process, transfer media files, download weights or execute a model.
+A concrete CogVideoX worker remains the next implementation step after the
+hardware smoke test confirms a viable free-GPU environment.
+
 ## First model experiment: CogVideoX-2B
 
 CogVideoX-2B remains the first candidate for a free GPU feasibility test.
