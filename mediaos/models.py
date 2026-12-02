@@ -169,6 +169,16 @@ class TaskRecord(BaseModel):
     updated_at: datetime = Field(default_factory=now_utc)
 
 
+class TaskEvent(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    task_id: UUID
+    event_type: str
+    from_status: str = ""
+    to_status: str
+    note: str = ""
+    created_at: datetime = Field(default_factory=now_utc)
+
+
 class ModelBenchmark(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     model_id: str
