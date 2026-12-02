@@ -15,6 +15,24 @@ Script editing and approval states, asset/reference management, provider registr
 ## Milestone 2 — First production cycle
 One brief -> story -> storyboard -> approved assets -> narration/subtitles -> rendered MP4. Target 20–30 seconds. No manual per-scene prompt entry. The real Agnes HTTP adapter is now covered by a local simulated end-to-end contract test (submission, task polling, download, asset registration, idempotence and rights gate). This verifies integration mechanics only; the returned MP4-shaped bytes are synthetic. Real AI output, audio/video decoding, creative quality, commercial rights and a complete 20–30 second production remain unverified. See docs/PRODUCTION_VERIFICATION.md.
 
+### Milestone 2A — Video-first finishing improvements
+
+The scene-clip assembler now normalizes mixed source resolutions and frame rates
+to a consistent portrait MP4 profile, supports burned-in script captions, and
+can attach one rights-approved narration/music mix after verifying its stored
+SHA-256 and byte size. Audio is padded to the video duration and encoded as
+AAC; multiple approved mixes are rejected as ambiguous. A real FFmpeg/FFprobe
+integration test creates two differently sized clips and a generated audio
+fixture, assembles them, and verifies the final vertical video and audio stream.
+
+Visual planning now carries framing, lens character, camera movement and
+transition intent for each shot, plus stronger product-continuity and artifact
+avoidance instructions. These are production directions, not proof that a
+video model follows them. The full real AI 20–30 second portfolio production
+is still outstanding; Agnes external generation remains disabled unless the
+operator explicitly enables and confirms it, and final publication remains
+rights-gated.
+
 ## Milestone 3 — Commercial validation
 Portfolio, onboarding, campaign workflow, cost/time tracking, customer feedback and repeat business.
 
