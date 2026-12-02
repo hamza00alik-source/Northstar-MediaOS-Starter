@@ -101,7 +101,7 @@ def main() -> None:
     jsonl_path = args.output_dir / "context64_generation_samples.jsonl"
     with jsonl_path.open("w", encoding="utf-8") as handle:
         for record in all_records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     csv_path = args.output_dir / "context64_human_review.csv"
     fields = list(all_reviews[0])
@@ -132,7 +132,7 @@ def main() -> None:
         "human_review_csv": csv_path.name,
     }
     summary_path = args.output_dir / "context64_generation_summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\\n", encoding="utf-8")
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"context64_training_runs={summary['runs']}")
     print(f"paired_generation_samples={summary['generation_pairs']}")
     print(f"human_review_csv={csv_path}")
