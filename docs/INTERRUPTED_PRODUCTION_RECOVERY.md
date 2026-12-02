@@ -20,3 +20,10 @@ Northstar v1.8 adds deterministic recovery for local FFmpeg renders. A render us
 ## Verification boundary
 
 Automated tests use a synthetic file and a mocked FFprobe report to exercise crash recovery and duplicate protection. They verify control flow and persistence, not that a real MP4 is playable. Real production acceptance still requires FFmpeg, FFprobe, a real render, playback review, and human rights/factuality approval.
+
+
+## Read-only reconciliation API
+
+`GET /recovery/report` checks all persisted production runs, local render tasks and registered video assets. Add `?run_id={uuid}` to scope the report to one run. It identifies missing render tasks, stale run/task status, expired leases, dead-lettered work, orphan tasks, missing or changed final files, duplicate assets and persisted external provider task IDs that may need polling.
+
+The endpoint is deliberately diagnostic: it performs no writes, starts no worker, calls no external provider and does not grant rights. Use its suggested actions as an operator checklist. Re-enqueueing a local render is idempotent; provider tasks must always be polled by their existing task IDs and never silently resubmitted.
