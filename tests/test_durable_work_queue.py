@@ -195,3 +195,28 @@ def test_manual_retry_rejects_running_or_succeeded_tasks_and_limit_overflow(tmp_
         queue.retry_failed_task(dead.id, additional_attempts=1)
     with pytest.raises(ValueError, match="between 1 and 5"):
         queue.retry_failed_task(dead.id, additional_attempts=0)
+
+
+def test_expired_lease_on_final_attempt_is_dead_lettered_not_reclaimed(tmp_path):
+    queue = Repository(tmp_path / "final-expiry.sqlite3")
+    task = queue.enqueue_task(TaskRecord(
+        task_type="crash", idempotency_key="crash:final", max_attempts=1))
+    claimed = queue.claim_task(lease_seconds=60)
+    with queue._connect() as connection:
+        expired = (now_utc() - timedelta(seconds=5)).isoformat()
+        stored = queue.get_task(task.id)
+        stored.locked_until = now_utc() - timedelta(seconds=5)
+        connection.execute(
+            "UPDATE work_tasks SET locked_until=?,payload=? WHERE id=?",
+            (expired, stored.model_dump_json(), str(task.id)))
+    assert queue.claim_task(lease_seconds=60) is None
+    failed = queue.get_task(task.id)
+    assert failed.status == "failed"
+    assert failed.attempts == 1
+    assert failed.claim_token is None
+    assert failed.locked_until is None
+    assert "final permitted attempt" in failed.last_error
+    events = queue.list_task_events(task.id)
+    assert [event.event_type for event in events] == [
+        "enqueued", "claimed", "dead_lettered"
+    ]
