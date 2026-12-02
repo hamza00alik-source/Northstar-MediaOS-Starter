@@ -195,6 +195,44 @@ class Repository:
             connection.commit()
         return task
 
+
+    def retry_failed_task(self, task_id: UUID, additional_attempts: int = 2) -> TaskRecord:
+        """Explicit operator retry for a dead-letter task, preserving prior audit history."""
+        if additional_attempts < 1 or additional_attempts > 5:
+            raise ValueError("additional_attempts must be between 1 and 5")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE id=?", (str(task_id),)).fetchone()
+            task = TaskRecord.model_validate_json(row[0]) if row else None
+            if not task:
+                connection.rollback()
+                raise ValueError("Task not found")
+            if task.status != "failed":
+                connection.rollback()
+                raise ValueError("Only failed tasks can be manually retried")
+            if task.max_attempts + additional_attempts > 20:
+                connection.rollback()
+                raise ValueError("Retry would exceed the maximum lifetime attempt limit of 20")
+            previous_status = task.status
+            task.max_attempts += additional_attempts
+            task.status = "queued"
+            task.available_at = now_utc()
+            task.locked_until = None
+            task.claim_token = None
+            task.last_error = ""
+            task.updated_at = now_utc()
+            connection.execute(
+                """UPDATE work_tasks SET status=?,available_at=?,locked_until=NULL,payload=?
+                WHERE id=?""",
+                (task.status, task.available_at.isoformat(), task.model_dump_json(), str(task.id)))
+            self._insert_task_event(connection, TaskEvent(
+                task_id=task.id, event_type="manual_retry",
+                from_status=previous_status, to_status="queued",
+                note=f"Operator granted {additional_attempts} additional attempt(s); lifetime limit is now {task.max_attempts}"))
+            connection.commit()
+        return task
+
     def _insert_task_event(self, connection, event: TaskEvent) -> None:
         connection.execute(
             """INSERT INTO work_task_events
