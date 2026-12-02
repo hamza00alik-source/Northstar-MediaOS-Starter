@@ -101,14 +101,16 @@ def parse_metrics(output: str) -> dict[str, float]:
 
 
 def aggregate(rows: list[dict[str, object]]) -> list[dict[str, object]]:
-    groups: dict[float, list[dict[str, object]]] = {}
+    groups: dict[tuple[float, int], list[dict[str, object]]] = {}
     for row in rows:
-        groups.setdefault(float(row["learning_rate"]), []).append(row)
+        key = (float(row["learning_rate"]), int(row["block_size"]))
+        groups.setdefault(key, []).append(row)
     summaries = []
-    for learning_rate, items in sorted(groups.items()):
+    for (learning_rate, block_size), items in sorted(groups.items()):
         gaps = [float(item["trained_minus_best_baseline_nats_per_byte"]) for item in items]
         summaries.append({
             "learning_rate": learning_rate,
+            "block_size": block_size,
             "runs": len(items),
             "mean_neural_nats_per_byte": statistics.fmean(float(x["trained_northstar_nats_per_byte"]) for x in items),
             "mean_validation_loss": statistics.fmean(float(x["best_validation_loss"]) for x in items),
@@ -137,7 +139,7 @@ def main() -> None:
     parser.add_argument("--learning-rates", type=float, nargs="+", default=[0.001, 0.002])
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--batch-size", type=int, default=4)
-    parser.add_argument("--block-size", type=int, default=128)
+    parser.add_argument("--block-sizes", type=int, nargs="+", default=[128])
     args = parser.parse_args()
 
     if not args.seeds or len(args.seeds) != len(set(args.seeds)):
@@ -146,8 +148,10 @@ def main() -> None:
         parser.error("learning rates must be positive")
     if len(args.learning_rates) != len(set(args.learning_rates)):
         parser.error("learning rates must be unique")
-    if args.steps < 1 or args.batch_size < 1 or args.block_size < 8:
-        parser.error("steps/batch-size must be positive and block-size at least 8")
+    if args.steps < 1 or args.batch_size < 1 or not args.block_sizes or any(size < 8 for size in args.block_sizes):
+        parser.error("steps/batch-size must be positive and every block-size at least 8")
+    if len(args.block_sizes) != len(set(args.block_sizes)):
+        parser.error("block-sizes must be unique")
 
     sources = approved_sources(args.manifest, args.source_dir)
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -157,45 +161,46 @@ def main() -> None:
         temp_root = Path(tmp)
         for fold, evaluation_id in enumerate(sources):
             for learning_rate in args.learning_rates:
-                for seed in args.seeds:
-                    tag = f"fold-{fold + 1}-lr-{learning_rate:g}-seed-{seed}"
-                    work = temp_root / tag
-                    work.mkdir(parents=True)
-                    train_path, validation_path, evaluation_path, train_ids = write_fold(
-                        sources, evaluation_id, work
-                    )
-                    checkpoint = work / "northstar_mind.pt"
-                    run([
-                        sys.executable, str(TRAIN), str(train_path),
-                        "--validation-corpus", str(validation_path),
-                        "--output", str(checkpoint), "--steps", str(args.steps),
-                        "--batch-size", str(args.batch_size), "--block-size", str(args.block_size),
-                        "--learning-rate", str(learning_rate), "--seed", str(seed),
-                        "--eval-interval", "100",
-                    ])
-                    metadata_path = checkpoint.with_suffix(checkpoint.suffix + ".metadata.json")
-                    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-                    metrics = parse_metrics(run([
-                        sys.executable, str(COMPARE), str(checkpoint),
-                        str(train_path), str(evaluation_path), "--seed", str(seed),
-                    ]))
-                    rows.append({
-                        "fold": fold + 1,
-                        "training_source_ids": ";".join(train_ids),
-                        "validation_source_ids": ";".join(train_ids) + " (held-out 10% tails)",
-                        "evaluation_source_id": evaluation_id,
-                        "learning_rate": learning_rate,
-                        "seed": seed,
-                        "steps": args.steps,
-                        "batch_size": args.batch_size,
-                        "block_size": args.block_size,
-                        "training_bytes": train_path.stat().st_size,
-                        "validation_bytes": validation_path.stat().st_size,
-                        "evaluation_bytes": evaluation_path.stat().st_size,
-                        "best_validation_step": metadata["best_validation_step"],
-                        "best_validation_loss": metadata["best_full_validation_loss"],
-                        **metrics,
-                    })
+                for block_size in args.block_sizes:
+                    for seed in args.seeds:
+                        tag = f"fold-{fold + 1}-lr-{learning_rate:g}-block-{block_size}-seed-{seed}"
+                        work = temp_root / tag
+                        work.mkdir(parents=True)
+                        train_path, validation_path, evaluation_path, train_ids = write_fold(
+                            sources, evaluation_id, work
+                        )
+                        checkpoint = work / "northstar_mind.pt"
+                        run([
+                            sys.executable, str(TRAIN), str(train_path),
+                            "--validation-corpus", str(validation_path),
+                            "--output", str(checkpoint), "--steps", str(args.steps),
+                            "--batch-size", str(args.batch_size), "--block-size", str(block_size),
+                            "--learning-rate", str(learning_rate), "--seed", str(seed),
+                            "--eval-interval", "100",
+                        ])
+                        metadata_path = checkpoint.with_suffix(checkpoint.suffix + ".metadata.json")
+                        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                        metrics = parse_metrics(run([
+                            sys.executable, str(COMPARE), str(checkpoint),
+                            str(train_path), str(evaluation_path), "--seed", str(seed),
+                        ]))
+                        rows.append({
+                            "fold": fold + 1,
+                            "training_source_ids": ";".join(train_ids),
+                            "validation_source_ids": ";".join(train_ids) + " (held-out 10% tails)",
+                            "evaluation_source_id": evaluation_id,
+                            "learning_rate": learning_rate,
+                            "seed": seed,
+                            "steps": args.steps,
+                            "batch_size": args.batch_size,
+                            "block_size": block_size,
+                            "training_bytes": train_path.stat().st_size,
+                            "validation_bytes": validation_path.stat().st_size,
+                            "evaluation_bytes": evaluation_path.stat().st_size,
+                            "best_validation_step": metadata["best_validation_step"],
+                            "best_validation_loss": metadata["best_full_validation_loss"],
+                            **metrics,
+                        })
 
     summaries = aggregate(rows)
     result = {
@@ -208,7 +213,7 @@ def main() -> None:
         "runs": len(rows),
         "configuration": {
             "seeds": args.seeds, "learning_rates": args.learning_rates,
-            "steps": args.steps, "batch_size": args.batch_size, "block_size": args.block_size,
+            "steps": args.steps, "batch_size": args.batch_size, "block_sizes": args.block_sizes,
         },
         "per_run": rows,
         "by_learning_rate": summaries,
@@ -231,7 +236,7 @@ def main() -> None:
     print(f"per_run_csv={csv_path}")
     for item in summaries:
         print(
-            "learning_rate={learning_rate:g} runs={runs} mean_neural={mean_neural_nats_per_byte:.6f} "
+            "learning_rate={learning_rate:g} block_size={block_size} runs={runs} mean_neural={mean_neural_nats_per_byte:.6f} "
             "mean_bigram={mean_bigram_nats_per_byte:.6f} mean_gap={mean_gap_to_best_baseline:.6f} "
             "wins={neural_wins}".format(**item)
         )
