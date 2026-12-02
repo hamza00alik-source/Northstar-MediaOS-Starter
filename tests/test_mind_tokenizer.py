@@ -1,3 +1,9 @@
+import pytest
+
+# The generic test job intentionally has no PyTorch extra installed. These
+# tokenizer invariants run in the dedicated Northstar Mind CPU test job.
+pytest.importorskip("torch")
+
 from research.run_mind_tokenizer_ablation import BytePairTokenizer
 
 
