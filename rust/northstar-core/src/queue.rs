@@ -142,7 +142,12 @@ impl QueueRepository {
         }
         Ok(out)
     }
-    pub fn claim(&mut self, lease_seconds: i64) -> Result<Option<TaskRecord>, QueueError> {
+    pub fn claim(&mut self, lease_seconds: i64) -> Result<Option<TaskRecord>, QueueError> { self.claim_matching(None, lease_seconds) }
+    pub fn claim_type(&mut self, task_type: &str, lease_seconds: i64) -> Result<Option<TaskRecord>, QueueError> {
+        if task_type.trim().is_empty() { return Err(QueueError::Invalid("task_type must not be empty".into())); }
+        self.claim_matching(Some(task_type), lease_seconds)
+    }
+    fn claim_matching(&mut self, task_type: Option<&str>, lease_seconds: i64) -> Result<Option<TaskRecord>, QueueError> {
         let lease = lease_seconds.clamp(1, 86400);
         let now = Utc::now();
         let until = now + Duration::seconds(lease);
@@ -161,8 +166,8 @@ impl QueueRepository {
             Self::insert_event(&tx, &TaskEvent::new(task.id, "dead_lettered", "running", "failed", task.last_error.clone()))?;
         }
         let candidate: Option<(String,String)> = tx.query_row(
-            "SELECT id,payload FROM work_tasks WHERE (status='queued' AND available_at<=?1) OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?1 AND CAST(json_extract(payload,'$.attempts') AS INTEGER)<CAST(json_extract(payload,'$.max_attempts') AS INTEGER)) ORDER BY available_at,id LIMIT 1",
-            [now.to_rfc3339()], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
+            "SELECT id,payload FROM work_tasks WHERE ((status='queued' AND available_at<=?1) OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?1 AND CAST(json_extract(payload,'$.attempts') AS INTEGER)<CAST(json_extract(payload,'$.max_attempts') AS INTEGER))) AND (?2 IS NULL OR json_extract(payload,'$.task_type')=?2) ORDER BY available_at,id LIMIT 1",
+            params![now.to_rfc3339(), task_type], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
         let Some((_id, raw)) = candidate else { tx.commit()?; return Ok(None); };
         let mut task: TaskRecord = serde_json::from_str(&raw)?;
         let previous = task.status.clone();
