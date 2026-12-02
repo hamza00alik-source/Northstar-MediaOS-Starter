@@ -103,6 +103,7 @@ class AssetRecord(BaseModel):
     image_height: Optional[int] = None
     quality_status: str = "not_checked"
     quality_notes: str = ""
+    video_metadata: dict = Field(default_factory=dict)
     visual_inspection_status: str = "not_checked"
     visual_flags: list[str] = Field(default_factory=list)
     provenance: AssetProvenance
