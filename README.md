@@ -10,7 +10,10 @@ MediaOS uses replaceable model providers and does not claim to own a video found
 
 Northstar is being built as a runtime-independent production and research system. Android app, server, hosting and deployment choices are deliberately deferred until the core system is complete. See [docs/SYSTEM_FIRST_ARCHITECTURE.md](docs/SYSTEM_FIRST_ARCHITECTURE.md) for system boundaries, lifecycle, completion criteria and implementation order.
 
-## Current milestone — v1.5.1
+## Current milestone — v1.6.0 (durable local production queue)
+Approved production runs can now enqueue a local FFmpeg storyboard render through the durable SQLite work queue. Worker leases are fenced, claims are concurrency-safe, retries are bounded, and the worker rechecks story approval, image integrity, technical QA and publication rights immediately before rendering. The MP4 must pass FFprobe and is registered as a pending video asset; publication and training rights remain disabled until separate human review. `POST /work/run-once` executes one local task on demand; no always-on worker or external provider is enabled. See [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
+
+## Current milestone — v1.5.1 (Agnes integration baseline)
 MediaOS now supports two gated Agnes video paths: per-scene AI clips with persisted task tracking and FFmpeg assembly, or a manuscript workflow that submits the approved Northstar script for AI scenes, TTS narration and subtitles. A local background poller can complete tasks without repeated manual polling. All provider and TTS calls remain disabled until separate service terms, commercial rights and explicit approval are confirmed. Completed videos are probed with FFprobe, and video rights approval is blocked unless technical QA passes. See docs/AGNES_INTEGRATION.md and docs/PRODUCTION_VERIFICATION.md.
 
 ## ComfyUI execution bridge (read-only phase)
