@@ -30,7 +30,7 @@ def test_claim_is_atomic_and_task_completes(tmp_path):
     assert claimed.attempts == 1
     assert queue.claim_task() is None
 
-    completed = queue.complete_task(task.id, {"asset_id": "asset-1"})
+    completed = queue.complete_task(task.id, claimed.claim_token, {"asset_id": "asset-1"})
     assert completed.status == "succeeded"
     assert completed.result == {"asset_id": "asset-1"}
     assert queue.claim_task() is None
@@ -41,13 +41,13 @@ def test_failed_task_requeues_then_dead_letters_after_attempt_limit(tmp_path):
     task = queue.enqueue_task(TaskRecord(
         task_type="transcode", idempotency_key="transcode:job-1", max_attempts=2))
     first = queue.claim_task()
-    requeued = queue.fail_task(task.id, "temporary provider outage")
+    requeued = queue.fail_task(task.id, first.claim_token, "temporary provider outage")
     assert requeued.status == "queued"
     assert requeued.last_error == "temporary provider outage"
 
     second = queue.claim_task()
     assert second.attempts == 2
-    failed = queue.fail_task(task.id, "second failure")
+    failed = queue.fail_task(task.id, second.claim_token, "second failure")
     assert failed.status == "failed"
     assert queue.claim_task() is None
 
@@ -78,6 +78,42 @@ def test_invalid_task_transitions_are_rejected(tmp_path):
     task = queue.enqueue_task(TaskRecord(
         task_type="noop", idempotency_key="noop:1"))
     with pytest.raises(ValueError):
-        queue.complete_task(task.id)
+        queue.complete_task(task.id, uuid4())
     with pytest.raises(ValueError):
-        queue.fail_task(uuid4(), "missing")
+        queue.fail_task(uuid4(), uuid4(), "missing")
+
+
+def test_stale_worker_cannot_complete_or_fail_after_reclaim(tmp_path):
+    queue = Repository(tmp_path / "queue.sqlite3")
+    task = queue.enqueue_task(TaskRecord(
+        task_type="render", idempotency_key="render:fenced"))
+    first = queue.claim_task(lease_seconds=60)
+    with queue._connect() as connection:
+        expired = (now_utc() - timedelta(seconds=5)).isoformat()
+        connection.execute("UPDATE work_tasks SET locked_until=? WHERE id=?",
+                           (expired, str(task.id)))
+        stored = queue.get_task(task.id)
+        stored.locked_until = now_utc() - timedelta(seconds=5)
+        connection.execute("UPDATE work_tasks SET payload=? WHERE id=?",
+                           (stored.model_dump_json(), str(task.id)))
+    second = queue.claim_task(lease_seconds=60)
+    assert second.claim_token != first.claim_token
+    with pytest.raises(ValueError):
+        queue.complete_task(task.id, first.claim_token, {"stale": True})
+    with pytest.raises(ValueError):
+        queue.fail_task(task.id, first.claim_token, "stale failure")
+    completed = queue.complete_task(task.id, second.claim_token, {"ok": True})
+    assert completed.status == "succeeded"
+
+
+def test_two_workers_cannot_claim_same_queued_task(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    db = tmp_path / "queue.sqlite3"
+    Repository(db).enqueue_task(TaskRecord(
+        task_type="single", idempotency_key="single:claim"))
+    def claim():
+        return Repository(db).claim_task(lease_seconds=60)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(lambda _: claim(), range(2)))
+    assert sum(item is not None for item in claims) == 1
