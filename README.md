@@ -26,7 +26,7 @@ The read-only model catalogue is available at `GET /models` and `GET /models/{mo
 
 ## CPU-only production path
 
-Northstar production is GPU-free by design. The Rust core includes a deterministic CPU artwork and FFmpeg/libx264 motion-graphics renderer; it requires no CUDA, GPU, Kaggle accelerator or hosted generation provider. It creates original procedural visual compositions and animated scenes, not neural text-to-video footage. See [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md). The [CPU-only sample workflow](.github/workflows/cpu-video-sample.yml) renders and validates a real MP4 on a standard CPU runner, then uploads it as a downloadable workflow artifact.
+Northstar production is GPU-free by design. The Rust core includes a deterministic CPU artwork and FFmpeg/libx264 motion-graphics renderer; it requires no CUDA, GPU, Kaggle accelerator or hosted generation provider. It creates original procedural crystal visuals and animated scenes, with optional offline eSpeak NG narration and embedded captions, not neural text-to-video footage. See [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md). The [CPU-only sample workflow](.github/workflows/cpu-video-sample.yml) renders and validates a real MP4 on a standard CPU runner, then uploads it as a downloadable workflow artifact.
 
 ## Open model evaluation
 
