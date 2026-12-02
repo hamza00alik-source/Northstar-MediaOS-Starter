@@ -1,0 +1,37 @@
+name: Northstar MiniLab CPU
+
+on:
+  push:
+    paths:
+      - "minilab/**"
+      - ".github/workflows/northstar-minilab-cpu.yml"
+  pull_request:
+    paths:
+      - "minilab/**"
+      - ".github/workflows/northstar-minilab-cpu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  train-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Train original model on CPU
+        run: python -m minilab.motion.train --steps 1200 --output artifacts/motion_classifier.json
+      - name: Run unit tests
+        run: python -m unittest discover -s minilab/tests -v
+      - name: Verify offline prediction
+        run: python -m minilab.motion.predict --model artifacts/motion_classifier.json --features 0.85,0.05,0.02,0.62,0.92,0.12
+      - name: Upload model checkpoint and metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-motion-classifier-cpu
+          path: artifacts/motion_classifier.json
+          if-no-files-found: error
