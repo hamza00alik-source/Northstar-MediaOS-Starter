@@ -293,6 +293,34 @@ mod tests {
         assert_eq!(validate_worker_response(&response, "r1"), Err(AdapterError::Generation(GenerationError::InvalidDigest)));
     }
 
+
+    #[test]
+    fn completed_worker_response_accepts_fractional_duration() {
+        let response = WorkerResponse::Completed {
+            protocol_version: 1,
+            receipt: GenerationReceipt {
+                schema_version: 1,
+                request_id: "r-fractional".into(),
+                model_id: "cogvideox-2b".into(),
+                model_revision: "0123456789abcdef0123456789abcdef01234567".into(),
+                output_sha256: "b".repeat(64),
+                output_bytes: 1234,
+                duration_seconds: 6.125,
+                width: 720,
+                height: 480,
+                fps: 8,
+                runtime: RuntimeKind::Local,
+                publication_allowed: false,
+                training_allowed: false,
+            },
+            output_path: "./out.mp4".into(),
+        };
+        let encoded = serde_json::to_string(&response).unwrap();
+        let decoded: WorkerResponse = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, response);
+        assert!(validate_worker_response(&decoded, "r-fractional").is_ok());
+    }
+
     #[test]
     fn response_protocol_version_is_enforced() {
         let response = WorkerResponse::Accepted {
