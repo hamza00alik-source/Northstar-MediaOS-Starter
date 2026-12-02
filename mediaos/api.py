@@ -25,7 +25,7 @@ from mediaos.video_quality import inspect_video_file
 from mediaos.worker import TaskWorker
 from mediaos.production_worker import register_production_handlers
 
-app = FastAPI(title="MediaOS", version="1.5.1",
+app = FastAPI(title="MediaOS", version="1.6.0",
               description="Independent AI media production control plane")
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
