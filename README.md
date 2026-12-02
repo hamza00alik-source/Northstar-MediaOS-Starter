@@ -6,7 +6,7 @@
 
 An independent AI-native media and technology venture with two separated divisions: Studios (commercial media production) and Research (model evaluation, dataset governance, fine-tuning experiments and future proprietary model development).
 
-MediaOS uses replaceable model providers and does not claim to own a video foundation model. Paid inference, GPU rentals, publishing, contracts and external commitments require explicit approval.
+MediaOS uses replaceable model providers and does not claim to own a video foundation model. Hosted inference, GPU execution, publishing, contracts and external commitments are not part of the active production path; external commitments require explicit approval.
 
 ## System-first architecture
 
@@ -34,7 +34,7 @@ See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-
 
 ## Independent generation engine (research milestone)
 
-The Rust core now defines a provider-independent, versioned generation request/receipt contract and fail-closed execution policy. Hosted generation requires separate explicit consent and cost approval; generated assets never inherit publication or training rights. This is a domain contract only: it does not yet execute CogVideoX or replace the Agnes adapter. See [docs/INDEPENDENT_GENERATION_ENGINE.md](docs/INDEPENDENT_GENERATION_ENGINE.md) for the implementation boundary and first free-GPU experiment plan.
+The Rust core defines a provider-independent generation contract and a working CPU-only procedural motion-graphics engine connected to its durable SQLite queue. GPU-based CogVideoX workers, Kaggle notebooks and GPU workflows have been retired from the repository. Northstar does not claim neural text-to-video generation; see [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md).
 
 ## Video-first production engine
 
