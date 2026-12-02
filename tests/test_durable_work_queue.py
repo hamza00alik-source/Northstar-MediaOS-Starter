@@ -117,3 +117,40 @@ def test_two_workers_cannot_claim_same_queued_task(tmp_path):
     with ThreadPoolExecutor(max_workers=2) as pool:
         claims = list(pool.map(lambda _: claim(), range(2)))
     assert sum(item is not None for item in claims) == 1
+
+
+def test_task_event_history_is_transactional_and_persistent(tmp_path):
+    db = tmp_path / "events.sqlite3"
+    queue = Repository(db)
+    task = queue.enqueue_task(TaskRecord(
+        task_type="audited", idempotency_key="audited:1"))
+    claimed = queue.claim_task()
+    completed = queue.complete_task(task.id, claimed.claim_token, {"ok": True})
+    events = Repository(db).list_task_events(task.id)
+    assert [event.event_type for event in events] == [
+        "enqueued", "claimed", "completed"
+    ]
+    assert [event.to_status for event in events] == [
+        "queued", "running", "succeeded"
+    ]
+
+
+def test_retry_and_lease_reclaim_are_audited(tmp_path):
+    queue = Repository(tmp_path / "events.sqlite3")
+    task = queue.enqueue_task(TaskRecord(
+        task_type="retry", idempotency_key="retry:1", max_attempts=2))
+    first = queue.claim_task(lease_seconds=60)
+    queue.fail_task(task.id, first.claim_token, "transient")
+    second = queue.claim_task(lease_seconds=60)
+    with queue._connect() as connection:
+        expired = (now_utc() - timedelta(seconds=5)).isoformat()
+        connection.execute("UPDATE work_tasks SET locked_until=? WHERE id=?",
+                           (expired, str(task.id)))
+        stored = queue.get_task(task.id)
+        stored.locked_until = now_utc() - timedelta(seconds=5)
+        connection.execute("UPDATE work_tasks SET payload=? WHERE id=?",
+                           (stored.model_dump_json(), str(task.id)))
+    third = queue.claim_task(lease_seconds=60)
+    assert third.claim_token != second.claim_token
+    event_types = [event.event_type for event in queue.list_task_events(task.id)]
+    assert event_types == ["enqueued", "claimed", "retry_scheduled", "claimed", "lease_reclaimed"]
