@@ -96,13 +96,13 @@ def test_video_run_persists_tasks_downloads_and_assembles_without_publishing(tmp
     assert [item["status"] for item in payload["scenes"]] == ["submitted"] * 3
     assert all(item[2] in {8, 10} for item in fake.created)
 
-    def fake_assemble(clips, output_path, subtitle_path):
+    def fake_assemble(clips, output_path, subtitle_path, **kwargs):
         Path(output_path).write_bytes(b"assembled-mp4")
         return {
             "output_path": str(output_path),
             "clip_count": len(clips),
             "subtitle_burned_in": True,
-            "audio_included": False,
+            "audio_included": kwargs.get("audio_path") is not None,
             "renderer": "test",
             "output_bytes": 13,
         }
@@ -233,3 +233,95 @@ def test_narrated_workflow_requires_explicit_confirmation(tmp_path, monkeypatch)
     )
     assert response.status_code == 409
     assert not hasattr(fake, "manuscript")
+
+
+def test_scene_video_uses_only_one_approved_unchanged_audio_asset(tmp_path, monkeypatch):
+    import hashlib
+
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "video-audio-output"))
+    monkeypatch.setattr(api, "inspect_video_file", lambda *a, **k: {
+        "quality_status": "passed",
+        "quality_notes": "Mocked technical QA.",
+        "metadata": {"duration_seconds": 25.0, "has_audio": bool(k.get("expected_audio"))},
+    })
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True},
+    )
+    assert submitted.status_code == 200
+
+    audio = tmp_path / "approved-mix.wav"
+    audio.write_bytes(b"approved narration and music")
+    asset = client.post("/assets", json={
+        "job_id": run["job_id"],
+        "story_draft_id": run["story_draft_id"],
+        "asset_type": "audio_file",
+        "prompt_or_description": str(audio),
+        "sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
+        "byte_size": audio.stat().st_size,
+        "approval": "approved",
+        "provenance": {
+            "source": "Operator-provided final narration/music mix",
+            "licence_basis": "Operator-confirmed rights",
+            "publication_allowed": True,
+            "training_allowed": False,
+            "status": "approved",
+        },
+    })
+    assert asset.status_code == 200
+
+    captured = {}
+    def fake_assemble(clips, output_path, subtitle_path, **kwargs):
+        captured["audio_path"] = kwargs.get("audio_path")
+        Path(output_path).write_bytes(b"assembled-with-audio")
+        return {
+            "output_path": str(output_path),
+            "clip_count": len(clips),
+            "subtitle_burned_in": True,
+            "audio_included": kwargs.get("audio_path") is not None,
+            "renderer": "test",
+            "output_bytes": 21,
+        }
+    monkeypatch.setattr(api, "assemble_video_clips", fake_assemble)
+
+    polled = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert polled.status_code == 200, polled.text
+    assert captured["audio_path"] == str(audio.resolve())
+    assert polled.json()["audio_included"] is True
+
+
+def test_scene_video_rejects_multiple_approved_audio_assets(tmp_path, monkeypatch):
+    client, run = make_approved_run(tmp_path, monkeypatch)
+    fake = FakeAgnesClient()
+    monkeypatch.setattr(api, "AgnesVideoClient", lambda: fake)
+    monkeypatch.setenv("MEDIAOS_VIDEO_DIR", str(tmp_path / "video-multi-audio-output"))
+    submitted = client.post(
+        f"/orchestration/runs/{run['id']}/submit-video",
+        json={"confirm_external_generation": True},
+    )
+    assert submitted.status_code == 200
+    for name in ("mix-a.wav", "mix-b.wav"):
+        audio = tmp_path / name
+        audio.write_bytes(name.encode())
+        client.post("/assets", json={
+            "job_id": run["job_id"],
+            "story_draft_id": run["story_draft_id"],
+            "asset_type": "audio_file",
+            "prompt_or_description": str(audio),
+            "sha256": __import__("hashlib").sha256(audio.read_bytes()).hexdigest(),
+            "byte_size": audio.stat().st_size,
+            "approval": "approved",
+            "provenance": {
+                "source": "Operator-provided audio",
+                "licence_basis": "Operator-confirmed rights",
+                "publication_allowed": True,
+                "training_allowed": False,
+                "status": "approved",
+            },
+        })
+    response = client.post(f"/orchestration/runs/{run['id']}/poll-video")
+    assert response.status_code == 409
+    assert "More than one approved audio asset" in response.json()["detail"]
