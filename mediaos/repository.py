@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TypeVar
 from uuid import UUID
 from pydantic import BaseModel
-from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea
+from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea, TaskRecord, now_utc
 from mediaos.business import BusinessEvent, BusinessTask, Customer, InvoiceDraft, Lead, QuoteDraft
 
 T = TypeVar("T", bound=BaseModel)
@@ -13,7 +13,7 @@ MODEL_BY_TYPE = {
     "products": Product, "campaigns": Campaign, "stories": StoryIdea,
     "drafts": StoryDraft, "jobs": ProductionJob, "assets": AssetRecord, "job_events": JobEvent, "runs": ProductionRun, "benchmarks": ModelBenchmark, "customers": Customer, "leads": Lead,
     "business_tasks": BusinessTask, "quote_drafts": QuoteDraft,
-    "invoice_drafts": InvoiceDraft, "business_events": BusinessEvent,
+    "invoice_drafts": InvoiceDraft, "business_events": BusinessEvent, "tasks": TaskRecord,
 }
 
 
@@ -31,6 +31,11 @@ class Repository:
 
     def _initialize(self):
         with self._connect() as connection:
+            connection.execute("""CREATE TABLE IF NOT EXISTS work_tasks (
+                id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL, available_at TEXT NOT NULL,
+                locked_until TEXT, payload TEXT NOT NULL)""")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_work_tasks_claim ON work_tasks(status, available_at, locked_until)")
             connection.execute("""CREATE TABLE IF NOT EXISTS records (
                 entity_type TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
                 PRIMARY KEY (entity_type, id))""")
@@ -57,6 +62,100 @@ class Repository:
             rows = connection.execute("SELECT payload FROM records WHERE entity_type=? ORDER BY rowid",
                                       (entity_type,)).fetchall()
         return [model.model_validate_json(row[0]) for row in rows]
+
+    def enqueue_task(self, task: TaskRecord) -> TaskRecord:
+        """Insert once by idempotency key; repeated requests return the original task."""
+        import json
+        with self._connect() as connection:
+            connection.execute(
+                """INSERT OR IGNORE INTO work_tasks
+                (id,idempotency_key,status,available_at,locked_until,payload)
+                VALUES(?,?,?,?,?,?)""",
+                (str(task.id), task.idempotency_key, task.status,
+                 task.available_at.isoformat(), None, task.model_dump_json()))
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE idempotency_key=?",
+                (task.idempotency_key,)).fetchone()
+        return TaskRecord.model_validate_json(row[0])
+
+    def get_task(self, task_id: UUID) -> TaskRecord | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE id=?", (str(task_id),)).fetchone()
+        return TaskRecord.model_validate_json(row[0]) if row else None
+
+    def list_tasks(self, status: str | None = None) -> list[TaskRecord]:
+        with self._connect() as connection:
+            if status:
+                rows = connection.execute(
+                    "SELECT payload FROM work_tasks WHERE status=? ORDER BY available_at,id",
+                    (status,)).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT payload FROM work_tasks ORDER BY available_at,id").fetchall()
+        return [TaskRecord.model_validate_json(row[0]) for row in rows]
+
+    def claim_task(self, lease_seconds: int = 300) -> TaskRecord | None:
+        """Atomically claim one due task; expired worker leases are recoverable."""
+        from datetime import timedelta
+        now = now_utc()
+        lease_end = now + timedelta(seconds=max(1, lease_seconds))
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT id,payload FROM work_tasks
+                WHERE (status='queued' AND available_at<=?)
+                   OR (status='running' AND locked_until IS NOT NULL AND locked_until<=?)
+                ORDER BY available_at,id LIMIT 1""",
+                (now.isoformat(), now.isoformat())).fetchone()
+            if not row:
+                connection.commit()
+                return None
+            task = TaskRecord.model_validate_json(row[1])
+            task.status = "running"
+            task.attempts += 1
+            task.locked_until = lease_end
+            task.updated_at = now
+            connection.execute(
+                """UPDATE work_tasks SET status=?,locked_until=?,payload=? WHERE id=?""",
+                (task.status, lease_end.isoformat(), task.model_dump_json(), row[0]))
+            connection.commit()
+        return task
+
+    def complete_task(self, task_id: UUID, result: dict | None = None) -> TaskRecord:
+        task = self.get_task(task_id)
+        if not task or task.status != "running":
+            raise ValueError("Only a currently running task can be completed")
+        task.status = "succeeded"
+        task.result = result or {}
+        task.locked_until = None
+        task.updated_at = now_utc()
+        self._write_task(task)
+        return task
+
+    def fail_task(self, task_id: UUID, error: str, retry_delay_seconds: int = 0) -> TaskRecord:
+        from datetime import timedelta
+        task = self.get_task(task_id)
+        if not task or task.status != "running":
+            raise ValueError("Only a currently running task can be failed")
+        task.last_error = str(error)[:2000]
+        task.locked_until = None
+        task.updated_at = now_utc()
+        if task.attempts < task.max_attempts:
+            task.status = "queued"
+            task.available_at = now_utc() + timedelta(seconds=max(0, retry_delay_seconds))
+        else:
+            task.status = "failed"
+        self._write_task(task)
+        return task
+
+    def _write_task(self, task: TaskRecord) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """UPDATE work_tasks SET status=?,available_at=?,locked_until=?,payload=? WHERE id=?""",
+                (task.status, task.available_at.isoformat(),
+                 task.locked_until.isoformat() if task.locked_until else None,
+                 task.model_dump_json(), str(task.id)))
 
     def exists(self, entity_type: str, record_id: UUID) -> bool:
         with self._connect() as connection:
