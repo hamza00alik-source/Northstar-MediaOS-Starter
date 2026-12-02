@@ -1,0 +1,76 @@
+name: Northstar real AI video CPU test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wan-cpu-inference:
+    # Standard GitHub-hosted CPU runner. No GPU, CUDA, Kaggle, or paid API.
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Northstar
+        uses: actions/checkout@v4
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg git
+          ffmpeg -version | head -n 1
+
+      - name: Checkout CPU video inference engine at reviewed commit
+        uses: actions/checkout@v4
+        with:
+          repository: mkamranr/videogen
+          ref: 04765404149844e6903284aae4267553844527e0
+          path: _videogen
+
+      - name: Install CPU-only PyTorch and inference dependencies
+        working-directory: _videogen
+        env:
+          HF_HUB_DISABLE_XET: "1"
+          PIP_NO_CACHE_DIR: "1"
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -e '.[cpu]'
+          pip install pytest
+
+      - name: Verify CPU-only hardware and execution plan
+        working-directory: _videogen
+        env:
+          HF_HUB_DISABLE_XET: "1"
+          VIDEOGEN_MODEL_DIR: ${{ runner.temp }}/northstar-models
+          VIDEOGEN_OUTPUT_DIR: ${{ runner.temp }}/northstar-output
+        run: |
+          mkdir -p "$VIDEOGEN_OUTPUT_DIR"
+          videogen doctor --refresh --mode t2v
+          videogen plan "cinematic macro view of natural pink rock salt crystals, warm directional studio light, shallow depth of field" --model wan21-t2v-1.3b --width 256 --height 256 --frames 9 --steps 4 --variant q6_k --allow-slow
+
+      - name: Generate real AI video on CPU (real model weights)
+        working-directory: _videogen
+        env:
+          HF_HUB_DISABLE_XET: "1"
+          VIDEOGEN_MODEL_DIR: ${{ runner.temp }}/northstar-models
+          VIDEOGEN_OUTPUT_DIR: ${{ runner.temp }}/northstar-output
+          OMP_NUM_THREADS: "4"
+          MKL_NUM_THREADS: "4"
+        run: |
+          videogen t2v "Cinematic macro product film of genuine Himalayan pink rock salt crystals. Camera slowly glides through a field of translucent rose-pink and pale amber mineral crystals, intricate natural crystalline facets, realistic mineral texture, warm directional studio lighting, shallow depth of field, premium editorial food photography, physically coherent gentle camera movement." --model wan21-t2v-1.3b --preset draft --width 256 --height 256 --frames 9 --steps 4 --variant q6_k --allow-slow --output "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4"
+          test -s "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4"
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,nb_frames -of json "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4" | tee "$VIDEOGEN_OUTPUT_DIR/ffprobe.json"
+          ffmpeg -v error -i "$VIDEOGEN_OUTPUT_DIR/northstar_wan21_cpu_ai.mp4" -f null -
+
+      - name: Upload generated AI video and verification metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-wan21-real-ai-cpu-test
+          path: |
+            ${{ runner.temp }}/northstar-output/northstar_wan21_cpu_ai.mp4
+            ${{ runner.temp }}/northstar-output/ffprobe.json
+          if-no-files-found: warn
+          retention-days: 7
