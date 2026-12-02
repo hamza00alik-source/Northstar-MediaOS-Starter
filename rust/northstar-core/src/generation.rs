@@ -45,7 +45,7 @@ pub struct ExecutionPolicy {
     pub external_generation_confirmed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GenerationReceipt {
     pub schema_version: u16,
     pub request_id: String,
@@ -53,7 +53,7 @@ pub struct GenerationReceipt {
     pub model_revision: String,
     pub output_sha256: String,
     pub output_bytes: u64,
-    pub duration_seconds: u16,
+    pub duration_seconds: f32,
     pub width: u16,
     pub height: u16,
     pub fps: u16,
@@ -161,6 +161,9 @@ impl GenerationReceipt {
         }
         if self.output_bytes == 0 {
             return Err(GenerationError::EmptyOutput);
+        }
+        if !self.duration_seconds.is_finite() || self.duration_seconds <= 0.0 {
+            return Err(GenerationError::InvalidDuration);
         }
         let valid_digest = self.output_sha256.len() == 64
             && self.output_sha256.bytes().all(|b| b.is_ascii_hexdigit());
