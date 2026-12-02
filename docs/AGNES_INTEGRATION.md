@@ -16,6 +16,12 @@ The manuscript endpoint accepts the Northstar script as `manuscript_text`, reque
 ## Alternative workflow: per-scene clips
 Use `POST /orchestration/runs/{run_id}/submit-video` with `{"confirm_external_generation":true}`. MediaOS submits each Northstar visual prompt as an individual 720P clip, persists each Agnes task ID, and later concatenates downloaded clips using local FFmpeg. Script captions are written to SRT and burned into the MP4. This path intentionally removes source audio and does not synthesize narration. Agnes clip durations are rounded to its supported 4/5/6/8/10/12-second choices.
 
+## Runtime compatibility note
+
+The upstream setup guide lists Python 3.10+ and FFmpeg for manual installation; its FAQ lists Linux, macOS and Windows. Android/Termux is not listed as a supported platform and has not been tested by Northstar. Do not assume the local Agnes service and MediaOS can run reliably on an Android phone. Agnes model inference is described by the upstream project as cloud-based, so a local GPU is not required, but a supported host still needs to run the local service and MediaOS process.
+
+For this project, the remaining deployment decision is therefore a supported runtime host. No cloud host, paid service or public tunnel has been configured. The local-only MediaOS-to-Agnes connection remains deliberate; do not expose the unauthenticated MediaOS API or Agnes service to the public internet.
+
 ## Polling and recovery
 - Task IDs and local clip paths are persisted in SQLite.
 - The background poller runs inside the MediaOS process; default interval is 15 seconds and maximum wait is 60 minutes.
