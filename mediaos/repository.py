@@ -6,11 +6,14 @@ from typing import TypeVar
 from uuid import UUID
 from pydantic import BaseModel
 from mediaos.models import AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, StoryDraft, StoryIdea
+from mediaos.business import BusinessEvent, BusinessTask, Customer, InvoiceDraft, Lead, QuoteDraft
 
 T = TypeVar("T", bound=BaseModel)
 MODEL_BY_TYPE = {
     "products": Product, "campaigns": Campaign, "stories": StoryIdea,
-    "drafts": StoryDraft, "jobs": ProductionJob, "assets": AssetRecord, "job_events": JobEvent, "runs": ProductionRun, "benchmarks": ModelBenchmark,
+    "drafts": StoryDraft, "jobs": ProductionJob, "assets": AssetRecord, "job_events": JobEvent, "runs": ProductionRun, "benchmarks": ModelBenchmark, "customers": Customer, "leads": Lead,
+    "business_tasks": BusinessTask, "quote_drafts": QuoteDraft,
+    "invoice_drafts": InvoiceDraft, "business_events": BusinessEvent,
 }
 
 
