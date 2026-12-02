@@ -55,12 +55,13 @@ fn srt_time(milliseconds: u64) -> String {
     let millis=milliseconds%1_000;
     format!("{hours:02}:{minutes:02}:{seconds:02},{millis:03}")
 }
-fn write_scene_srt(scenes: &[CpuScene], path: &Path) -> Result<(),CpuWorkerError> {
+fn write_scene_srt(scenes: &[CpuScene], captions: &[String], path: &Path) -> Result<(),CpuWorkerError> {
+    if captions.len()!=scenes.len() { return Err(CpuWorkerError::Invalid("caption_lines must contain exactly one line per scene".into())); }
     let mut file=fs::File::create(path)?;
     let mut cursor=0u64;
     for (index,scene) in scenes.iter().enumerate() {
         let end=cursor+u64::from(scene.duration_seconds)*1000;
-        writeln!(file,"{}\n{} --> {}\n{}\n",index+1,srt_time(cursor),srt_time(end),scene.title)?;
+        writeln!(file,"{}\n{} --> {}\n{}\n",index+1,srt_time(cursor),srt_time(end),captions[index])?;
         cursor=end;
     }
     Ok(())
@@ -164,7 +165,13 @@ fn render_payload(task: &TaskRecord, output_root: &Path) -> Result<Value,CpuWork
     render_cpu_video(&request,&work)?;
     let silent_duration=probe_duration(&output)?;
     let srt=work.join("captions.srt");
-    write_scene_srt(&request.scenes,&srt)?;
+    let captions:Vec<String>=if let Some(values)=p.get("caption_lines").and_then(Value::as_array) {
+        values.iter().map(|v|v.as_str().map(str::to_owned).ok_or_else(||CpuWorkerError::Invalid("caption_lines entries must be strings".into()))).collect::<Result<_,_>>()?
+    } else { request.scenes.iter().map(|scene|scene.title.clone()).collect() };
+    if captions.iter().any(|line|line.trim().is_empty()||line.chars().count()>500) {
+        return Err(CpuWorkerError::Invalid("caption lines must be non-empty and at most 500 characters".into()));
+    }
+    write_scene_srt(&request.scenes,&captions,&srt)?;
     let narration=generate_offline_narration(p,&work)?;
     if let Some(audio)=narration.as_deref() {
         let audio_duration=probe_duration(audio)?;
