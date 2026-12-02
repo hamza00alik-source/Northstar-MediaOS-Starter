@@ -154,3 +154,38 @@ def test_retry_and_lease_reclaim_are_audited(tmp_path):
     assert third.claim_token != second.claim_token
     event_types = [event.event_type for event in queue.list_task_events(task.id)]
     assert event_types == ["enqueued", "claimed", "retry_scheduled", "claimed", "lease_reclaimed"]
+
+
+def test_manual_retry_is_explicit_audited_and_preserves_attempt_history(tmp_path):
+    queue = Repository(tmp_path / "manual-retry.sqlite3")
+    task = queue.enqueue_task(TaskRecord(
+        task_type="manual", idempotency_key="manual:1", max_attempts=1))
+    claimed = queue.claim_task()
+    failed = queue.fail_task(task.id, claimed.claim_token, "initial failure")
+    assert failed.status == "failed"
+    retried = queue.retry_failed_task(task.id, additional_attempts=2)
+    assert retried.status == "queued"
+    assert retried.attempts == 1
+    assert retried.max_attempts == 3
+    assert retried.last_error == ""
+    events = queue.list_task_events(task.id)
+    assert events[-1].event_type == "manual_retry"
+    assert events[-1].from_status == "failed"
+    assert events[-1].to_status == "queued"
+
+
+def test_manual_retry_rejects_running_or_succeeded_tasks_and_limit_overflow(tmp_path):
+    queue = Repository(tmp_path / "manual-retry-guards.sqlite3")
+    running = queue.enqueue_task(TaskRecord(
+        task_type="running", idempotency_key="running:1"))
+    queue.claim_task()
+    with pytest.raises(ValueError, match="Only failed"):
+        queue.retry_failed_task(running.id)
+    dead = queue.enqueue_task(TaskRecord(
+        task_type="dead", idempotency_key="dead:1", max_attempts=20))
+    claimed = queue.claim_task()
+    queue.fail_task(dead.id, claimed.claim_token, "exhausted")
+    with pytest.raises(ValueError, match="maximum lifetime"):
+        queue.retry_failed_task(dead.id, additional_attempts=1)
+    with pytest.raises(ValueError, match="between 1 and 5"):
+        queue.retry_failed_task(dead.id, additional_attempts=0)
