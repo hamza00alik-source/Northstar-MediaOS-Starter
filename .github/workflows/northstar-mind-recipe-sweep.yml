@@ -36,12 +36,12 @@ jobs:
           python -c "import torch; assert torch.version.cuda is None; print('CPU-only PyTorch:', torch.__version__)"
       - name: Test recipe-sweep utilities
         run: pytest -q tests/test_run_mind_recipe_sweep.py
-      - name: Repeat best candidate across five seeds and three held-out-source folds
+      - name: Compare context lengths 64, 128 and 192 across five seeds and three held-out-source folds
         run: |
           python research/run_mind_recipe_sweep.py \
             --seeds 42 43 44 45 46 \
             --learning-rates 0.002 \
-            --steps 600 --batch-size 4 --block-size 128
+            --steps 600 --batch-size 4 --block-sizes 64 128 192
       - name: Preserve experiment results
         uses: actions/upload-artifact@v4
         with:
