@@ -22,7 +22,7 @@ training = ["torch>=2.2"]
 testpaths = ["tests"]
 
 [tool.setuptools]
-packages = ["mediaos", "research"]
+packages = ["mediaos", "research", "workers"]
 
 [tool.setuptools.package-data]
 research = ["*.json"]
