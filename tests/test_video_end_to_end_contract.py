@@ -132,6 +132,7 @@ def test_real_agnes_http_adapter_completes_local_narrated_workflow(tmp_path, mon
         assert len(video_assets) == 1
         asset = video_assets[0]
         assert asset["sha256"] == hashlib.sha256(FAKE_MP4).hexdigest()
+        assert asset["video_metadata"] == {}
         assert asset["approval"] == "pending"
         assert asset["provenance"]["publication_allowed"] is False
         assert asset["provenance"]["training_allowed"] is False
