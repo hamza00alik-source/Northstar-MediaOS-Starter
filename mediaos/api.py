@@ -1112,3 +1112,10 @@ def comfyui_status():
             "blocked": False,
             "detail": str(exc),
         }
+
+from mediaos.business import build_business_router
+
+# BusinessOS is a separate operating domain within the same local control plane.
+# The dependency resolves the current repository at request time (also allowing
+# isolated test databases); no external service or payment provider is called.
+app.include_router(build_business_router(lambda: store))
