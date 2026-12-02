@@ -22,6 +22,10 @@ A manual Kaggle notebook for a single CogVideoX-2B pink-salt sample is available
 
 See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled. The machine-readable, fail-closed candidate list is [`research/model_registry.json`](research/model_registry.json); all model and execution-engine entries remain disabled.
 
+## Video-first production engine
+
+The scene-clip assembler now normalizes mixed source clips into a consistent portrait MP4 timeline (1080x1920, 30 fps by default), with configurable contain/cover framing and subtitle burn-in. This is a media-editing improvement, not a video-generation model. See [docs/VIDEO_ENGINE.md](docs/VIDEO_ENGINE.md) for the current pipeline, verification boundaries and next milestones.
+
 ## First Studios sample
 
 The first Khewra pink rock salt video has a fact-checked pre-production brief at [`docs/FIRST_PINK_SALT_VIDEO_BRIEF.md`](docs/FIRST_PINK_SALT_VIDEO_BRIEF.md). It is not yet generated media; the Agnes external-generation and rights gates remain closed.
