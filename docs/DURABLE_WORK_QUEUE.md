@@ -55,3 +55,13 @@ The output remains blocked until a human reviews the video and separately
 approves its rights. The idempotency key prevents duplicate queue entries.
 `POST /work/run-once` executes at most one explicitly registered local task;
 it is not an always-on service. No AI provider is called by this task.
+
+
+## Durable task audit events
+
+Queue state changes and their audit events are written in the same SQLite
+transaction. The history records enqueue, claim, expired-lease reclaim,
+successful completion, retry scheduling and dead-letter failure. Retrieve it
+with `GET /work/tasks/{task_id}/events`. This is an append-only event history
+for operational traceability; it does not imply that external side effects are
+reversible.
