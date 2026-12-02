@@ -67,6 +67,11 @@ def test_real_agnes_http_adapter_completes_local_narrated_workflow(tmp_path, mon
     try:
         host, port = server.server_address
         monkeypatch.setattr(api, "store", Repository(tmp_path / "http-e2e.sqlite3"))
+        monkeypatch.setattr(api, "inspect_video_file", lambda *a, **k: {
+            "quality_status": "unavailable",
+            "quality_notes": "FFprobe unavailable in contract fixture.",
+            "metadata": {},
+        })
         monkeypatch.setenv("MEDIAOS_AGNES_BASE_URL", f"http://{host}:{port}")
         monkeypatch.setenv("MEDIAOS_AGNES_ENABLED", "true")
         monkeypatch.setenv("MEDIAOS_AGNES_TERMS_REVIEWED", "true")
