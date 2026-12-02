@@ -262,16 +262,20 @@ def test_scene_video_uses_only_one_approved_unchanged_audio_asset(tmp_path, monk
         "prompt_or_description": str(audio),
         "sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
         "byte_size": audio.stat().st_size,
-        "approval": "approved",
+        "approval": "pending",
         "provenance": {
             "source": "Operator-provided final narration/music mix",
             "licence_basis": "Operator-confirmed rights",
-            "publication_allowed": True,
+            "publication_allowed": False,
             "training_allowed": False,
-            "status": "approved",
+            "status": "unreviewed",
         },
     })
     assert asset.status_code == 200
+    rights = client.patch(f"/assets/{asset.json()['id']}/approval", json={
+        "decision": "approved", "rights_reviewed": True, "publication_allowed": True,
+    })
+    assert rights.status_code == 200
 
     captured = {}
     def fake_assemble(clips, output_path, subtitle_path, **kwargs):
