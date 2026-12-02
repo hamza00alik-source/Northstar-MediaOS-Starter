@@ -9,6 +9,11 @@ class SceneVisualPlan(BaseModel):
     prompt: str
     negative_prompt: str
     continuity_notes: str
+    framing: str
+    lens: str
+    camera_movement: str
+    transition_in: str
+    transition_out: str
 
 
 class VisualPlan(BaseModel):
@@ -41,12 +46,24 @@ def build_visual_plan(draft: StoryDraft, visual_style: str = DEFAULT_STYLE) -> V
         "Do not depict unsupported origin, health, purity, sustainability or quality claims.",
     ]
     scenes = []
-    for shot in draft.storyboard:
+    scene_count = len(draft.storyboard)
+    for index, shot in enumerate(draft.storyboard):
+        if scene_count == 1 or index == scene_count - 1:
+            framing, lens, movement = "premium product hero close-up", "50mm", "slow controlled push-in"
+        elif index == 0:
+            framing, lens, movement = "wide establishing composition", "24mm", "slow cinematic dolly-in"
+        else:
+            framing, lens, movement = "tactile material detail close-up", "85mm macro", "gentle lateral slider move"
+        transition_in = "fade from black" if index == 0 else "clean match cut"
+        transition_out = "fade to black" if index == scene_count - 1 else "motivated hard cut"
         prompt = (
             f"{style} Scene {shot.shot_number}: {shot.visual_prompt}. "
             f"Story context: {draft.title}. Source fact: {draft.source_fact}. "
+            f"Framing: {framing}. Lens character: {lens}. "
+            f"Camera movement: {movement}. "
             "Create one clear cinematic composition with a single visual focal point. "
-            "Maintain continuity with the other scenes."
+            "Maintain the same product identity, scale, material appearance, lighting direction "
+            "and restrained color grade across every shot. Do not render written words."
         )
         scenes.append(SceneVisualPlan(
             shot_number=shot.shot_number,
@@ -54,9 +71,15 @@ def build_visual_plan(draft: StoryDraft, visual_style: str = DEFAULT_STYLE) -> V
             prompt=prompt,
             negative_prompt=(
                 "invented text, misspelled labels, fake certification marks, "
-                "unverified claims, distorted objects, duplicate products, watermark, logo"
+                "unverified claims, distorted objects, duplicate products, watermark, logo, "
+                "flicker, unstable geometry, inconsistent product appearance"
             ),
             continuity_notes="; ".join(bible[:2]),
+            framing=framing,
+            lens=lens,
+            camera_movement=movement,
+            transition_in=transition_in,
+            transition_out=transition_out,
         ))
     return VisualPlan(
         story_draft_id=str(draft.id),
