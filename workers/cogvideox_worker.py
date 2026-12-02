@@ -58,8 +58,8 @@ def validate_request(message: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
         raise ValueError("invalid_request_id")
     if request.get("model_id") != MODEL_ID:
         raise ValueError("unsupported_model")
-    if not isinstance(request.get("model_revision"), str) or not request["model_revision"].strip():
-        raise ValueError("model_revision_required")
+    if not isinstance(request.get("model_revision"), str) or not re.fullmatch(r"[0-9a-fA-F]{40}", request["model_revision"]):
+        raise ValueError("model_revision_must_be_immutable_40_character_commit")
     if request.get("modality") != "text_to_video":
         raise ValueError("unsupported_modality")
     prompt = request.get("prompt")
