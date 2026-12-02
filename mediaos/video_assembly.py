@@ -70,6 +70,8 @@ def assemble_video_clips(
     fills the canvas and center-crops excess edges. Audio is deliberately
     removed in this silent-scene workflow.
     """
+    if not 0.0 <= audio_volume <= 2.0:
+        raise VideoAssemblyError("audio_volume must be between 0 and 2.")
     if not clip_paths:
         raise VideoAssemblyError("At least one completed video clip is required.")
     if width < 2 or height < 2 or width % 2 or height % 2:
@@ -78,8 +80,6 @@ def assemble_video_clips(
         raise VideoAssemblyError("Output frame rate must be between 1 and 60.")
     if fit_mode not in {"contain", "cover"}:
         raise VideoAssemblyError("fit_mode must be 'contain' or 'cover'.")
-    if not 0.0 <= audio_volume <= 2.0:
-        raise VideoAssemblyError("audio_volume must be between 0 and 2.")
     ffmpeg = shutil.which(ffmpeg_bin)
     if not ffmpeg:
         raise VideoAssemblyError("FFmpeg is not installed or not available on PATH.")
