@@ -319,3 +319,46 @@ Next, investigate architecture and context-length choices under the same
 source-held-out protocol, then evaluate actual paired generations with human
 ratings. Corpus expansion remains blocked until the user explicitly approves
 additional training sources.
+
+
+
+## Context-length sweep: measured result (2026-12-02)
+
+The 45-run context-length experiment completed successfully in GitHub Actions:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46851148351
+The repository test workflow on the same commit also passed:
+https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/actions/runs/46851148375
+
+Protocol: three held-out-source folds × five seeds (42–46) × three context
+lengths (64, 128, 192) = 45 CPU runs. Each run used learning rate 0.002,
+600 training steps and batch size 4. The same three owner-approved,
+hash-verified documents were used. Two sources supplied deterministic 90/10
+training/validation segments; the third remained untouched for evaluation.
+
+| Context length | Runs | Mean neural nats/byte | Mean bigram nats/byte | Mean gap | Neural wins |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 15 | 2.532531 | 2.620465 | -0.087934 | 14/15 |
+| 128 | 15 | 2.616552 | 2.620465 | -0.003913 | 9/15 |
+| 192 | 15 | 2.632397 | 2.620465 | +0.011932 | 5/15 |
+
+Context length 64 is the strongest candidate in this controlled sweep. It
+beats the training-only bigram baseline by 0.087934 nats/byte on average and
+wins in 14 of 15 fold/seed runs. Longer contexts did not help under this
+small-data, fixed-compute setup. This is evidence to investigate 64 further,
+not proof that short context is universally better or that the model has
+useful general language ability.
+
+The 45-run JSON/CSV result artifact is retained until 2027-01-01:
+https://api.github.com/repos/hamza00alik-source/Northstar-MediaOS-Starter/actions/artifacts/15589634089
+
+Decision: keep the architecture and training defaults unchanged for now.
+Use context length 64 as the leading experimental candidate for the next
+generation-quality evaluation. Do not promote it to production or claim
+customer-facing capability until paired outputs receive human ratings and
+the advantage survives further independent checks. Training data remains
+limited to the same three approved documents; no new source was added.
+
+Next research gate: evaluate paired generations from the context-64 candidate
+against the bigram baseline using the existing human-review rubric, then
+investigate whether a compact subword tokenizer improves sample efficiency
+without changing the approved corpus.
