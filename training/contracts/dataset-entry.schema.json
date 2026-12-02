@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://northstar.invalid/schemas/training-dataset-entry.schema.json",
+  "title": "Northstar Training Dataset Entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "media_type", "path", "caption", "rights_status", "training_allowed", "sha256"],
+  "properties": {
+    "asset_id": { "type": "string", "minLength": 1 },
+    "media_type": { "enum": ["image", "video"] },
+    "path": { "type": "string", "minLength": 1 },
+    "caption": { "type": "string", "minLength": 1 },
+    "rights_status": { "const": "approved" },
+    "training_allowed": { "const": true },
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+  }
+}
