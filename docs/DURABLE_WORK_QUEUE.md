@@ -20,3 +20,13 @@ The queue is local SQLite storage today. Its interface is intentionally provider
 ## Tests
 
 `tests/test_durable_work_queue.py` covers idempotent enqueue, persistence across repository restart, atomic claiming, completion, retry exhaustion, expired lease recovery and invalid transitions.
+
+
+## Lease fencing
+
+Each claim now receives a fresh random claim token. Completion and failure operations
+must present that token, and the repository checks it inside a write transaction.
+If a lease expires and another worker reclaims the task, the earlier worker's token
+is stale and cannot overwrite the newer worker's result. This protects queue state
+from late workers; it cannot undo external side effects already started by a stale
+worker, so handlers must still use idempotent external operations where supported.
