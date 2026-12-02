@@ -154,10 +154,11 @@ class ProductionRun(BaseModel):
 class TaskRecord(BaseModel):
     """Durable provider-independent work item; execution is performed by a future worker."""
     id: UUID = Field(default_factory=uuid4)
-    task_type: str
+    task_type: str = Field(min_length=1)
     payload: dict = Field(default_factory=dict)
     status: str = "queued"
-    idempotency_key: str
+    idempotency_key: str = Field(min_length=1)
+    claim_token: Optional[UUID] = None
     attempts: int = 0
     max_attempts: int = Field(default=3, ge=1, le=20)
     available_at: datetime = Field(default_factory=now_utc)
