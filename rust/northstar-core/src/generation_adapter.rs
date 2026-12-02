@@ -118,6 +118,39 @@ pub trait GenerationAdapter {
     }
 }
 
+/// Validates a worker response against the request that was submitted.
+/// Callers must still verify the output path is inside their configured
+/// artifact directory and independently hash/inspect the resulting file.
+pub fn validate_worker_response(
+    response: &WorkerResponse,
+    expected_request_id: &str,
+) -> Result<(), AdapterError> {
+    match response {
+        WorkerResponse::Accepted { protocol_version, request_id, .. } => {
+            if *protocol_version != 1 { return Err(AdapterError::UnsupportedProtocol); }
+            if request_id != expected_request_id { return Err(AdapterError::InvalidResponse); }
+            Ok(())
+        }
+        WorkerResponse::Completed { protocol_version, receipt, output_path } => {
+            if *protocol_version != 1 { return Err(AdapterError::UnsupportedProtocol); }
+            receipt.validate()?;
+            if receipt.request_id != expected_request_id || output_path.trim().is_empty() {
+                return Err(AdapterError::InvalidResponse);
+            }
+            Ok(())
+        }
+        WorkerResponse::Failed { protocol_version, request_id, .. } => {
+            if *protocol_version != 1 { return Err(AdapterError::UnsupportedProtocol); }
+            if request_id != expected_request_id { return Err(AdapterError::InvalidResponse); }
+            Ok(())
+        }
+        WorkerResponse::Pong { protocol_version, .. } => {
+            if *protocol_version != 1 { return Err(AdapterError::UnsupportedProtocol); }
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +241,66 @@ mod tests {
         p.external_generation_confirmed = true;
         p.cost_approved = true;
         assert_eq!(adapter().validate_request(&request(), &p), Err(AdapterError::RuntimeMismatch));
+    }
+
+
+    #[test]
+    fn completed_response_must_match_request_and_have_valid_receipt() {
+        let response = WorkerResponse::Completed {
+            protocol_version: 1,
+            receipt: GenerationReceipt {
+                schema_version: 1,
+                request_id: "r1".into(),
+                model_id: "cogvideox-2b".into(),
+                model_revision: "0123456789abcdef0123456789abcdef01234567".into(),
+                output_sha256: "a".repeat(64),
+                output_bytes: 100,
+                duration_seconds: 6,
+                width: 720,
+                height: 480,
+                fps: 8,
+                runtime: RuntimeKind::Local,
+                publication_allowed: false,
+                training_allowed: false,
+            },
+            output_path: "./out.mp4".into(),
+        };
+        assert!(validate_worker_response(&response, "r1").is_ok());
+        assert_eq!(validate_worker_response(&response, "r2"), Err(AdapterError::InvalidResponse));
+    }
+
+    #[test]
+    fn completed_response_rejects_bad_digest() {
+        let response = WorkerResponse::Completed {
+            protocol_version: 1,
+            receipt: GenerationReceipt {
+                schema_version: 1,
+                request_id: "r1".into(),
+                model_id: "cogvideox-2b".into(),
+                model_revision: "rev".into(),
+                output_sha256: "bad".into(),
+                output_bytes: 100,
+                duration_seconds: 6,
+                width: 720,
+                height: 480,
+                fps: 8,
+                runtime: RuntimeKind::Local,
+                publication_allowed: false,
+                training_allowed: false,
+            },
+            output_path: "./out.mp4".into(),
+        };
+        assert_eq!(validate_worker_response(&response, "r1"), Err(AdapterError::Generation(GenerationError::InvalidDigest)));
+    }
+
+    #[test]
+    fn response_protocol_version_is_enforced() {
+        let response = WorkerResponse::Accepted {
+            protocol_version: 2,
+            request_id: "r1".into(),
+            worker_id: "w1".into(),
+        };
+        assert_eq!(validate_worker_response(&response, "r1"), Err(AdapterError::UnsupportedProtocol));
     }
 
     #[test]
