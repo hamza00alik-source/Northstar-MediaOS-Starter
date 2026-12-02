@@ -1,0 +1,40 @@
+name: Northstar CPU-only video sample
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - ".github/workflows/cpu-video-sample.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install CPU media tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Build and render through durable CPU queue
+        working-directory: rust/northstar-core
+        run: cargo run --release --example cpu_queue_sample -- ../../northstar-artifacts
+      - name: Verify playable MP4 and metadata
+        working-directory: .
+        run: |
+          VIDEO="northstar-artifacts/pink-salt/cpu-queue-sample.mp4"
+          test -s "$VIDEO"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json "$VIDEO" | tee northstar-artifacts/video-probe.json
+          ffmpeg -v error -i "$VIDEO" -f null -
+          sha256sum "$VIDEO" | tee northstar-artifacts/video-sha256.txt
+      - name: Upload CPU-only video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-cpu-pink-salt-sample
+          path: northstar-artifacts/
+          if-no-files-found: error
+          retention-days: 14
