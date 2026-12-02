@@ -292,6 +292,14 @@ mod tests {
         let retry=q.retry_failed(t.id,2).unwrap(); assert_eq!(retry.max_attempts,3);
         assert_eq!(q.events(t.id).unwrap().last().unwrap().event_type,"manual_retry");
     }
+    #[test] fn typed_claim_does_not_steal_other_task_types() {
+        let (_dir,mut q)=repo();
+        let a=q.enqueue(&TaskRecord::new("other.worker","other:1",Value::Null)).unwrap();
+        let b=q.enqueue(&TaskRecord::new("production.cpu_render","cpu:1",Value::Null)).unwrap();
+        let claimed=q.claim_type("production.cpu_render",60).unwrap().unwrap();
+        assert_eq!(claimed.id,b.id);
+        assert_eq!(q.get(a.id).unwrap().unwrap().status,"queued");
+    }
     #[test] fn opens_legacy_python_schema_without_migration() {
         let (_dir,mut q)=repo();
         let t=TaskRecord::new("legacy","legacy:1",Value::Null);
