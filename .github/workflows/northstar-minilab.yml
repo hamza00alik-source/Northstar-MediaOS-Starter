@@ -25,10 +25,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust core and MiniLab tests (CPU only)
         working-directory: rust/northstar-core
-        run: cargo test --locked --all-targets
+        run: cargo test --all-targets
       - name: Train Northstar Motion Classifier from scratch (CPU only)
         working-directory: rust/northstar-core
-        run: cargo run --release --locked --example train_motion_model -- artifacts/northstar_motion_v0_1.json
+        run: cargo run --release --example train_motion_model -- artifacts/northstar_motion_v0_1.json
       - name: Upload trained checkpoint and evaluation report
         uses: actions/upload-artifact@v4
         with:
