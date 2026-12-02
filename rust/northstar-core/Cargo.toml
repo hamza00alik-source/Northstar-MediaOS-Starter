@@ -1,0 +1,11 @@
+[package]
+name = "northstar-core"
+version = "0.1.0"
+edition = "2021"
+description = "Rust-native domain core for Northstar MediaOS"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
