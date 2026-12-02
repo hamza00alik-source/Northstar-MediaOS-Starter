@@ -166,6 +166,36 @@ class Repository:
             connection.commit()
         return task
 
+    def extend_task_lease(self, task_id: UUID, claim_token: UUID,
+                          lease_seconds: int = 300) -> TaskRecord:
+        """Renew a live task lease only while the caller still owns it."""
+        from datetime import timedelta
+        if lease_seconds < 1 or lease_seconds > 86400:
+            raise ValueError("lease_seconds must be between 1 and 86400")
+        now = now_utc()
+        lease_end = now + timedelta(seconds=lease_seconds)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT payload FROM work_tasks WHERE id=?", (str(task_id),)).fetchone()
+            task = TaskRecord.model_validate_json(row[0]) if row else None
+            if (not task or task.status != "running"
+                    or task.claim_token != claim_token
+                    or not task.locked_until or task.locked_until <= now):
+                connection.rollback()
+                raise ValueError("Cannot renew a missing, expired or foreign task lease")
+            task.locked_until = lease_end
+            task.updated_at = now
+            connection.execute(
+                "UPDATE work_tasks SET locked_until=?,payload=? WHERE id=?",
+                (lease_end.isoformat(), task.model_dump_json(), str(task.id)))
+            self._insert_task_event(connection, TaskEvent(
+                task_id=task.id, event_type="lease_renewed",
+                from_status="running", to_status="running",
+                note=f"Worker renewed lease for {lease_seconds} seconds"))
+            connection.commit()
+        return task
+
     def complete_task(self, task_id: UUID, claim_token: UUID,
                       result: dict | None = None) -> TaskRecord:
         """Complete only when the caller still owns the current lease."""
