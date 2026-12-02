@@ -136,6 +136,15 @@ def test_real_agnes_http_adapter_completes_local_narrated_workflow(tmp_path, mon
         assert asset["approval"] == "pending"
         assert asset["provenance"]["publication_allowed"] is False
         assert asset["provenance"]["training_allowed"] is False
+        assert asset["quality_status"] == "unavailable"
+        assert asset["video_metadata"] == {}
+
+        # Technical QA must pass before a human rights decision can be recorded.
+        qa_blocked = client.patch(f"/assets/{asset['id']}/approval", json={
+            "decision": "approved", "rights_reviewed": True, "publication_allowed": True
+        })
+        assert qa_blocked.status_code == 409
+        assert "FFprobe technical QA" in qa_blocked.json()["detail"]
 
         # The workflow cannot advance until a separate human rights approval.
         blocked = client.post(f"/orchestration/runs/{run_data['id']}/advance")
