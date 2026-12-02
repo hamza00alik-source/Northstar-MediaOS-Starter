@@ -23,3 +23,18 @@ Model/licence registry, benchmark suite, training-permitted dataset curation, re
 
 ## Milestone 5 — Proprietary advantage
 Product/style adapters, motion and camera-control experiments, private model serving. Foundation-model feasibility only after data, compute, talent and funding gates are met.
+
+
+## Milestone 1D — BusinessOS foundation (in progress)
+
+The first BusinessOS slice is implemented: customer and lead records, validated
+lead-stage transitions, won-lead conversion, internal task tracking, quotation
+drafts, invoice drafts and audit events. These records use the same local
+SQLite repository and FastAPI control plane. New quotations and invoices are
+draft-only; no message sending, contract execution, invoice issuance, payment
+or money movement is implemented.
+
+Next: opportunity/activity history, support tickets, delivery/supplier
+milestones, finance ledger and management reporting. See
+`docs/BUSINESS_OS_BLUEPRINT.md` for the full company architecture, agent
+responsibilities, autonomy policy and capability gaps.
