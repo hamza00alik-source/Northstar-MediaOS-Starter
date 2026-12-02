@@ -11,6 +11,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let payload=json!({
         "output_path":"pink-salt/cpu-queue-sample.mp4",
         "width":640,"height":960,"fps":24,
+        "narration_text":"From Pakistan's Salt Range, pink rock salt begins beneath the earth. Natural bands of colour reveal the story held in every crystal.",
+        "narration_voice":"en-us",
+        "narration_speed":175,
         "scenes":[
             {"title":"Beneath Pakistan's Salt Range","eyebrow":"NORTHSTAR STUDIOS","duration_seconds":4,"start_rgb":[18,12,22],"end_rgb":[94,48,61],"seed":101},
             {"title":"A spectrum in the stone","eyebrow":"NATURAL MINERAL COLOURS","duration_seconds":4,"start_rgb":[42,25,32],"end_rgb":[190,116,130],"seed":202},
