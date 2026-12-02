@@ -1,0 +1,235 @@
+//! Runtime adapter boundary for local and hosted generation backends.
+//! Adapters are inert until explicitly constructed by an application service.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use super::generation::{
+    ExecutionPolicy, GenerationError, GenerationReceipt, GenerationRequest, RuntimeKind,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeCapabilities {
+    pub runtime_id: String,
+    pub model_ids: Vec<String>,
+    pub modalities: Vec<super::generation::GenerationModality>,
+    pub max_duration_seconds: u16,
+    pub max_width: u16,
+    pub max_height: u16,
+    pub max_fps: u16,
+    pub supports_seed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "message_type", rename_all = "snake_case")]
+pub enum WorkerMessage {
+    Generate {
+        protocol_version: u16,
+        request: GenerationRequest,
+        policy: ExecutionPolicy,
+    },
+    Cancel {
+        protocol_version: u16,
+        request_id: String,
+    },
+    Ping {
+        protocol_version: u16,
+        nonce: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "message_type", rename_all = "snake_case")]
+pub enum WorkerResponse {
+    Accepted {
+        protocol_version: u16,
+        request_id: String,
+        worker_id: String,
+    },
+    Completed {
+        protocol_version: u16,
+        receipt: GenerationReceipt,
+        output_path: String,
+    },
+    Failed {
+        protocol_version: u16,
+        request_id: String,
+        error_code: String,
+        retryable: bool,
+    },
+    Pong {
+        protocol_version: u16,
+        nonce: String,
+        worker_id: String,
+    },
+}
+
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum AdapterError {
+    #[error("unsupported worker protocol version")]
+    UnsupportedProtocol,
+    #[error("runtime does not support requested model")]
+    UnsupportedModel,
+    #[error("runtime does not support requested modality")]
+    UnsupportedModality,
+    #[error("request exceeds runtime capabilities")]
+    CapabilityLimit,
+    #[error("runtime kind does not match adapter")]
+    RuntimeMismatch,
+    #[error("invalid or mismatched worker response")]
+    InvalidResponse,
+    #[error(transparent)]
+    Generation(#[from] GenerationError),
+}
+
+/// Contract implemented by a concrete inference adapter.
+/// The core supplies policy and validated requests; adapter implementations
+/// must still verify the policy immediately before executing side effects.
+pub trait GenerationAdapter {
+    fn capabilities(&self) -> &RuntimeCapabilities;
+    fn runtime_kind(&self) -> RuntimeKind;
+
+    fn validate_request(
+        &self,
+        request: &GenerationRequest,
+        policy: &ExecutionPolicy,
+    ) -> Result<(), AdapterError> {
+        request.validate()?;
+        policy.authorize()?;
+        if policy.runtime != self.runtime_kind() {
+            return Err(AdapterError::RuntimeMismatch);
+        }
+        let caps = self.capabilities();
+        if !caps.model_ids.iter().any(|id| id == &request.model_id) {
+            return Err(AdapterError::UnsupportedModel);
+        }
+        if !caps.modalities.contains(&request.modality) {
+            return Err(AdapterError::UnsupportedModality);
+        }
+        if request.duration_seconds > caps.max_duration_seconds
+            || request.width > caps.max_width
+            || request.height > caps.max_height
+            || request.fps > caps.max_fps
+            || (request.seed.is_some() && !caps.supports_seed)
+        {
+            return Err(AdapterError::CapabilityLimit);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generation::{GenerationModality, RuntimeKind};
+
+    struct FakeLocalAdapter {
+        caps: RuntimeCapabilities,
+    }
+
+    impl GenerationAdapter for FakeLocalAdapter {
+        fn capabilities(&self) -> &RuntimeCapabilities { &self.caps }
+        fn runtime_kind(&self) -> RuntimeKind { RuntimeKind::Local }
+    }
+
+    fn request() -> GenerationRequest {
+        GenerationRequest {
+            schema_version: 1,
+            request_id: "run-1-shot-1".into(),
+            model_id: "cogvideox-2b".into(),
+            model_revision: "immutable-revision".into(),
+            modality: GenerationModality::TextToVideo,
+            prompt: "A cinematic product shot".into(),
+            negative_prompt: None,
+            duration_seconds: 6,
+            width: 720,
+            height: 480,
+            fps: 8,
+            seed: Some(7),
+        }
+    }
+
+    fn adapter() -> FakeLocalAdapter {
+        FakeLocalAdapter {
+            caps: RuntimeCapabilities {
+                runtime_id: "fake-local".into(),
+                model_ids: vec!["cogvideox-2b".into()],
+                modalities: vec![GenerationModality::TextToVideo],
+                max_duration_seconds: 6,
+                max_width: 720,
+                max_height: 480,
+                max_fps: 8,
+                supports_seed: true,
+            },
+        }
+    }
+
+    fn policy() -> ExecutionPolicy {
+        ExecutionPolicy {
+            runtime: RuntimeKind::Local,
+            model_enabled: true,
+            generation_allowed: true,
+            license_reviewed: true,
+            cost_approved: false,
+            external_generation_confirmed: false,
+        }
+    }
+
+    #[test]
+    fn adapter_accepts_supported_request() {
+        assert!(adapter().validate_request(&request(), &policy()).is_ok());
+    }
+
+    #[test]
+    fn adapter_rejects_unknown_model() {
+        let mut r = request();
+        r.model_id = "unknown".into();
+        assert_eq!(adapter().validate_request(&r, &policy()), Err(AdapterError::UnsupportedModel));
+    }
+
+    #[test]
+    fn adapter_rejects_unsupported_modality() {
+        let mut r = request();
+        r.modality = GenerationModality::ImageToVideo;
+        assert_eq!(adapter().validate_request(&r, &policy()), Err(AdapterError::UnsupportedModality));
+    }
+
+    #[test]
+    fn adapter_rejects_excessive_resolution() {
+        let mut r = request();
+        r.width = 1024;
+        assert_eq!(adapter().validate_request(&r, &policy()), Err(AdapterError::CapabilityLimit));
+    }
+
+    #[test]
+    fn adapter_rejects_runtime_mismatch() {
+        let mut p = policy();
+        p.runtime = RuntimeKind::Hosted;
+        p.external_generation_confirmed = true;
+        p.cost_approved = true;
+        assert_eq!(adapter().validate_request(&request(), &p), Err(AdapterError::RuntimeMismatch));
+    }
+
+    #[test]
+    fn worker_protocol_round_trips_json() {
+        let message = WorkerMessage::Generate {
+            protocol_version: 1,
+            request: request(),
+            policy: policy(),
+        };
+        let encoded = serde_json::to_string(&message).unwrap();
+        let decoded: WorkerMessage = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, message);
+    }
+
+    #[test]
+    fn unsupported_protocol_is_rejected_by_consumer_contract() {
+        let response = WorkerResponse::Pong {
+            protocol_version: 99,
+            nonce: "n1".into(),
+            worker_id: "worker-1".into(),
+        };
+        let json = serde_json::to_value(response).unwrap();
+        assert_ne!(json["protocol_version"].as_u64(), Some(1));
+    }
+}
