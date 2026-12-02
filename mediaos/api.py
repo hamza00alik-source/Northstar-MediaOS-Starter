@@ -813,6 +813,8 @@ def decide_asset(asset_id: UUID, decision: AssetApprovalRequest):
     if decision.decision not in {ApprovalState.APPROVED, ApprovalState.REJECTED}:
         raise HTTPException(status_code=422, detail="Decision must be approved or rejected")
     if decision.decision == ApprovalState.APPROVED:
+        if asset.asset_type == "video_file" and asset.quality_status != "passed":
+            raise HTTPException(status_code=409, detail="Video must pass FFprobe technical QA before rights approval can be recorded.")
         if not decision.rights_reviewed or not decision.publication_allowed:
             raise HTTPException(status_code=409, detail="Publication approval requires an explicit rights review and publication permission")
         asset.provenance.status = RightsStatus.APPROVED
