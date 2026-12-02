@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://northstar.invalid/schemas/model-artifact.schema.json",
+  "title": "Northstar Model Artifact Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "artifact_id",
+    "model_family",
+    "modality",
+    "artifact_format",
+    "base_model_id",
+    "base_model_revision",
+    "training_method",
+    "dataset_version",
+    "license",
+    "training_rights",
+    "sha256",
+    "created_at"
+  ],
+  "properties": {
+    "artifact_id": { "type": "string", "minLength": 1 },
+    "model_family": { "type": "string", "minLength": 1 },
+    "modality": { "enum": ["image", "video", "text", "audio", "multimodal"] },
+    "artifact_format": { "enum": ["safetensors", "onnx", "gguf", "pytorch", "other"] },
+    "base_model_id": { "type": "string", "minLength": 1 },
+    "base_model_revision": { "type": "string", "minLength": 1 },
+    "training_method": { "enum": ["lora", "adapter", "full_finetune", "distillation", "other"] },
+    "dataset_version": { "type": "string", "minLength": 1 },
+    "license": { "type": "string", "minLength": 1 },
+    "training_rights": { "const": "approved" },
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "evaluation_report": { "type": ["string", "null"] },
+    "notes": { "type": "string" }
+  }
+}
