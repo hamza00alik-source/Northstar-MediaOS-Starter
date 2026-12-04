@@ -35,6 +35,12 @@ pub enum WorkerError {
     InvalidAspectRatio,
     #[error("asset bytes are missing or fail SHA-256 verification: {0}")]
     AssetDigestMismatch(String),
+    #[error("Agnes reference mode accepts at most five reference images")]
+    TooManyHostedReferences,
+    #[error("a required reference asset has no public HTTPS URL: {0}")]
+    MissingPublicReference(String),
+    #[error("reference URL is not a safe public HTTPS image URL: {0}")]
+    UnsafePublicReference(String),
 }
 
 
