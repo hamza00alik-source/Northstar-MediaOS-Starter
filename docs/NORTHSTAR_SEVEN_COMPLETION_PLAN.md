@@ -100,15 +100,21 @@ thermal behavior. Device-specific claims must be tested, not inferred.
 **Foundation present:** responsive installable PWA, browser-local project storage,
 character and shot planning, offline app shell, and JSON export/import.
 
-**Not complete:** authenticated cross-device synchronization, reference-image
-storage, model management, generation controls, and integrated Rust worker
-dashboard. GitHub Pages can host the static app but is not a private sync
-database.
+**New implementation:** the PWA now creates a passphrase-protected AES-256-GCM
+backup of the complete project and locally stored character reference images.
+PBKDF2-SHA256 derives the encryption key; restore verifies image SHA-256 hashes
+before replacing the local project. This enables private manual transfer between
+independent devices without a shared account or cloud service.
 
-**Completion gate:** independent phone and Windows installs, encrypted/authenticated
-sync service with conflict handling, explicit backup/export, and a test proving
-that edits on either device converge without requiring the devices to be
-connected to one another.
+**Not complete:** automatic authenticated synchronization, conflict resolution,
+model management, generation controls, and integrated Rust worker dashboard.
+GitHub Pages can host the static app but is not a private sync database.
+
+**Completion gate:** independent phone and Windows installs, a real browser test
+of encrypted backup/restore on both, then an authenticated sync service with
+conflict handling and a test proving edits converge without the devices being
+connected to one another. The encrypted file still requires the user to transfer
+it and keep its passphrase.
 
 ## Delivery rule
 
@@ -125,3 +131,17 @@ hardware, rights and measurable tests exist.
   `longform`, `longform_assembly`, `shot_pipeline` and `shot_worker` modules.
 - New sampled-frame visual inspection: `mediaos/video_inspection.py`.
 - PWA constraints: see [app README](../app/README.md).
+
+
+## Encrypted portable backup — manual acceptance test
+
+1. Open the Studio PWA over HTTPS on device A and create a project with at least one character reference image.
+2. Select **Encrypted backup** and set a unique passphrase of at least 12 characters.
+3. Confirm the downloaded file is named with `-encrypted-backup.json`; inspect only the envelope metadata, not any plaintext project or image content.
+4. Transfer the file to device B using the user's chosen private transfer method.
+5. On device B, open Studio, choose **Import**, select the encrypted backup, and enter the same passphrase.
+6. Confirm the project, characters and reference images appear. Confirm the restore message reports checksum verification.
+7. Repeat with a wrong passphrase and a modified backup file; both must fail without replacing the current project.
+8. Repeat on a Windows browser. Record browser/OS versions and results before marking the feature device-verified.
+
+Security notes: the backup passphrase is never stored by the app; a lost passphrase cannot be recovered. The file itself is encrypted with AES-GCM. This does not provide remote sync, account recovery, or protection after a device is already compromised.
