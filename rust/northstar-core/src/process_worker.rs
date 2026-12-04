@@ -1,0 +1,272 @@
+//! Opt-in, local process adapter for trusted inference worker executables.
+//! Uses a JSON-lines-style one-shot contract over stdin/stdout; never invokes a shell.
+//! This is an execution transport, not a model implementation.
+use crate::generation::{ExecutionPolicy, GenerationReceipt, GenerationRequest, RuntimeKind};
+use crate::generation_adapter::{
+    validate_worker_response, verify_output_artifact, AdapterError, GenerationAdapter,
+    RuntimeCapabilities, VerifiedArtifact, WorkerMessage, WorkerResponse,
+};
+use serde::Serialize;
+use std::{
+    ffi::OsString,
+    fs,
+    io::{Read, Write},
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+use thiserror::Error;
+
+const PROTOCOL_VERSION: u16 = 1;
+const MAX_INPUT_BYTES: usize = 64 * 1024;
+const MAX_STDOUT_BYTES: u64 = 64 * 1024;
+const MAX_STDERR_BYTES: u64 = 16 * 1024;
+
+#[derive(Debug, Error)]
+pub enum ProcessWorkerError {
+    #[error("invalid worker configuration: {0}")]
+    Configuration(String),
+    #[error("adapter rejected the request: {0}")]
+    Adapter(#[from] AdapterError),
+    #[error("worker process could not start: {0}")]
+    Spawn(String),
+    #[error("worker process timed out")]
+    Timeout,
+    #[error("worker process exited unsuccessfully: {0}")]
+    Exit(String),
+    #[error("worker output exceeded the configured protocol limit")]
+    OutputTooLarge,
+    #[error("worker protocol response is invalid: {0}")]
+    Protocol(String),
+    #[error("worker reported failure ({code}): retryable={retryable}")]
+    WorkerFailed { code: String, retryable: bool },
+    #[error("worker output path is not a safe relative path")]
+    UnsafeOutputPath,
+    #[error("worker receipt does not describe the submitted request")]
+    ReceiptMismatch,
+    #[error("worker I/O thread failed: {0}")]
+    Thread(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalProcessWorker {
+    /// Absolute path to a trusted, operator-installed executable. Never sourced from a job.
+    pub executable: PathBuf,
+    /// Fixed arguments supplied by the operator, not by the generation request.
+    pub args: Vec<OsString>,
+    /// Existing, trusted working directory.
+    pub working_directory: PathBuf,
+    /// Hard wall-clock limit for the whole worker process.
+    pub timeout: Duration,
+    pub capabilities: RuntimeCapabilities,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessWorkerResult {
+    pub receipt: GenerationReceipt,
+    pub artifact: VerifiedArtifact,
+    pub worker_id: String,
+}
+
+struct ProcessAdapter<'a>(&'a RuntimeCapabilities);
+impl GenerationAdapter for ProcessAdapter<'_> {
+    fn capabilities(&self) -> &RuntimeCapabilities { self.0 }
+    fn runtime_kind(&self) -> RuntimeKind { RuntimeKind::Local }
+}
+
+#[derive(Serialize)]
+struct GenerateEnvelope<'a> {
+    message_type: &'static str,
+    protocol_version: u16,
+    request: &'a GenerationRequest,
+    policy: &'a ExecutionPolicy,
+}
+
+fn read_capped<R: Read>(mut reader: R, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(limit + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
+    let path = Path::new(value);
+    if value.trim().is_empty()
+        || path.is_absolute()
+        || path.components().any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err(ProcessWorkerError::UnsafeOutputPath);
+    }
+    Ok(path.to_path_buf())
+}
+
+impl LocalProcessWorker {
+    fn validate_configuration(&self) -> Result<(PathBuf, PathBuf), ProcessWorkerError> {
+        if self.timeout.is_zero() || self.timeout > Duration::from_secs(24 * 60 * 60) {
+            return Err(ProcessWorkerError::Configuration("timeout must be between 1 millisecond and 24 hours".into()));
+        }
+        let executable = self.executable.canonicalize()
+            .map_err(|e| ProcessWorkerError::Configuration(format!("executable: {e}")))?;
+        let metadata = fs::metadata(&executable)
+            .map_err(|e| ProcessWorkerError::Configuration(format!("executable metadata: {e}")))?;
+        if !metadata.is_file() {
+            return Err(ProcessWorkerError::Configuration("executable must be a regular file".into()));
+        }
+        if !self.executable.is_absolute() {
+            return Err(ProcessWorkerError::Configuration("executable path must be absolute".into()));
+        }
+        let working = self.working_directory.canonicalize()
+            .map_err(|e| ProcessWorkerError::Configuration(format!("working directory: {e}")))?;
+        if !working.is_dir() {
+            return Err(ProcessWorkerError::Configuration("working directory must be a directory".into()));
+        }
+        if self.capabilities.runtime_id.trim().is_empty() {
+            return Err(ProcessWorkerError::Configuration("runtime_id must not be empty".into()));
+        }
+        Ok((executable, working))
+    }
+
+    /// Run one local request. The child receives a single JSON object on stdin and
+    /// must write exactly one WorkerResponse JSON object to stdout. Diagnostics go
+    /// to stderr. The output path in a Completed response is relative to artifact_root.
+    pub fn execute(
+        &self,
+        request: &GenerationRequest,
+        policy: &ExecutionPolicy,
+        artifact_root: &Path,
+    ) -> Result<ProcessWorkerResult, ProcessWorkerError> {
+        ProcessAdapter(&self.capabilities).validate_request(request, policy)?;
+        if policy.runtime != RuntimeKind::Local {
+            return Err(ProcessWorkerError::Configuration("only local runtime is supported".into()));
+        }
+        let (executable, working) = self.validate_configuration()?;
+        let root = artifact_root.canonicalize()
+            .map_err(|e| ProcessWorkerError::Configuration(format!("artifact root: {e}")))?;
+
+        let envelope = GenerateEnvelope {
+            message_type: "generate",
+            protocol_version: PROTOCOL_VERSION,
+            request,
+            policy,
+        };
+        let input = serde_json::to_vec(&envelope)
+            .map_err(|e| ProcessWorkerError::Protocol(e.to_string()))?;
+        if input.len() > MAX_INPUT_BYTES {
+            return Err(ProcessWorkerError::Configuration("serialized request exceeds 64 KiB".into()));
+        }
+
+        let mut command = Command::new(executable);
+        command.args(&self.args)
+            .current_dir(working)
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn()
+            .map_err(|e| ProcessWorkerError::Spawn(e.to_string()))?;
+        let mut stdin = child.stdin.take()
+            .ok_or_else(|| ProcessWorkerError::Spawn("stdin pipe unavailable".into()))?;
+        let mut stdout = child.stdout.take()
+            .ok_or_else(|| ProcessWorkerError::Spawn("stdout pipe unavailable".into()))?;
+        let mut stderr = child.stderr.take()
+            .ok_or_else(|| ProcessWorkerError::Spawn("stderr pipe unavailable".into()))?;
+
+        let writer = thread::spawn(move || -> std::io::Result<()> {
+            stdin.write_all(&input)?;
+            stdin.flush()?;
+            drop(stdin);
+            Ok(())
+        });
+        let out_reader = thread::spawn(move || read_capped(&mut stdout, MAX_STDOUT_BYTES));
+        let err_reader = thread::spawn(move || read_capped(&mut stderr, MAX_STDERR_BYTES));
+
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait().map_err(|e| ProcessWorkerError::Spawn(e.to_string()))? {
+                Some(status) => break status,
+                None if started.elapsed() >= self.timeout => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = writer.join();
+                    let _ = out_reader.join();
+                    let _ = err_reader.join();
+                    return Err(ProcessWorkerError::Timeout);
+                }
+                None => thread::sleep(Duration::from_millis(25)),
+            }
+        };
+
+        writer.join().map_err(|_| ProcessWorkerError::Thread("stdin writer panicked".into()))?
+            .map_err(|e| ProcessWorkerError::Thread(format!("stdin write: {e}")))?;
+        let stdout = out_reader.join()
+            .map_err(|_| ProcessWorkerError::Thread("stdout reader panicked".into()))?
+            .map_err(|e| ProcessWorkerError::Thread(format!("stdout read: {e}")))?;
+        let stderr = err_reader.join()
+            .map_err(|_| ProcessWorkerError::Thread("stderr reader panicked".into()))?
+            .map_err(|e| ProcessWorkerError::Thread(format!("stderr read: {e}")))?;
+        if stdout.len() as u64 > MAX_STDOUT_BYTES || stderr.len() as u64 > MAX_STDERR_BYTES {
+            return Err(ProcessWorkerError::OutputTooLarge);
+        }
+        if !status.success() {
+            return Err(ProcessWorkerError::Exit(String::from_utf8_lossy(&stderr).into_owned()));
+        }
+
+        let response: WorkerResponse = serde_json::from_slice(&stdout)
+            .map_err(|e| ProcessWorkerError::Protocol(e.to_string()))?;
+        validate_worker_response(&response, &request.request_id)?;
+        let (receipt, relative_output, worker_id) = match response {
+            WorkerResponse::Completed { receipt, output_path, .. } => (receipt, output_path, "local-process".to_string()),
+            WorkerResponse::Failed { error_code, retryable, .. } => {
+                return Err(ProcessWorkerError::WorkerFailed { code: error_code, retryable });
+            }
+            _ => return Err(ProcessWorkerError::Protocol("worker must return Completed or Failed".into())),
+        };
+
+        if receipt.runtime != RuntimeKind::Local
+            || receipt.model_id != request.model_id
+            || receipt.model_revision != request.model_revision
+            || receipt.width != request.width
+            || receipt.height != request.height
+            || receipt.fps != request.fps
+            || receipt.request_id != request.request_id
+            || receipt.duration_seconds > f32::from(request.duration_seconds) + 0.5
+        {
+            return Err(ProcessWorkerError::ReceiptMismatch);
+        }
+        let relative = safe_relative_output(&relative_output)?;
+        let output = root.join(relative);
+        let artifact = verify_output_artifact(&root, &output, &receipt)?;
+        Ok(ProcessWorkerResult { receipt, artifact, worker_id })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_absolute_and_traversal_output_paths() {
+        assert!(safe_relative_output("../escape.mp4").is_err());
+        assert!(safe_relative_output("/tmp/escape.mp4").is_err());
+        assert!(safe_relative_output("clips/shot.mp4").is_ok());
+    }
+
+    #[test]
+    fn request_envelope_is_stable_json_protocol() {
+        let request = GenerationRequest {
+            schema_version: 1, request_id: "r-1".into(), model_id: "m".into(),
+            model_revision: "rev".into(), modality: crate::generation::GenerationModality::TextToVideo,
+            prompt: "test".into(), negative_prompt: None, duration_seconds: 2,
+            width: 320, height: 320, fps: 12, seed: Some(1),
+        };
+        let policy = ExecutionPolicy {
+            runtime: RuntimeKind::Local, model_enabled: true, generation_allowed: true,
+            license_reviewed: true, cost_approved: false, external_generation_confirmed: false,
+        };
+        let envelope = GenerateEnvelope { message_type: "generate", protocol_version: 1, request: &request, policy: &policy };
+        let value = serde_json::to_value(envelope).unwrap();
+        assert_eq!(value["message_type"], "generate");
+        assert_eq!(value["protocol_version"], 1);
+        assert_eq!(value["request"]["model_id"], "m");
+    }
+}
