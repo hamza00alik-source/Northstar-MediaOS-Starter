@@ -69,3 +69,26 @@ def test_local_cogvideox_endpoint_rejects_non_loopback_clients():
     with pytest.raises(HTTPException) as error:
         api.generate_local_cogvideox(request, remote)
     assert error.value.status_code == 403
+
+
+def test_registry_allows_generation_but_not_publication_or_training():
+    from mediaos.model_registry import (
+        ModelRegistryError,
+        assert_model_generation_allowed,
+        get_model,
+    )
+
+    model = get_model("cogvideox-2b")
+    assert model is not None
+    assert_model_generation_allowed(
+        model, confirm=True, territory="Pakistan",
+        publication=False, training=False,
+    )
+    with pytest.raises(ModelRegistryError, match="Publication rights"):
+        assert_model_generation_allowed(
+            model, confirm=True, territory="Pakistan", publication=True
+        )
+    with pytest.raises(ModelRegistryError, match="Training use"):
+        assert_model_generation_allowed(
+            model, confirm=True, territory="Pakistan", training=True
+        )
