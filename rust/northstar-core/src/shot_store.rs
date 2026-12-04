@@ -1,0 +1,149 @@
+//! Durable SQLite storage for shot packets and lifecycle state.
+use crate::shot_pipeline::{ShotJob, ShotPacket, ShotJobState};
+use rusqlite::{params, Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error("sqlite: {0}")] Sqlite(#[from] rusqlite::Error),
+    #[error("json: {0}")] Json(#[from] serde_json::Error),
+    #[error("job already exists: {0}")] AlreadyExists(String),
+    #[error("job not found: {0}")] NotFound(String),
+    #[error("concurrent or stale update: {0}")] Conflict(String),
+    #[error("packet and job identifiers do not match")] IdentifierMismatch,
+}
+
+pub fn sha256_bytes(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+pub fn verify_asset_digest(expected: &str, bytes: &[u8]) -> bool {
+    expected.len() == 64
+        && expected.bytes().all(|b| b.is_ascii_hexdigit())
+        && sha256_bytes(bytes) == expected.to_ascii_lowercase()
+}
+
+/// SQLite store. Packets are immutable snapshots; job transitions use
+/// compare-and-swap against the expected previous state.
+pub struct ShotStore { db: Connection }
+
+impl ShotStore {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let db = Connection::open(path)?;
+        db.busy_timeout(std::time::Duration::from_secs(10))?;
+        let store = Self { db };
+        store.initialize()?;
+        Ok(store)
+    }
+
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        let store = Self { db: Connection::open_in_memory()? };
+        store.initialize()?;
+        Ok(store)
+    }
+
+    fn initialize(&self) -> Result<(), StoreError> {
+        self.db.execute_batch("PRAGMA foreign_keys=ON;
+          CREATE TABLE IF NOT EXISTS ns_shot_jobs(
+            job_id TEXT PRIMARY KEY,
+            shot_id TEXT NOT NULL,
+            state TEXT NOT NULL,
+            packet_json TEXT NOT NULL,
+            job_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS ns_shot_jobs_state ON ns_shot_jobs(state,updated_at);")?;
+        Ok(())
+    }
+
+    pub fn create(&mut self, packet: &ShotPacket, job: &ShotJob) -> Result<(), StoreError> {
+        if packet.shot_id != job.shot_id || job.state != ShotJobState::Draft || job.job_id.trim().is_empty() {
+            return Err(StoreError::IdentifierMismatch);
+        }
+        let now = chrono::Utc::now().to_rfc3339();
+        let changed = self.db.execute(
+            "INSERT OR IGNORE INTO ns_shot_jobs(job_id,shot_id,state,packet_json,job_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",
+            params![job.job_id, job.shot_id, format!("{:?}",job.state), serde_json::to_string(packet)?, serde_json::to_string(job)?, now])?;
+        if changed == 0 { return Err(StoreError::AlreadyExists(job.job_id.clone())); }
+        Ok(())
+    }
+
+    pub fn load(&self, job_id: &str) -> Result<(ShotPacket, ShotJob), StoreError> {
+        let raw: Option<(String,String)> = self.db.query_row(
+            "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1", [job_id],
+            |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
+        let (packet,job) = raw.ok_or_else(|| StoreError::NotFound(job_id.to_string()))?;
+        Ok((serde_json::from_str(&packet)?,serde_json::from_str(&job)?))
+    }
+
+    pub fn save_job(&mut self, job: &ShotJob, expected_state: ShotJobState) -> Result<(), StoreError> {
+        let changed = self.db.execute(
+            "UPDATE ns_shot_jobs SET state=?1,job_json=?2,updated_at=?3 WHERE job_id=?4 AND state=?5",
+            params![format!("{:?}",job.state),serde_json::to_string(job)?,chrono::Utc::now().to_rfc3339(),job.job_id,format!("{:?}",expected_state)])?;
+        if changed == 0 {
+            let exists: bool = self.db.query_row("SELECT EXISTS(SELECT 1 FROM ns_shot_jobs WHERE job_id=?1)",[&job.job_id],|r|r.get(0))?;
+            if !exists { return Err(StoreError::NotFound(job.job_id.clone())); }
+            return Err(StoreError::Conflict(job.job_id.clone()));
+        }
+        Ok(())
+    }
+
+    pub fn list_by_state(&self, state: ShotJobState, limit: u32) -> Result<Vec<ShotJob>, StoreError> {
+        let mut stmt = self.db.prepare("SELECT job_json FROM ns_shot_jobs WHERE state=?1 ORDER BY created_at,job_id LIMIT ?2")?;
+        let rows = stmt.query_map(params![format!("{:?}",state),limit.min(1000)],|r|r.get::<_,String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shot_pipeline::{CharacterPacket, AssetRecord};
+
+    fn packet() -> ShotPacket {
+        ShotPacket {
+            schema_version:1, project_id:"p1".into(), project_title:"Pilot".into(),
+            scene_id:"sc1".into(), scene_title:"Scene".into(), shot_id:"s1".into(),
+            shot_order:1, prompt:"A character enters".into(), negative_prompt:None,
+            duration_seconds:5, aspect_ratio:"16:9".into(), location_id:"loc1".into(),
+            location_description:"Cafe".into(), continuity_rules:vec![], continuity_notes:vec![],
+            predecessor_shot_id:None, characters:Vec::<CharacterPacket>::new(),
+            assets:Vec::<AssetRecord>::new(), required_engine_capabilities:vec![],
+        }
+    }
+
+    #[test]
+    fn sqlite_round_trip_and_compare_swap() {
+        let mut store=ShotStore::open_in_memory().unwrap();
+        let p=packet();
+        let mut j=ShotJob::new("job1","s1",false);
+        store.create(&p,&j).unwrap();
+        j.submit_for_approval().unwrap();
+        store.save_job(&j,ShotJobState::Draft).unwrap();
+        assert_eq!(store.load("job1").unwrap().1.state,ShotJobState::AwaitingApproval);
+        assert!(matches!(store.save_job(&j,ShotJobState::Draft),Err(StoreError::Conflict(_))));
+    }
+
+    #[test]
+    fn rejects_duplicate_and_mismatched_jobs() {
+        let mut store=ShotStore::open_in_memory().unwrap();
+        let p=packet();
+        let j=ShotJob::new("job1","s1",false);
+        store.create(&p,&j).unwrap();
+        assert!(matches!(store.create(&p,&j),Err(StoreError::AlreadyExists(_))));
+        let wrong=ShotJob::new("job2","other",false);
+        assert!(matches!(store.create(&p,&wrong),Err(StoreError::IdentifierMismatch)));
+    }
+
+    #[test]
+    fn verifies_actual_asset_bytes() {
+        let bytes=b"northstar character reference";
+        let digest=sha256_bytes(bytes);
+        assert!(verify_asset_digest(&digest,bytes));
+        assert!(!verify_asset_digest(&digest,b"modified"));
+        assert!(!verify_asset_digest("not-a-digest",bytes));
+    }
+}
