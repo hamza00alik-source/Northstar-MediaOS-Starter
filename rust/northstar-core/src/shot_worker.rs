@@ -107,3 +107,62 @@ pub fn verify_packet_assets(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shot_pipeline::{AssetRecord, CharacterPacket};
+    use crate::shot_store::ShotStore;
+
+    fn packet() -> ShotPacket {
+        ShotPacket {
+            schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
+            scene_id: "sc1".into(), scene_title: "Scene".into(), shot_id: "s1".into(),
+            shot_order: 1, prompt: "A character moves".into(), negative_prompt: None,
+            duration_seconds: 5, aspect_ratio: "16:9".into(), location_id: "loc1".into(),
+            location_description: "Studio".into(), continuity_rules: vec![],
+            continuity_notes: vec![], predecessor_shot_id: None,
+            characters: vec![CharacterPacket {
+                character_id: "c1".into(), canonical_name: "Mira".into(),
+                immutable_identity: "fixed identity".into(), age_description: "adult".into(),
+                physical_traits: Default::default(), personality_traits: vec![],
+                voice_profile: None, costume_id: "costume1".into(),
+                costume_description: "Blue coat".into(), reference_asset_ids: vec!["ref1".into()],
+            }],
+            assets: vec![AssetRecord { asset_id: "ref1".into(), sha256: "a".repeat(64),
+                local_uri: "local://ref1".into(), rights_reviewed: true }],
+            required_engine_capabilities: vec!["image_to_video".into()],
+        }
+    }
+
+    #[test]
+    fn aspect_ratio_maps_to_bounded_dimensions() {
+        assert_eq!(dimensions("16:9").unwrap(), (1280, 720));
+        assert_eq!(dimensions("1:1").unwrap(), (720, 720));
+        assert!(dimensions("0:1").is_err());
+        assert!(dimensions("bad").is_err());
+    }
+
+    #[test]
+    fn packet_asset_verification_uses_actual_bytes() {
+        let bytes = b"reference image bytes".to_vec();
+        let digest = crate::shot_store::sha256_bytes(&bytes);
+        let mut p = packet();
+        p.assets[0].sha256 = digest;
+        let good = std::collections::BTreeMap::from([("ref1".to_string(), bytes.clone())]);
+        assert!(verify_packet_assets(&p, &good).is_ok());
+        let bad = std::collections::BTreeMap::from([("ref1".to_string(), b"changed".to_vec())]);
+        assert!(verify_packet_assets(&p, &bad).is_err());
+    }
+
+    #[test]
+    fn worker_refuses_unqueued_jobs() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let p = packet();
+        let j = crate::shot_pipeline::ShotJob::new("job1", "s1", false);
+        store.create(&p, &j).unwrap();
+        let registry = EngineRegistry::new(vec![]).unwrap();
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+        assert!(matches!(prepare_execution(&store, "job1", &registry, device), Err(WorkerError::NotQueued)));
+    }
+}
