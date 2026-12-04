@@ -1268,3 +1268,58 @@ from mediaos.business import build_business_router
 # The dependency resolves the current repository at request time (also allowing
 # isolated test databases); no external service or payment provider is called.
 app.include_router(build_business_router(lambda: store))
+
+
+# Optional hosted Agnes Video 2.5 Flash provider. The API key is read only by
+# the backend process; callers cannot supply credentials in request payloads.
+from mediaos.agnes_cloud_video import (
+    AgnesCloudBlocked, AgnesCloudServiceError, AgnesCloudVideoClient,
+)
+
+
+class AgnesCloudVideoRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=10000)
+    seconds: int = Field(default=5, ge=4, le=12)
+    mode: str = Field(default="text", pattern="^(text|reference|keyframe)$")
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16|1:1|4:3|3:4|21:9)$")
+    reference_images: list[str] = Field(default_factory=list, max_length=5)
+    first_frame_url: str | None = Field(default=None, max_length=8192)
+    last_frame_url: str | None = Field(default=None, max_length=8192)
+    confirm_external_generation: bool = False
+
+
+@app.post("/providers/agnes/video")
+def create_agnes_cloud_video(request: AgnesCloudVideoRequest):
+    """Submit one explicit, user-confirmed hosted Agnes Video 2.5 Flash job."""
+    client = AgnesCloudVideoClient()
+    try:
+        return client.create_video(
+            request.prompt,
+            seconds=request.seconds,
+            mode=request.mode,
+            aspect_ratio=request.aspect_ratio,
+            images=request.reference_images,
+            first_frame=request.first_frame_url,
+            last_frame=request.last_frame_url,
+            confirm_external_generation=request.confirm_external_generation,
+        )
+    except AgnesCloudBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AgnesCloudServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/providers/agnes/video/{video_id}")
+def get_agnes_cloud_video(video_id: str, confirm_external_generation: bool = False):
+    """Read one previously submitted Agnes job; never starts a new generation."""
+    client = AgnesCloudVideoClient()
+    try:
+        return client.get_video(video_id, confirm_external_generation=confirm_external_generation)
+    except AgnesCloudBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AgnesCloudServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
