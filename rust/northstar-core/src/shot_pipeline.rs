@@ -4,6 +4,41 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
+/// A compiled story timeline paired with immutable per-shot generation packets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LongFormShotBatch {
+    pub timeline: crate::longform::LongFormTimeline,
+    pub packets: Vec<ShotPacket>,
+}
+
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum LongFormBatchError {
+    #[error("long-form timeline invalid: {0}")]
+    Timeline(#[from] crate::longform::LongFormError),
+    #[error("shot packet invalid: {0}")]
+    Packet(#[from] PacketError),
+}
+
+/// Compile a complete story in narrative order and build packets in that same order.
+/// This is a local planning operation; it does not invoke a video provider.
+pub fn build_longform_shot_batch(
+    project: &StoryProject,
+    manifest: &[AssetRecord],
+    negative_prompt: Option<String>,
+) -> Result<LongFormShotBatch, LongFormBatchError> {
+    let timeline = crate::longform::LongFormTimeline::compile(project)?;
+    let mut packets = Vec::with_capacity(timeline.shots.len());
+    for timeline_shot in &timeline.shots {
+        packets.push(ShotPacket::build(
+            project,
+            &timeline_shot.shot_id,
+            manifest,
+            negative_prompt.clone(),
+        )?);
+    }
+    Ok(LongFormShotBatch { timeline, packets })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssetRecord {
     pub asset_id: String,
