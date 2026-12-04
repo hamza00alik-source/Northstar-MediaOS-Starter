@@ -72,6 +72,43 @@ fn absolute_executable(path: &Path, label: &str) -> Result<PathBuf, AssemblyErro
     Ok(canonical)
 }
 
+
+/// Review result for the final assembled file. Continuity observations must come from
+/// a named evaluator; this function does not pretend to run a vision model itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FinalVideoReview {
+    pub output_sha256: String,
+    pub output_bytes: u64,
+    pub probe: VideoProbe,
+    pub continuity: crate::longform::ContinuityReport,
+    pub quality_gate_passed: bool,
+}
+
+/// Binds the continuity assessment to the exact assembled artifact and fails closed
+/// if the output file changed after assembly. This does not grant publication/training rights.
+pub fn review_assembled_video(
+    project: &crate::story::StoryProject,
+    video: &AssembledVideo,
+    observations: &[crate::story::ContinuityObservation],
+    threshold: u8,
+) -> Result<FinalVideoReview, AssemblyError> {
+    project.validate().map_err(|e| AssemblyError::Invalid(e.to_string()))?;
+    let (sha256, bytes) = digest_file(&video.path)?;
+    if sha256 != video.sha256 || bytes != video.bytes {
+        return Err(AssemblyError::Verification("assembled output changed after verification".into()));
+    }
+    let planned_duration = project.planned_duration_seconds() as f64;
+    if video.probe.width == 0 || video.probe.height == 0
+        || (video.probe.duration_seconds - planned_duration).abs() > 1.0
+    {
+        return Err(AssemblyError::Verification("final video no longer matches the story duration or has invalid dimensions".into()));
+    }
+    let continuity = crate::longform::ContinuityReport::evaluate(project, observations, threshold)
+        .map_err(|e| AssemblyError::Verification(e.to_string()))?;
+    let quality_gate_passed = continuity.passed;
+    Ok(FinalVideoReview { output_sha256: sha256, output_bytes: bytes, probe: video.probe.clone(), continuity, quality_gate_passed })
+}
+
 /// Copies verified clips into a private per-run staging directory, assembles with
 /// software FFmpeg, probes the output, and atomically installs it without overwriting.
 /// The output path is relative to media_root; its parent directory must already exist.
