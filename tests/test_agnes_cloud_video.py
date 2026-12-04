@@ -12,8 +12,9 @@ from mediaos.agnes_cloud_video import (
 
 
 class FakeResponse:
-    def __init__(self, body):
+    def __init__(self, body, headers=None):
         self.body = body
+        self.headers = headers or {}
     def __enter__(self):
         return self
     def __exit__(self, *args):
@@ -124,3 +125,40 @@ def test_invalid_video_id_is_rejected_before_network_call():
     client = AgnesCloudVideoClient(allowed_config(), opener=lambda *a, **k: None)
     with pytest.raises(ValueError, match="video_id"):
         client.get_video("../other", confirm_external_generation=True)
+
+
+
+def test_create_response_accepts_documented_id_fallback():
+    client = AgnesCloudVideoClient(
+        allowed_config(),
+        opener=lambda *a, **k: FakeResponse(b'{"id":"legacy-video-id","status":"queued"}'),
+    )
+    result = client.create_video(
+        "A mountain sunrise", confirm_external_generation=True
+    )
+    assert result["video_id"] == "legacy-video-id"
+
+
+def test_poll_response_accepts_video_url_alias():
+    client = AgnesCloudVideoClient(
+        allowed_config(),
+        opener=lambda *a, **k: FakeResponse(b'{"status":"completed","video_url":"https://platform-outputs.agnes-ai.space/videos/result.mp4"}'),
+    )
+    result = client.get_video("vid-123", confirm_external_generation=True)
+    assert result["url"] == "https://platform-outputs.agnes-ai.space/videos/result.mp4"
+
+
+def test_download_video_requires_agnes_cdn_and_valid_mp4():
+    mp4 = b"\\x00\\x00\\x00\\x18ftypisom" + b"\\x00" * 16
+    client = AgnesCloudVideoClient(
+        allowed_config(),
+        opener=lambda *a, **k: FakeResponse(mp4, {"Content-Length": str(len(mp4))}),
+    )
+    result = client.download_video(
+        "https://platform-outputs.agnes-ai.space/videos/result.mp4"
+    )
+    assert result == mp4
+    with pytest.raises(ValueError, match="Agnes output CDN"):
+        client.download_video("https://example.com/result.mp4")
+    with pytest.raises(ValueError, match="Agnes output CDN"):
+        client.download_video("http://platform-outputs.agnes-ai.space/result.mp4")
