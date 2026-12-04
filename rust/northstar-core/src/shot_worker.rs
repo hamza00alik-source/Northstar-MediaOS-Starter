@@ -223,6 +223,8 @@ pub enum AgnesShotExecutionError {
     EngineNotEnabled,
     #[error("shot job approval record does not match the execution plan")]
     ApprovalRecordMismatch,
+    #[error("shot job lifecycle transition failed: {0}")]
+    Lifecycle(String),
 }
 
 /// Execute one queued reference-conditioned shot and persist its lifecycle result.
@@ -276,12 +278,12 @@ pub fn execute_agnes_reference_shot(
     };
     policy.authorize()?;
 
-    let (mut job_packet, mut job) = store.load(&plan.job_id)?;
+    let (job_packet, mut job) = store.load(&plan.job_id)?;
     if job.state != ShotJobState::Queued || job.engine_id.as_deref() != Some(ENGINE_ID) {
         return Err(AgnesShotExecutionError::JobNotQueued);
     }
     if job.approvals != plan.approvals || job.hosted != (plan.engine.runtime == EngineRuntime::Hosted)
-        || job_packet.shot_id != plan.packet.shot_id
+        || job_packet != plan.packet
     {
         return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
     }
@@ -294,13 +296,13 @@ pub fn execute_agnes_reference_shot(
         Ok(result) => {
             let output_uri = result.output_path.to_string_lossy().into_owned();
             job.succeed(output_uri, result.receipt.output_sha256.clone())
-                .map_err(|e| AgnesShotExecutionError::Worker(WorkerError::ApprovalMismatch))?;
+                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
             store.save_job(&job, ShotJobState::Running)?;
             Ok(result)
         }
         Err(error) => {
             let reason = error.to_string();
-            job.fail(reason).map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
+            job.fail(reason).map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
             store.save_job(&job, ShotJobState::Running)?;
             Err(AgnesShotExecutionError::Adapter(error))
         }
@@ -381,6 +383,7 @@ mod tests {
                 eligible_engine_ids: vec![],
                 rejected: Vec::<RejectedEngine>::new(),
             },
+            approvals: JobApprovals { generation: true, license: true, hosted_processing: true, cost: true },
         };
         let request = build_text_generation_request(
             &plan, "agnes-video-2.5-flash", "provider-managed", 1280, 720, 24, Some(7)
@@ -396,6 +399,50 @@ mod tests {
         ).unwrap();
         assert_eq!(reference_request.modality, GenerationModality::ImageToVideo);
         assert!(reference_request.prompt.contains("fixed identity"));
+    }
+
+    #[test]
+    fn hosted_shot_execution_refuses_unreviewed_candidate_before_network() {
+        use crate::agnes_adapter::AgnesVideoClient;
+        use crate::engine_registry::{Availability, LicenseReview, RejectedEngine};
+        use crate::shot_pipeline::{JobApprovals, ShotJob};
+        use tempfile::tempdir;
+        let dir = tempdir().unwrap();
+        let ffprobe = dir.path().join("ffprobe");
+        std::fs::write(&ffprobe, b"placeholder").unwrap();
+        let client = AgnesVideoClient::new("test-key".into(), ffprobe,
+            std::time::Duration::from_secs(5), std::time::Duration::from_secs(10)).unwrap();
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let mut p = packet();
+        let bytes = b"reference image bytes".to_vec();
+        p.assets[0].sha256 = crate::shot_store::sha256_bytes(&bytes);
+        let mut job = ShotJob::new("job-candidate", "s1", true);
+        store.create(&p, &job).unwrap();
+        job.submit_for_approval().unwrap();
+        job.approve(JobApprovals { generation: true, license: true, hosted_processing: true, cost: true }).unwrap();
+        store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
+        job.queue("agnes-video-2.5-flash-candidate", true).unwrap();
+        store.save_job(&job, ShotJobState::Approved).unwrap();
+        let plan = ExecutionPlan {
+            job_id: job.job_id.clone(), packet: p, engine: EngineProfile {
+                id: "agnes-video-2.5-flash-candidate".into(), name: "Agnes candidate".into(),
+                revision: "provider-managed".into(), runtime: EngineRuntime::Hosted,
+                modalities: vec![EngineModality::ImageToVideo], availability: Availability::CandidateOnly,
+                license_review: LicenseReview::ReviewRequired, license_note: "not reviewed".into(),
+                requires_gpu: false, minimum_ram_mb: None, minimum_vram_mb: None,
+                max_clip_seconds: Some(12), max_width: Some(1280), max_height: Some(1280),
+                supports_reference_images: true, supports_seed: true, external_processing: true,
+                cost_may_apply: true,
+            },
+            route: RouteDecision { selected_engine_id: Some("agnes-video-2.5-flash-candidate".into()),
+                eligible_engine_ids: vec![], rejected: Vec::<RejectedEngine>::new() },
+            approvals: job.approvals,
+        };
+        let assets = std::collections::BTreeMap::from([("ref1".into(), bytes)]);
+        let urls = std::collections::BTreeMap::from([("ref1".into(), "https://cdn.example.org/ref1.png".into())]);
+        assert!(matches!(execute_agnes_reference_shot(&mut store, &client, &plan, &assets, &urls,
+            dir.path(), "shot.mp4"), Err(AgnesShotExecutionError::EngineNotEnabled)));
+        assert_eq!(store.load("job-candidate").unwrap().1.state, ShotJobState::Queued);
     }
 
     #[test]
