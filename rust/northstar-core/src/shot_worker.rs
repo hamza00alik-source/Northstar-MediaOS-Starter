@@ -263,6 +263,8 @@ pub fn execute_agnes_reference_shot(
     store: &mut ShotStore,
     client: &crate::agnes_adapter::AgnesVideoClient,
     plan: &ExecutionPlan,
+    registry: &EngineRegistry,
+    device: DeviceProfile,
     local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
     public_urls_by_asset_id: &std::collections::BTreeMap<String, String>,
     artifact_root: &std::path::Path,
@@ -270,6 +272,19 @@ pub fn execute_agnes_reference_shot(
 ) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
     const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
     const MODEL_ID: &str = "agnes-video-2.5-flash";
+    // Never trust a caller-constructed ExecutionPlan. Rebuild it from the durable
+    // queued job, live registry and device profile, and re-verify the local bytes.
+    let verified_plan = prepare_execution_with_verified_assets(
+        store, &plan.job_id, registry, device, local_asset_bytes,
+    )?;
+    if verified_plan.packet != plan.packet
+        || verified_plan.engine.id != plan.engine.id
+        || verified_plan.approvals != plan.approvals
+        || verified_plan.route.selected_engine_id != plan.route.selected_engine_id
+    {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    let plan = &verified_plan;
     if plan.engine.id != ENGINE_ID
         || plan.engine.runtime != EngineRuntime::Hosted
         || plan.engine.availability != crate::engine_registry::Availability::Installed
@@ -478,8 +493,11 @@ mod tests {
         };
         let assets = std::collections::BTreeMap::from([("ref1".into(), bytes)]);
         let urls = std::collections::BTreeMap::from([("ref1".into(), "https://cdn.example.org/ref1.png".into())]);
-        assert!(matches!(execute_agnes_reference_shot(&mut store, &client, &plan, &assets, &urls,
-            dir.path(), "shot.mp4"), Err(AgnesShotExecutionError::EngineNotEnabled)));
+        let registry = EngineRegistry::new(vec![plan.engine.clone()]).unwrap();
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: false };
+        assert!(matches!(execute_agnes_reference_shot(&mut store, &client, &plan, &registry, device,
+            &assets, &urls, dir.path(), "shot.mp4"),
+            Err(AgnesShotExecutionError::Worker(WorkerError::EngineMismatch))));
         assert_eq!(store.load("job-candidate").unwrap().1.state, ShotJobState::Queued);
     }
 
