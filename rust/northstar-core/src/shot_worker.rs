@@ -172,6 +172,50 @@ mod tests {
     }
 
     #[test]
+    fn verified_execution_path_rejects_missing_or_changed_local_assets() {
+        use crate::engine_registry::{Availability, LicenseReview};
+        use crate::shot_pipeline::{JobApprovals, ShotJob};
+
+        let bytes = b"trusted reference bytes".to_vec();
+        let mut p = packet();
+        p.assets[0].sha256 = crate::shot_store::sha256_bytes(&bytes);
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let mut job = ShotJob::new("job-verified", "s1", false);
+        store.create(&p, &job).unwrap();
+        job.submit_for_approval().unwrap();
+        store.save_job(&job, ShotJobState::Draft).unwrap();
+        job.approve(JobApprovals { generation: true, license: true, hosted_processing: false, cost: false }).unwrap();
+        store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
+        job.queue("local-image-video", true).unwrap();
+        store.save_job(&job, ShotJobState::Approved).unwrap();
+
+        let engine = EngineProfile {
+            id: "local-image-video".into(), name: "Local test engine".into(), revision: "test-1".into(),
+            runtime: EngineRuntime::Local, modalities: vec![EngineModality::ImageToVideo],
+            availability: Availability::Installed, license_review: LicenseReview::ReviewedForUse,
+            license_note: "Test-only fixture".into(), requires_gpu: false,
+            minimum_ram_mb: Some(1024), minimum_vram_mb: None, max_clip_seconds: Some(10),
+            max_width: Some(1280), max_height: Some(720), supports_reference_images: true,
+            supports_seed: true, external_processing: false, cost_may_apply: false,
+        };
+        let registry = EngineRegistry::new(vec![engine]).unwrap();
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+
+        let missing = std::collections::BTreeMap::new();
+        assert!(matches!(
+            prepare_execution_with_verified_assets(&store, "job-verified", &registry, device.clone(), &missing),
+            Err(WorkerError::AssetDigestMismatch(id)) if id == "ref1"
+        ));
+        let tampered = std::collections::BTreeMap::from([("ref1".to_string(), b"tampered".to_vec())]);
+        assert!(matches!(
+            prepare_execution_with_verified_assets(&store, "job-verified", &registry, device.clone(), &tampered),
+            Err(WorkerError::AssetDigestMismatch(id)) if id == "ref1"
+        ));
+        let valid = std::collections::BTreeMap::from([("ref1".to_string(), bytes)]);
+        assert!(prepare_execution_with_verified_assets(&store, "job-verified", &registry, device, &valid).is_ok());
+    }
+
+    #[test]
     fn worker_refuses_unqueued_jobs() {
         let mut store = ShotStore::open_in_memory().unwrap();
         let p = packet();
