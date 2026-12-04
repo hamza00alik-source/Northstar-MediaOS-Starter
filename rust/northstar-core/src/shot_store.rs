@@ -1,4 +1,5 @@
 //! Durable SQLite storage for shot packets and lifecycle state.
+use crate::engine_registry::{DeviceProfile, EngineRegistry, RouteConsent, RouteRequest, RoutingError};
 use crate::shot_pipeline::{ShotJob, ShotPacket, ShotJobState};
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,8 @@ pub enum StoreError {
     #[error("concurrent or stale update: {0}")] Conflict(String),
     #[error("packet and job identifiers do not match")] IdentifierMismatch,
     #[error("invalid job state transition: {0:?} to {1:?}")] InvalidTransition(ShotJobState, ShotJobState),
+    #[error("engine routing failed: {0}")] Routing(#[from] RoutingError),
+    #[error("no installed, licensed, device-compatible engine for job: {0}")] NoEligibleEngine(String),
 }
 
 pub fn sha256_bytes(bytes: &[u8]) -> String {
@@ -24,6 +27,13 @@ pub fn verify_asset_digest(expected: &str, bytes: &[u8]) -> bool {
     expected.len() == 64
         && expected.bytes().all(|b| b.is_ascii_hexdigit())
         && sha256_bytes(bytes) == expected.to_ascii_lowercase()
+}
+
+/// Per-shot generation requirements used for a fresh registry decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchRouteRequest {
+    pub job_id: String,
+    pub request: RouteRequest,
 }
 
 /// SQLite store. Packets are immutable snapshots; job transitions use
@@ -146,6 +156,64 @@ impl ShotStore {
         Ok(submitted)
     }
 
+    /// Route and queue a complete approved batch in one SQLite transaction.
+    /// Consent is derived from each persisted job's approval record, never from
+    /// caller-supplied flags. Every route is re-evaluated against the live registry
+    /// and device profile; if any shot has no eligible engine, none are queued.
+    pub fn queue_approved_batch(
+        &mut self,
+        requests: &[BatchRouteRequest],
+        registry: &EngineRegistry,
+        device: DeviceProfile,
+    ) -> Result<Vec<ShotJob>, StoreError> {
+        if requests.is_empty() {
+            return Err(StoreError::IdentifierMismatch);
+        }
+        let mut unique = std::collections::BTreeSet::new();
+        if requests.iter().any(|item| item.job_id.trim().is_empty() || !unique.insert(item.job_id.as_str())) {
+            return Err(StoreError::IdentifierMismatch);
+        }
+
+        let tx = self.db.transaction()?;
+        let mut queued = Vec::with_capacity(requests.len());
+        for item in requests {
+            let raw: Option<(String, String)> = tx.query_row(
+                "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1",
+                [&item.job_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            let (packet_json, job_json) = raw.ok_or_else(|| StoreError::NotFound(item.job_id.clone()))?;
+            let packet: ShotPacket = serde_json::from_str(&packet_json)?;
+            let mut job: ShotJob = serde_json::from_str(&job_json)?;
+            if packet.shot_id != job.shot_id || job.job_id != item.job_id {
+                return Err(StoreError::IdentifierMismatch);
+            }
+            let previous = job.state;
+            if previous != ShotJobState::Approved {
+                return Err(StoreError::InvalidTransition(previous, ShotJobState::Queued));
+            }
+            let consent = RouteConsent {
+                external_processing_approved_for_job: job.approvals.hosted_processing,
+                cost_approved_for_job: job.approvals.cost,
+            };
+            let decision = registry.route(&item.request, device, consent)?;
+            let engine_id = decision.selected_engine_id.ok_or_else(|| StoreError::NoEligibleEngine(item.job_id.clone()))?;
+            job.queue(engine_id, true)
+                .map_err(|_| StoreError::InvalidTransition(previous, ShotJobState::Queued))?;
+            let changed = tx.execute(
+                "UPDATE ns_shot_jobs SET state=?1,job_json=?2,updated_at=?3 WHERE job_id=?4 AND state=?5",
+                params![format!("{:?}", job.state), serde_json::to_string(&job)?,
+                    chrono::Utc::now().to_rfc3339(), item.job_id, format!("{:?}", previous)],
+            )?;
+            if changed != 1 {
+                return Err(StoreError::Conflict(item.job_id.clone()));
+            }
+            queued.push(job);
+        }
+        tx.commit()?;
+        Ok(queued)
+    }
+
     pub fn load(&self, job_id: &str) -> Result<(ShotPacket, ShotJob), StoreError> {
         let raw: Option<(String,String)> = self.db.query_row(
             "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1", [job_id],
@@ -244,6 +312,96 @@ mod tests {
             Err(StoreError::InvalidTransition(_, _))
         ));
         assert_eq!(store.load("job1").unwrap().1.state, ShotJobState::AwaitingApproval);
+    }
+
+    fn local_registry() -> EngineRegistry {
+        use crate::engine_registry::{Availability, EngineModality, EngineProfile, EngineRuntime, LicenseReview};
+        EngineRegistry::new(vec![EngineProfile {
+            id: "local-cpu".into(), name: "Local CPU test".into(), revision: "test-1".into(),
+            runtime: EngineRuntime::Local, modalities: vec![EngineModality::TextToVideo],
+            availability: Availability::Installed, license_review: LicenseReview::ReviewedForUse,
+            license_note: "Test fixture".into(), requires_gpu: false, minimum_ram_mb: Some(512),
+            minimum_vram_mb: None, max_clip_seconds: Some(10), max_width: Some(1280),
+            max_height: Some(720), supports_reference_images: true, supports_seed: true,
+            external_processing: false, cost_may_apply: false,
+        }]).unwrap()
+    }
+
+    fn route_request(job_id: &str) -> BatchRouteRequest {
+        use crate::engine_registry::EngineModality;
+        BatchRouteRequest {
+            job_id: job_id.into(),
+            request: RouteRequest {
+                modality: EngineModality::TextToVideo, duration_seconds: 5,
+                width: 640, height: 360, needs_reference_images: false,
+                deterministic_seed_required: false,
+            },
+        }
+    }
+
+    fn approve_local_job(mut job: ShotJob) -> ShotJob {
+        use crate::shot_pipeline::JobApprovals;
+        job.submit_for_approval().unwrap();
+        job.approve(JobApprovals {
+            generation: true, license: true, hosted_processing: false, cost: false,
+        }).unwrap();
+        job
+    }
+
+    #[test]
+    fn approved_batch_is_routed_and_queued_atomically() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let p1 = packet();
+        let mut p2 = packet();
+        p2.shot_id = "s2".into();
+        store.create_batch(&[
+            (p1, approve_local_job(ShotJob::new("job1", "s1", false))),
+            (p2, approve_local_job(ShotJob::new("job2", "s2", false))),
+        ]).unwrap();
+
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+        let queued = store.queue_approved_batch(
+            &[route_request("job1"), route_request("job2")],
+            &local_registry(), device,
+        ).unwrap();
+        assert_eq!(queued.len(), 2);
+        assert!(queued.iter().all(|job| job.state == ShotJobState::Queued));
+        assert!(queued.iter().all(|job| job.engine_id.as_deref() == Some("local-cpu")));
+        assert_eq!(store.list_by_state(ShotJobState::Queued, 10).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn approved_batch_rolls_back_if_any_shot_has_no_eligible_engine() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let p1 = packet();
+        let mut p2 = packet();
+        p2.shot_id = "s2".into();
+        store.create_batch(&[
+            (p1, approve_local_job(ShotJob::new("job1", "s1", false))),
+            (p2, approve_local_job(ShotJob::new("job2", "s2", false))),
+        ]).unwrap();
+
+        let mut too_long = route_request("job2");
+        too_long.request.duration_seconds = 30;
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+        assert!(matches!(
+            store.queue_approved_batch(&[route_request("job1"), too_long], &local_registry(), device),
+            Err(StoreError::NoEligibleEngine(id)) if id == "job2"
+        ));
+        assert_eq!(store.list_by_state(ShotJobState::Approved, 10).unwrap().len(), 2);
+        assert_eq!(store.list_by_state(ShotJobState::Queued, 10).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn queueing_rejects_jobs_without_prior_approval() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        store.create(&packet(), &ShotJob::new("job1", "s1", false)).unwrap();
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+        assert!(matches!(
+            store.queue_approved_batch(&[route_request("job1")], &local_registry(), device),
+            Err(StoreError::InvalidTransition(ShotJobState::Draft, ShotJobState::Queued))
+        ));
+        assert_eq!(store.load("job1").unwrap().1.state, ShotJobState::Draft);
     }
 
     #[test]
