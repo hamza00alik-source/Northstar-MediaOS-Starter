@@ -9,18 +9,16 @@ from mediaos.model_registry import (
 )
 
 
-def test_registry_enables_only_cogvideox_for_local_generation():
+def test_registry_keeps_unverified_generators_disabled():
     registry = load_registry()
     assert registry["schema_version"] == "1.0"
     assert len(registry["models"]) >= 8
     enabled = [model for model in registry["models"] if model["enabled"]]
-    assert [model["id"] for model in enabled] == ["cogvideox-2b"]
-    model = enabled[0]
-    assert model["generation_allowed"] is True
-    assert model["publication_allowed"] is False
-    assert model["training_allowed"] is False
-    assert model["runtime_status"] == "integrated_not_hardware_verified"
-    assert all(not item["generation_allowed"] for item in registry["models"] if item["id"] != "cogvideox-2b")
+    assert enabled == []
+    assert all(not item["generation_allowed"] for item in registry["models"])
+    agnes = next(model for model in registry["models"] if model["id"] == "agnes-video-2-5-flash")
+    assert agnes["runtime_adapter"] == "mediaos.agnes_cloud_video"
+    assert agnes["runtime_status"] == "adapter_integrated_mock_tested_live_account_not_verified"
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
