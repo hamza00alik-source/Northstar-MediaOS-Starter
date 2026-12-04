@@ -417,6 +417,23 @@ fn aspect_ratio(width: u16, height: u16) -> Result<&'static str, AgnesError> {
         .ok_or_else(|| AgnesError::InvalidRequest("aspect ratio must be 21:9, 16:9, 4:3, 1:1, 3:4 or 9:16".into()))
 }
 
+fn validate_public_image_url(value: &str) -> Result<(), AgnesError> {
+    let parsed = Url::parse(value).map_err(|_| AgnesError::UnsafeDownloadUrl)?;
+    let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    let blocked_suffixes = [".local", ".localhost", ".internal", ".test", ".example", ".invalid", ".home.arpa"];
+    if parsed.scheme() != "https"
+        || host.is_empty()
+        || host == "localhost"
+        || blocked_suffixes.iter().any(|suffix| host.ends_with(suffix))
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(AgnesError::UnsafeDownloadUrl);
+    }
+    Ok(())
+}
+
 fn safe_relative_path(value: &str) -> Result<PathBuf, AgnesError> {
     let path = Path::new(value);
     if value.trim().is_empty() || path.is_absolute()
@@ -431,6 +448,15 @@ fn safe_relative_path(value: &str) -> Result<PathBuf, AgnesError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_images_require_public_https_urls() {
+        assert!(validate_public_image_url("https://images.example.org/character.png").is_ok());
+        assert!(validate_public_image_url("http://images.example.org/character.png").is_err());
+        assert!(validate_public_image_url("file:///tmp/character.png").is_err());
+        assert!(validate_public_image_url("https://127.0.0.1/character.png").is_err());
+        assert!(validate_public_image_url("https://localhost/character.png").is_err());
+    }
 
     #[test]
     fn accepts_only_documented_aspect_ratios() {
