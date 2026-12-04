@@ -4,7 +4,7 @@ use crate::engine_registry::{
     DeviceProfile, EngineModality, EngineProfile, EngineRegistry, EngineRuntime,
     RouteConsent, RouteDecision, RouteRequest, RoutingError,
 };
-use crate::shot_pipeline::{ShotJobState, ShotPacket};
+use crate::shot_pipeline::{JobApprovals, ShotJobState, ShotPacket};
 use crate::generation::{GenerationError, GenerationModality, GenerationRequest};
 use crate::shot_store::{ShotStore, StoreError};
 use thiserror::Error;
@@ -15,6 +15,7 @@ pub struct ExecutionPlan {
     pub packet: ShotPacket,
     pub engine: EngineProfile,
     pub route: RouteDecision,
+    pub approvals: JobApprovals,
 }
 
 #[derive(Debug, Error)]
@@ -190,7 +191,7 @@ pub fn prepare_execution(
     {
         return Err(WorkerError::ApprovalMismatch);
     }
-    Ok(ExecutionPlan { job_id: job.job_id, packet, engine, route })
+    Ok(ExecutionPlan { job_id: job.job_id, packet, engine, route, approvals: job.approvals })
 }
 
 /// Safe entry point for callers preparing real adapter execution. It verifies all
@@ -207,6 +208,103 @@ pub fn prepare_execution_with_verified_assets(
     let plan = prepare_execution(store, job_id, registry, device)?;
     verify_packet_assets(&plan.packet, local_asset_bytes)?;
     Ok(plan)
+}
+
+/// Errors from the end-to-end Agnes shot execution boundary.
+#[derive(Debug, Error)]
+pub enum AgnesShotExecutionError {
+    #[error(transparent)] Worker(#[from] WorkerError),
+    #[error(transparent)] Store(#[from] StoreError),
+    #[error(transparent)] Request(#[from] GenerationError),
+    #[error(transparent)] Adapter(#[from] crate::agnes_adapter::AgnesError),
+    #[error("shot job is not queued for the Agnes engine")]
+    JobNotQueued,
+    #[error("Agnes is not an installed, reviewed, reference-capable engine")]
+    EngineNotEnabled,
+    #[error("shot job approval record does not match the execution plan")]
+    ApprovalRecordMismatch,
+}
+
+/// Execute one queued reference-conditioned shot and persist its lifecycle result.
+/// This is the first function that can make a real hosted request. Callers must
+/// invoke it only after the user approved this exact shot for hosted processing,
+/// generation, license and cost. The registry must independently mark Agnes
+/// Installed and ReviewedForUse; the default candidate catalogue intentionally fails closed.
+pub fn execute_agnes_reference_shot(
+    store: &mut ShotStore,
+    client: &crate::agnes_adapter::AgnesVideoClient,
+    plan: &ExecutionPlan,
+    local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
+    public_urls_by_asset_id: &std::collections::BTreeMap<String, String>,
+    artifact_root: &std::path::Path,
+    output_relative_path: &str,
+) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
+    const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
+    const MODEL_ID: &str = "agnes-video-2.5-flash";
+    if plan.engine.id != ENGINE_ID
+        || plan.engine.runtime != EngineRuntime::Hosted
+        || plan.engine.availability != crate::engine_registry::Availability::Installed
+        || plan.engine.license_review != crate::engine_registry::LicenseReview::ReviewedForUse
+        || !plan.engine.supports_reference_images
+        || !plan.engine.modalities.contains(&EngineModality::ImageToVideo)
+        || !plan.engine.external_processing
+    {
+        return Err(AgnesShotExecutionError::EngineNotEnabled);
+    }
+    if !plan.approvals.generation || !plan.approvals.license
+        || !plan.approvals.hosted_processing || !plan.approvals.cost
+    {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    verify_packet_assets(&plan.packet, local_asset_bytes)?;
+    let image_urls = public_reference_urls(plan, public_urls_by_asset_id)?;
+    if image_urls.is_empty() || image_urls.len() > 5 {
+        return Err(WorkerError::TooManyHostedReferences.into());
+    }
+    let (width, height) = dimensions(&plan.packet.aspect_ratio)?;
+    let request = build_reference_generation_request(
+        plan, MODEL_ID, &plan.engine.revision, width, height, 24, None,
+    )?;
+    let policy = crate::generation::ExecutionPolicy {
+        runtime: crate::generation::RuntimeKind::Hosted,
+        model_enabled: true,
+        generation_allowed: plan.approvals.generation,
+        license_reviewed: plan.approvals.license
+            && plan.engine.license_review == crate::engine_registry::LicenseReview::ReviewedForUse,
+        cost_approved: plan.approvals.cost,
+        external_generation_confirmed: plan.approvals.hosted_processing,
+    };
+    policy.authorize()?;
+
+    let (mut job_packet, mut job) = store.load(&plan.job_id)?;
+    if job.state != ShotJobState::Queued || job.engine_id.as_deref() != Some(ENGINE_ID) {
+        return Err(AgnesShotExecutionError::JobNotQueued);
+    }
+    if job.approvals != plan.approvals || job.hosted != (plan.engine.runtime == EngineRuntime::Hosted)
+        || job_packet.shot_id != plan.packet.shot_id
+    {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    job.start().map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
+    store.save_job(&job, ShotJobState::Queued)?;
+
+    match client.generate_reference_video(
+        &request, &policy, artifact_root, output_relative_path, &image_urls,
+    ) {
+        Ok(result) => {
+            let output_uri = result.output_path.to_string_lossy().into_owned();
+            job.succeed(output_uri, result.receipt.output_sha256.clone())
+                .map_err(|e| AgnesShotExecutionError::Worker(WorkerError::ApprovalMismatch))?;
+            store.save_job(&job, ShotJobState::Running)?;
+            Ok(result)
+        }
+        Err(error) => {
+            let reason = error.to_string();
+            job.fail(reason).map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
+            store.save_job(&job, ShotJobState::Running)?;
+            Err(AgnesShotExecutionError::Adapter(error))
+        }
+    }
 }
 
 /// Verifies every packet asset against bytes supplied by the local asset store.
