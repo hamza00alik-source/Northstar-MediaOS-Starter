@@ -189,6 +189,18 @@ impl ShotStore {
             if packet.shot_id != job.shot_id || job.job_id != item.job_id {
                 return Err(StoreError::IdentifierMismatch);
             }
+            let needs_references = !packet.assets.is_empty();
+            let expected_modality = if needs_references {
+                crate::engine_registry::EngineModality::ImageToVideo
+            } else {
+                crate::engine_registry::EngineModality::TextToVideo
+            };
+            if item.request.duration_seconds != packet.duration_seconds
+                || item.request.needs_reference_images != needs_references
+                || item.request.modality != expected_modality
+            {
+                return Err(StoreError::IdentifierMismatch);
+            }
             let previous = job.state;
             if previous != ShotJobState::Approved {
                 return Err(StoreError::InvalidTransition(previous, ShotJobState::Queued));
@@ -402,6 +414,23 @@ mod tests {
         ));
         assert_eq!(store.list_by_state(ShotJobState::Approved, 10).unwrap().len(), 2);
         assert_eq!(store.list_by_state(ShotJobState::Queued, 10).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn batch_queue_rejects_route_request_that_does_not_match_packet() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let p = packet();
+        store.create(&p, &ShotJob::new("job1", "s1", false)).unwrap();
+        approve_local_jobs(&mut store, &["job1"]);
+        let mut wrong = route_request("job1");
+        wrong.request.modality = crate::engine_registry::EngineModality::ImageToVideo;
+        wrong.request.needs_reference_images = true;
+        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
+        assert!(matches!(
+            store.queue_approved_batch(&[wrong], &local_registry(), device),
+            Err(StoreError::IdentifierMismatch)
+        ));
+        assert_eq!(store.load("job1").unwrap().1.state, ShotJobState::Approved);
     }
 
     #[test]
