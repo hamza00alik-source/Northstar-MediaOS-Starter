@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from fastapi import HTTPException
 
@@ -5,10 +7,14 @@ from mediaos import api
 from mediaos.cogvideox import CogVideoXBlocked
 
 
+def loopback_request():
+    return SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+
+
 def test_local_cogvideox_endpoint_requires_explicit_confirmation():
     request = api.CogVideoXGenerateRequest(prompt="A red kite flying over a beach")
     with pytest.raises(HTTPException) as error:
-        api.generate_local_cogvideox(request)
+        api.generate_local_cogvideox(request, loopback_request())
     assert error.value.status_code == 409
 
 
@@ -30,7 +36,7 @@ def test_local_cogvideox_endpoint_passes_local_settings(monkeypatch):
         seed=91,
         steps=20,
     )
-    result = api.generate_local_cogvideox(request)
+    result = api.generate_local_cogvideox(request, loopback_request())
     assert result["hosted_inference"] is False
     assert captured["prompt"] == request.prompt
     assert captured["config"].device == "cpu"
@@ -50,5 +56,16 @@ def test_local_cogvideox_endpoint_returns_blocked_device_error(monkeypatch):
         confirm_local_generation=True,
     )
     with pytest.raises(HTTPException) as error:
-        api.generate_local_cogvideox(request)
+        api.generate_local_cogvideox(request, loopback_request())
+    assert error.value.status_code == 403
+
+
+def test_local_cogvideox_endpoint_rejects_non_loopback_clients():
+    request = api.CogVideoXGenerateRequest(
+        prompt="A red kite flying over a beach",
+        confirm_local_generation=True,
+    )
+    remote = SimpleNamespace(client=SimpleNamespace(host="192.168.1.20"))
+    with pytest.raises(HTTPException) as error:
+        api.generate_local_cogvideox(request, remote)
     assert error.value.status_code == 403
