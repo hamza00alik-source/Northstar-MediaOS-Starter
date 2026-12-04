@@ -130,6 +130,9 @@ pub struct CompletedShotClip {
     pub job_id: String,
     pub relative_path: String,
     pub receipt: crate::generation::GenerationReceipt,
+    /// SHA-256 and byte length measured from the actual local file before assembly.
+    pub observed_sha256: String,
+    pub observed_bytes: u64,
     pub probe: crate::media_probe::VideoProbe,
 }
 
@@ -169,6 +172,22 @@ impl LongFormAssemblyPlan {
                 received: completed.len(),
             });
         }
+        let mut expected_start = 0u32;
+        let mut previous: Option<&str> = None;
+        for (index, shot) in timeline.shots.iter().enumerate() {
+            if shot.sequence_index != index as u32 + 1
+                || shot.start_seconds != expected_start
+                || shot.end_seconds != shot.start_seconds + u32::from(shot.duration_seconds)
+                || shot.predecessor_shot_id.as_deref() != previous
+            {
+                return Err(LongFormError::InvalidTimelineForAssembly);
+            }
+            expected_start = shot.end_seconds;
+            previous = Some(shot.shot_id.as_str());
+        }
+        if expected_start != timeline.actual_planned_duration_seconds {
+            return Err(LongFormError::InvalidTimelineForAssembly);
+        }
 
         let mut by_shot = std::collections::BTreeMap::new();
         for clip in completed {
@@ -191,6 +210,11 @@ impl LongFormAssemblyPlan {
                 shot_id: shot.shot_id.clone(),
                 reason: e.to_string(),
             })?;
+            if clip.observed_sha256.to_ascii_lowercase() != clip.receipt.output_sha256.to_ascii_lowercase()
+                || clip.observed_bytes != clip.receipt.output_bytes
+            {
+                return Err(LongFormError::ClipDigestMismatch(shot.shot_id.clone()));
+            }
             crate::media_probe::validate_probe_against_receipt(&clip.probe, &clip.receipt)
                 .map_err(|e| LongFormError::InvalidClipProbe {
                     shot_id: shot.shot_id.clone(),
@@ -375,6 +399,10 @@ pub enum LongFormError {
     ClipFormatMismatch(String),
     #[error("unsafe relative clip path for shot {0}")]
     UnsafeClipPath(String),
+    #[error("timeline ordering or duration metadata is invalid for assembly")]
+    InvalidTimelineForAssembly,
+    #[error("actual clip file digest or size differs from its generation receipt for shot {0}")]
+    ClipDigestMismatch(String),
 }
 
 #[cfg(test)]
@@ -441,6 +469,8 @@ mod tests {
                 fps: 24, runtime: crate::generation::RuntimeKind::Local,
                 publication_allowed: false, training_allowed: false,
             },
+            observed_sha256: "a".repeat(64),
+            observed_bytes: 1024,
             probe: crate::media_probe::VideoProbe {
                 container: "mov,mp4".into(), codec: "h264".into(), width: 640, height: 360,
                 fps_num: 24, fps_den: 1, duration_seconds: f64::from(duration),
@@ -472,6 +502,17 @@ mod tests {
         assert!(matches!(
             LongFormAssemblyPlan::compile(&timeline, &all, 640, 360, 24),
             Err(LongFormError::ReceiptJobMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn assembly_plan_rejects_clip_file_digest_drift() {
+        let timeline = LongFormTimeline::compile(&project()).unwrap();
+        let mut clips = vec![clip_for("s1", "job1", 8.0), clip_for("s2", "job2", 7.0), clip_for("s3", "job3", 5.0)];
+        clips[1].observed_sha256 = "b".repeat(64);
+        assert!(matches!(
+            LongFormAssemblyPlan::compile(&timeline, &clips, 640, 360, 24),
+            Err(LongFormError::ClipDigestMismatch(id)) if id == "s2"
         ));
     }
 
