@@ -287,6 +287,11 @@ mod tests {
         assert!(request.prompt.contains("Studio"));
         assert_eq!(request.modality, GenerationModality::TextToVideo);
         assert_eq!(request.duration_seconds, 5);
+        let reference_request = build_reference_generation_request(
+            &plan, "agnes-video-2.5-flash", "provider-managed", 1280, 720, 24, Some(7)
+        ).unwrap();
+        assert_eq!(reference_request.modality, GenerationModality::ImageToVideo);
+        assert!(reference_request.prompt.contains("fixed identity"));
     }
 
     #[test]
