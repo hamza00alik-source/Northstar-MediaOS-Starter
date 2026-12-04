@@ -456,8 +456,9 @@ mod tests {
         let mut job = ShotJob::new("job-candidate", "s1", true);
         store.create(&p, &job).unwrap();
         job.submit_for_approval().unwrap();
-        job.approve(JobApprovals { generation: true, license: true, hosted_processing: true, cost: true }).unwrap();
         store.save_job(&job, ShotJobState::Draft).unwrap();
+        job.approve(JobApprovals { generation: true, license: true, hosted_processing: true, cost: true }).unwrap();
+        store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
         job.queue("agnes-video-2.5-flash-candidate", true).unwrap();
         store.save_job(&job, ShotJobState::Approved).unwrap();
         let plan = ExecutionPlan {
