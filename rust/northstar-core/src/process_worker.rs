@@ -349,7 +349,9 @@ impl LocalProcessWorker {
         let relative = safe_relative_output(&relative_output)?;
         let output = root.join(relative);
         let artifact = verify_output_artifact(&root, &output, &receipt)?;
-        probe_video(&self.ffprobe_executable, &artifact.canonical_path, request, &receipt, self.timeout.min(Duration::from_secs(600)))?;
+        if matches!(request.modality, crate::generation::GenerationModality::TextToVideo | crate::generation::GenerationModality::ImageToVideo) {
+            probe_video(&self.ffprobe_executable, &artifact.canonical_path, request, &receipt, self.timeout.min(Duration::from_secs(600)))?;
+        }
         Ok(ProcessWorkerResult { receipt, artifact, worker_id })
     }
 }
