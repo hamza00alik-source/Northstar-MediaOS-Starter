@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 
 class AgnesCloudBlocked(RuntimeError):
@@ -62,6 +62,11 @@ class AgnesCloudConfig:
             raise AgnesCloudBlocked("AGNES_API_KEY is not configured in the local environment.")
 
 
+class _RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class AgnesCloudVideoClient:
     """Synchronous client for Agnes Video 2.5 Flash create-and-poll API."""
 
@@ -71,6 +76,7 @@ class AgnesCloudVideoClient:
     def __init__(self, config: AgnesCloudConfig | None = None, opener=None):
         self.config = config or AgnesCloudConfig.from_env()
         self._opener = opener or urlopen
+        self._download_opener = opener or build_opener(_RejectRedirects()).open
 
     def _request(self, url: str, *, method: str = "GET", body: dict | None = None) -> dict:
         headers = {
@@ -206,7 +212,7 @@ class AgnesCloudVideoClient:
             raise ValueError("Agnes result must be an HTTPS MP4 on the Agnes output CDN.")
         request = Request(video_url, headers={"Accept": "video/mp4, application/octet-stream"})
         try:
-            with self._opener(request, timeout=self.config.timeout_seconds) as response:
+            with self._download_opener(request, timeout=self.config.timeout_seconds) as response:
                 length = response.headers.get("Content-Length")
                 if length and int(length) > max_bytes:
                     raise AgnesCloudServiceError("Agnes result exceeds the 500 MB download limit.")
