@@ -2,14 +2,13 @@
 //! Disabled unless a user configures a key and explicitly approves hosted processing per job.
 //! Only the documented free Flash model ID is accepted; paid model IDs are rejected.
 use crate::generation::{ExecutionPolicy, GenerationError, GenerationReceipt, GenerationRequest, RuntimeKind};
-use crate::shot_store::sha256_bytes;
 use reqwest::blocking::{Client, Response};
 use reqwest::redirect::Policy;
 use reqwest::Url;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, OpenOptions},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
     process::Command,
@@ -201,11 +200,16 @@ impl AgnesVideoClient {
             .ok_or_else(|| AgnesError::Response("submit response did not include a task ID".into()))?;
 
         let video_url = self.poll_until_complete(&task_id)?;
-        self.download_video(&video_url, &partial_path, &output_path)?;
-
-        let digest = hash_file(&output_path)?;
+        let (digest, downloaded_bytes) = match self.download_video(&video_url, &partial_path, &output_path) {
+            Ok(result) => result,
+            Err(error) => { let _ = fs::remove_file(&partial_path); return Err(error); }
+        };
         let metadata = fs::metadata(&output_path).map_err(|e| AgnesError::Artifact(e.to_string()))?;
-        let probe = self.probe_video(&output_path)?;
+        if metadata.len() != downloaded_bytes { let _ = fs::remove_file(&output_path); return Err(AgnesError::Artifact("downloaded byte count changed on disk".into())); }
+        let probe = match self.probe_video(&output_path) {
+            Ok(probe) => probe,
+            Err(error) => { let _ = fs::remove_file(&output_path); return Err(error); }
+        };
         if probe.width != u32::from(request.width)
             || probe.height != u32::from(request.height)
             || (probe.fps - f64::from(request.fps)).abs() > 0.25
@@ -259,7 +263,7 @@ impl AgnesVideoClient {
         }
     }
 
-    fn download_video(&self, url: &str, partial: &Path, final_path: &Path) -> Result<(), AgnesError> {
+    fn download_video(&self, url: &str, partial: &Path, final_path: &Path) -> Result<(String, u64), AgnesError> {
         let parsed = Url::parse(url).map_err(|_| AgnesError::UnsafeDownloadUrl)?;
         let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
         if parsed.scheme() != "https" || host.is_empty() || host == "localhost"
@@ -299,8 +303,8 @@ impl AgnesVideoClient {
             return Err(AgnesError::Download("empty video file".into()));
         }
         fs::rename(partial, final_path).map_err(|e| AgnesError::Download(e.to_string()))?;
-        let _digest = format!("{:x}", hasher.finalize());
-        Ok(())
+        let digest = format!("{:x}", hasher.finalize());
+        Ok((digest, total))
     }
 
     fn probe_video(&self, path: &Path) -> Result<VideoMetadata, AgnesError> {
@@ -378,11 +382,6 @@ fn safe_relative_path(value: &str) -> Result<PathBuf, AgnesError> {
         return Err(AgnesError::UnsafeOutputPath);
     }
     Ok(path.to_path_buf())
-}
-
-fn hash_file(path: &Path) -> Result<String, AgnesError> {
-    let bytes = fs::read(path).map_err(|e| AgnesError::Artifact(e.to_string()))?;
-    Ok(sha256_bytes(&bytes))
 }
 
 #[cfg(test)]
