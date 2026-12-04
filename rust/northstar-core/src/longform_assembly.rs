@@ -196,6 +196,9 @@ mod tests {
             assert!(!safe_relative_path(Path::new(value)), "accepted {value}");
         }
         assert!(safe_relative_path(Path::new("clips/shot_01-v2.mp4")));
+        for value in ["C:/outside.mp4", "clips/line\nbreak.mp4", "clips/name:stream.mp4"] {
+            assert!(!safe_relative_path(Path::new(value)), "accepted {value:?}");
+        }
     }
 
     #[test]
