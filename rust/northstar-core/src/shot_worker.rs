@@ -267,12 +267,25 @@ pub fn execute_agnes_text_shot(
     store: &mut ShotStore,
     client: &crate::agnes_adapter::AgnesVideoClient,
     plan: &ExecutionPlan,
+    registry: &EngineRegistry,
+    device: DeviceProfile,
     local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
     artifact_root: &std::path::Path,
     output_relative_path: &str,
 ) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
     const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
     const MODEL_ID: &str = "agnes-video-2.5-flash";
+    let verified_plan = prepare_execution_with_verified_assets(
+        store, &plan.job_id, registry, device, local_asset_bytes,
+    )?;
+    if verified_plan.packet != plan.packet
+        || verified_plan.engine.id != plan.engine.id
+        || verified_plan.approvals != plan.approvals
+        || verified_plan.route.selected_engine_id != plan.route.selected_engine_id
+    {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    let plan = &verified_plan;
     if plan.engine.id != ENGINE_ID
         || plan.engine.runtime != EngineRuntime::Hosted
         || plan.engine.availability != crate::engine_registry::Availability::Installed
