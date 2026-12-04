@@ -170,12 +170,13 @@ pub fn prepare_execution(
         cost_approved_for_job: job.approvals.cost,
     };
     let (width, height) = dimensions(&packet.aspect_ratio)?;
+    let needs_reference_images = !packet.characters.is_empty() || !packet.assets.is_empty();
     let request = RouteRequest {
-        modality: EngineModality::ImageToVideo,
+        modality: if needs_reference_images { EngineModality::ImageToVideo } else { EngineModality::TextToVideo },
         duration_seconds: packet.duration_seconds,
         width,
         height,
-        needs_reference_images: !packet.characters.is_empty() || !packet.assets.is_empty(),
+        needs_reference_images,
         deterministic_seed_required: false,
     };
     let route = registry.route(&request, device, consent)?;
