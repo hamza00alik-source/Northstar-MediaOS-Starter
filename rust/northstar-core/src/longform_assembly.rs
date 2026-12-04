@@ -26,6 +26,8 @@ pub enum AssemblyError {
     FfmpegFailed(String),
     #[error("final video verification failed: {0}")]
     Verification(String),
+    #[error("continuity feedback persistence failed: {0}")]
+    Learning(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -77,10 +79,12 @@ fn absolute_executable(path: &Path, label: &str) -> Result<PathBuf, AssemblyErro
 /// a named evaluator; this function does not pretend to run a vision model itself.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FinalVideoReview {
+    pub project_id: String,
     pub output_sha256: String,
     pub output_bytes: u64,
     pub probe: VideoProbe,
     pub continuity: crate::longform::ContinuityReport,
+    pub observations: Vec<crate::story::ContinuityObservation>,
     pub quality_gate_passed: bool,
 }
 
@@ -106,7 +110,48 @@ pub fn review_assembled_video(
     let continuity = crate::longform::ContinuityReport::evaluate(project, observations, threshold)
         .map_err(|e| AssemblyError::Verification(e.to_string()))?;
     let quality_gate_passed = continuity.passed;
-    Ok(FinalVideoReview { output_sha256: sha256, output_bytes: bytes, probe: video.probe.clone(), continuity, quality_gate_passed })
+    Ok(FinalVideoReview {
+        project_id: project.project_id.clone(), output_sha256: sha256, output_bytes: bytes,
+        probe: video.probe.clone(), continuity, observations: observations.to_vec(), quality_gate_passed,
+    })
+}
+
+/// Persist per-shot continuity feedback for later analysis. Training remains blocked
+/// unless both the generation receipt grants training rights and a reviewer separately
+/// approves the dataset record.
+pub fn persist_continuity_feedback(
+    store: &mut crate::learning::LearningStore,
+    plan: &LongFormAssemblyPlan,
+    review: &FinalVideoReview,
+) -> Result<usize, AssemblyError> {
+    if review.project_id != plan.project_id {
+        return Err(AssemblyError::Invalid("review project does not match assembly plan".into()));
+    }
+    let mut records = Vec::with_capacity(review.observations.len());
+    for observation in &review.observations {
+        let clip = plan.clips.iter().find(|clip| clip.shot_id == observation.shot_id)
+            .ok_or_else(|| AssemblyError::Invalid(format!("review references unknown shot {}", observation.shot_id)))?;
+        let identity = format!(
+            "{}:{}:{}:{}:{}",
+            review.project_id, observation.shot_id, observation.character_id,
+            clip.receipt.output_sha256, observation.evaluator_id,
+        );
+        let mut id_hash = Sha256::new();
+        id_hash.update(identity.as_bytes());
+        let id = format!("{:x}", id_hash.finalize());
+        records.push(crate::learning::ContinuityFeedback {
+            id, project_id: review.project_id.clone(), shot_id: observation.shot_id.clone(),
+            character_id: observation.character_id.clone(), model_id: clip.receipt.model_id.clone(),
+            model_revision: clip.receipt.model_revision.clone(), clip_sha256: clip.receipt.output_sha256.clone(),
+            identity_score: observation.identity_score, costume_score: observation.costume_score,
+            location_score: observation.location_score, motion_score: observation.motion_score,
+            evaluator_id: observation.evaluator_id.clone(), notes: observation.notes.clone(),
+            training_rights_granted: clip.receipt.training_allowed, dataset_approved: false,
+            created_at: chrono::Utc::now(),
+        });
+    }
+    store.record_continuity_feedback_batch(&records)
+        .map_err(|e| AssemblyError::Learning(e.to_string()))
 }
 
 /// Copies verified clips into a private per-run staging directory, assembles with
@@ -331,6 +376,10 @@ mod tests {
         let review = review_assembled_video(&project, &result, &observations, 80).unwrap();
         assert!(review.quality_gate_passed);
         assert_eq!(review.continuity.expected_observations, 2);
+        let mut learning = crate::learning::LearningStore::open_in_memory().unwrap();
+        assert_eq!(persist_continuity_feedback(&mut learning, &plan, &review).unwrap(), 2);
+        assert_eq!(persist_continuity_feedback(&mut learning, &plan, &review).unwrap(), 0);
+        assert!(learning.approved_continuity_feedback("test-model", 10).unwrap().is_empty());
         let mut failed_observations = observations.clone();
         failed_observations[1].identity_score = 40;
         let failed_review = review_assembled_video(&project, &result, &failed_observations, 80).unwrap();
