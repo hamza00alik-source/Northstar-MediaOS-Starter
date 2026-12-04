@@ -149,7 +149,7 @@ def test_poll_response_accepts_video_url_alias():
 
 
 def test_download_video_requires_agnes_cdn_and_valid_mp4():
-    mp4 = b"\\x00\\x00\\x00\\x18ftypisom" + b"\\x00" * 16
+    mp4 = bytes.fromhex("000000186674797069736f6d") + bytes(16)
     client = AgnesCloudVideoClient(
         allowed_config(),
         opener=lambda *a, **k: FakeResponse(mp4, {"Content-Length": str(len(mp4))}),
