@@ -256,6 +256,35 @@ mod tests {
         assert_eq!(hash, "634c994592e182e3666815b60e7cec0eece3c758f4026146d0ed6762c4a6abc0");
     }
 
+    fn review_project() -> crate::story::StoryProject {
+        use crate::story::{CharacterBible, CharacterReference, Costume, LocationBible, ReferenceView, ScenePlan, ShotPlan};
+        use std::collections::BTreeMap;
+        let character = CharacterBible {
+            character_id: "c1".into(), canonical_name: "Mira".into(), immutable_identity: "stable identity".into(),
+            age_description: "adult".into(), physical_traits: BTreeMap::new(), personality_traits: vec![],
+            voice_profile: None, default_costume_id: "outfit1".into(),
+            references: vec![CharacterReference { asset_id: "ref1".into(), asset_sha256: "a".repeat(64), view: ReferenceView::Front, approved: true }],
+            version: 1,
+        };
+        let shot = |id: &str, order: u32, previous: Option<&str>| ShotPlan {
+            shot_id: id.into(), scene_id: "scene1".into(), order, duration_seconds: 1,
+            prompt: "Mira walks".into(), character_ids: vec!["c1".into()],
+            costume_by_character: BTreeMap::from([("c1".into(), "outfit1".into())]),
+            location_id: "loc1".into(), previous_shot_id: previous.map(str::to_string),
+            required_reference_asset_ids: vec!["ref1".into()], continuity_notes: vec![],
+            target_aspect_ratio: "1:1".into(),
+        };
+        crate::story::StoryProject {
+            schema_version: 1, project_id: "integration-test".into(), title: "Review test".into(),
+            language: "en".into(), target_duration_seconds: 2, characters: vec![character],
+            costumes: vec![Costume { costume_id: "outfit1".into(), label: "Default".into(), description: "Blue coat".into(), reference_asset_ids: vec![] }],
+            locations: vec![LocationBible { location_id: "loc1".into(), name: "Studio".into(), visual_description: "Plain studio".into(), continuity_notes: vec![], reference_asset_ids: vec![] }],
+            scenes: vec![ScenePlan { scene_id: "scene1".into(), title: "Test".into(), order: 1, time_and_place: "Now".into(), story_purpose: "Test".into(), shot_ids: vec!["shot-0".into(), "shot-1".into()] }],
+            shots: vec![shot("shot-0", 1, None), shot("shot-1", 2, Some("shot-0"))],
+            continuity_rules: vec!["Keep character stable".into()],
+        }
+    }
+
     #[test]
     fn assembles_verified_real_mp4_clips_on_cpu_when_ffmpeg_is_available() {
         let Some(ffmpeg) = find_binary(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }) else { return; };
@@ -293,6 +322,19 @@ mod tests {
         assert!(result.bytes > 1000);
         assert_eq!((result.probe.width, result.probe.height), (320, 320));
         assert!((result.probe.duration_seconds - 2.0).abs() < 0.5);
+        let project = review_project();
+        let observations = ["shot-0", "shot-1"].iter().map(|shot_id| crate::story::ContinuityObservation {
+            shot_id: (*shot_id).into(), character_id: "c1".into(), identity_score: 95,
+            costume_score: 95, location_score: 95, motion_score: 95,
+            evaluator_id: "manual-review-v1".into(), notes: vec![],
+        }).collect::<Vec<_>>();
+        let review = review_assembled_video(&project, &result, &observations, 80).unwrap();
+        assert!(review.quality_gate_passed);
+        assert_eq!(review.continuity.expected_observations, 2);
+        let mut failed_observations = observations.clone();
+        failed_observations[1].identity_score = 40;
+        let failed_review = review_assembled_video(&project, &result, &failed_observations, 80).unwrap();
+        assert!(!failed_review.quality_gate_passed);
         assert!(assemble_longform_cpu(&plan, dir.path(), Path::new("final.mp4"), &ffmpeg, &ffprobe).is_err());
         assert!(!fs::read_dir(dir.path()).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".northstar-assembly-")));
     }
