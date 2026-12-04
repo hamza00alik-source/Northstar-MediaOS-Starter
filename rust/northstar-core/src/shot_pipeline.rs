@@ -39,6 +39,32 @@ pub fn build_longform_shot_batch(
     Ok(LongFormShotBatch { timeline, packets })
 }
 
+/// Persist every shot in a compiled long-form batch as a Draft job in one
+/// SQLite transaction. Approval and queueing remain separate explicit steps.
+pub fn persist_longform_shot_batch(
+    store: &mut crate::shot_store::ShotStore,
+    batch: &LongFormShotBatch,
+    job_id_prefix: &str,
+    hosted: bool,
+) -> Result<Vec<ShotJob>, crate::shot_store::StoreError> {
+    if job_id_prefix.trim().is_empty() {
+        return Err(crate::shot_store::StoreError::IdentifierMismatch);
+    }
+    let mut entries = Vec::with_capacity(batch.packets.len());
+    let mut jobs = Vec::with_capacity(batch.packets.len());
+    for packet in &batch.packets {
+        let job = ShotJob::new(
+            format!("{job_id_prefix}:{}", packet.shot_id),
+            packet.shot_id.clone(),
+            hosted,
+        );
+        entries.push((packet.clone(), job.clone()));
+        jobs.push(job);
+    }
+    store.create_batch(&entries)?;
+    Ok(jobs)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssetRecord {
     pub asset_id: String,
