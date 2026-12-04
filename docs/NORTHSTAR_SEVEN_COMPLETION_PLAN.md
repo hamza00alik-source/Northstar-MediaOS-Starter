@@ -1,7 +1,7 @@
 # Northstar — seven completion areas
 
 Status snapshot: 2026-12-04  
-Branch: \`feature/longform-timeline-compiler\`
+Branch: `feature/longform-timeline-compiler`
 
 This document defines what “complete” means for the seven outstanding Northstar
 areas. It separates software foundations that can be built and tested on free
@@ -11,8 +11,8 @@ evidence of neural video quality.
 
 ## 1. Genuine neural video generation
 
-**New integration:** \`mediaos/cogvideox.py\` now provides a local Diffusers
-inference worker for the official \`zai-org/CogVideoX-2b\` checkpoint. The
+**New integration:** `mediaos/cogvideox.py` now provides a local Diffusers
+inference worker for the official `zai-org/CogVideoX-2b` checkpoint. The
 model card identifies Apache-2.0 weights and a native text-to-video profile of
 49 frames at 8 fps and 480×720. Model downloads are opt-in; offline execution
 uses the local Hugging Face cache. The worker records a generation receipt
@@ -64,7 +64,7 @@ cloning is out of scope without explicit voice-owner permission.
 
 ## 4. Automated visual inspection
 
-**New implementation:** \`mediaos/video_inspection.py\` samples frames across a
+**New implementation:** `mediaos/video_inspection.py` samples frames across a
 video using FFmpeg and computes luminance, contrast, entropy, edge density and
 coarse average-hash similarity. It flags likely black/flat/low-detail/repeated
 samples for review. Unit tests cover metric bounds and hash distance.
@@ -139,9 +139,9 @@ hardware, rights and measurable tests exist.
 
 - CPU-only 24-second MP4 sample: see [CPU sample verification](CPU_SAMPLE_VERIFICATION.md).
 - Long-form compiler and continuity/assembly implementation: see the Rust
-  \`longform\`, \`longform_assembly\`, \`shot_pipeline\` and \`shot_worker\` modules.
-- New sampled-frame visual inspection: \`mediaos/video_inspection.py\`.
-- Local neural model worker: \`mediaos/cogvideox.py\`; setup and limitations:
+  `longform`, `longform_assembly`, `shot_pipeline` and `shot_worker` modules.
+- New sampled-frame visual inspection: `mediaos/video_inspection.py`.
+- Local neural model worker: `mediaos/cogvideox.py`; setup and limitations:
   [CogVideoX local worker](COGVIDEOX_LOCAL_WORKER.md).
 - PWA constraints: see [app README](../app/README.md).
 
@@ -149,7 +149,7 @@ hardware, rights and measurable tests exist.
 
 1. Open the Studio PWA over HTTPS on device A and create a project with at least one character reference image.
 2. Select **Encrypted backup** and set a unique passphrase of at least 12 characters.
-3. Confirm the downloaded file is named with \`-encrypted-backup.json\`; inspect only the envelope metadata, not any plaintext project or image content.
+3. Confirm the downloaded file is named with `-encrypted-backup.json`; inspect only the envelope metadata, not any plaintext project or image content.
 4. Transfer the file to device B using the user's chosen private transfer method.
 5. On device B, open Studio, choose **Import**, select the encrypted backup, and enter the same passphrase.
 6. Confirm the project, characters and reference images appear. Confirm the restore message reports checksum verification.
