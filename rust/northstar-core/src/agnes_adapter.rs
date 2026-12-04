@@ -11,7 +11,6 @@ use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
-    process::Command,
     thread,
     time::{Duration, Instant},
 };
@@ -309,34 +308,17 @@ impl AgnesVideoClient {
     }
 
     fn probe_video(&self, path: &Path) -> Result<VideoMetadata, AgnesError> {
-        let output = Command::new(&self.ffprobe_executable)
-            .args(["-v", "error", "-show_entries",
-                "format=format_name,duration:stream=codec_type,codec_name,width,height,r_frame_rate",
-                "-of", "json"])
-            .arg(path)
-            .output()
-            .map_err(|e| AgnesError::Media(e.to_string()))?;
-        if !output.status.success() {
-            return Err(AgnesError::Media(String::from_utf8_lossy(&output.stderr).chars().take(1000).collect()));
-        }
-        let json: serde_json::Value = serde_json::from_slice(&output.stdout)
-            .map_err(|e| AgnesError::Media(e.to_string()))?;
-        let format = json.get("format").ok_or_else(|| AgnesError::Media("missing format".into()))?;
-        let container = format.get("format_name").and_then(|v| v.as_str()).unwrap_or("");
-        if !container.split(',').any(|v| matches!(v, "mp4" | "mov" | "3gp" | "3g2" | "mj2")) {
-            return Err(AgnesError::Media("not an MP4-family container".into()));
-        }
-        let duration = format.get("duration").and_then(|v| v.as_str()).and_then(|v| v.parse::<f64>().ok())
-            .filter(|v| v.is_finite() && *v > 0.0).ok_or_else(|| AgnesError::Media("invalid duration".into()))?;
-        let stream = json.get("streams").and_then(|v| v.as_array())
-            .and_then(|v| v.iter().find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("video")))
-            .ok_or_else(|| AgnesError::Media("no video stream".into()))?;
-        let width = stream.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-        let height = stream.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-        let fps = stream.get("r_frame_rate").and_then(|v| v.as_str())
-            .and_then(parse_rate).ok_or_else(|| AgnesError::Media("invalid frame rate".into()))?;
-        if width == 0 || height == 0 { return Err(AgnesError::Media("invalid dimensions".into())); }
-        Ok(VideoMetadata { width, height, fps, duration })
+        let probe = crate::media_probe::probe_video(
+            &self.ffprobe_executable,
+            path,
+            Duration::from_secs(120),
+        ).map_err(|e| AgnesError::Media(e.to_string()))?;
+        Ok(VideoMetadata {
+            width: probe.width,
+            height: probe.height,
+            fps: probe.fps_num as f64 / probe.fps_den as f64,
+            duration: probe.duration_seconds,
+        })
     }
 }
 
