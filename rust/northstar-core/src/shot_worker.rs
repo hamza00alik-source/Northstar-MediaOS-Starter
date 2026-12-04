@@ -170,12 +170,18 @@ pub fn prepare_execution(
         cost_approved_for_job: job.approvals.cost,
     };
     let (width, height) = dimensions(&packet.aspect_ratio)?;
+    let needs_reference_images = !packet.assets.is_empty();
+    let modality = if needs_reference_images {
+        EngineModality::ImageToVideo
+    } else {
+        EngineModality::TextToVideo
+    };
     let request = RouteRequest {
-        modality: EngineModality::ImageToVideo,
+        modality,
         duration_seconds: packet.duration_seconds,
         width,
         height,
-        needs_reference_images: !packet.characters.is_empty() || !packet.assets.is_empty(),
+        needs_reference_images,
         deterministic_seed_required: false,
     };
     let route = registry.route(&request, device, consent)?;
@@ -252,6 +258,77 @@ pub enum AgnesShotExecutionError {
     ApprovalRecordMismatch,
     #[error("shot job lifecycle transition failed: {0}")]
     Lifecycle(String),
+}
+
+/// Execute one queued text-only Agnes shot and persist its lifecycle result.
+/// Reference assets are rejected: this route is only for prompts with no image conditioning.
+/// The registry must independently mark the exact free Agnes engine Installed and ReviewedForUse.
+pub fn execute_agnes_text_shot(
+    store: &mut ShotStore,
+    client: &crate::agnes_adapter::AgnesVideoClient,
+    plan: &ExecutionPlan,
+    local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
+    artifact_root: &std::path::Path,
+    output_relative_path: &str,
+) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
+    const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
+    const MODEL_ID: &str = "agnes-video-2.5-flash";
+    if plan.engine.id != ENGINE_ID
+        || plan.engine.runtime != EngineRuntime::Hosted
+        || plan.engine.availability != crate::engine_registry::Availability::Installed
+        || plan.engine.license_review != crate::engine_registry::LicenseReview::ReviewedForUse
+        || !plan.engine.modalities.contains(&EngineModality::TextToVideo)
+        || plan.engine.external_processing == false
+        || !plan.packet.assets.is_empty()
+    {
+        return Err(AgnesShotExecutionError::EngineNotEnabled);
+    }
+    if !plan.approvals.generation || !plan.approvals.license
+        || !plan.approvals.hosted_processing || !plan.approvals.cost
+    {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    verify_packet_assets(&plan.packet, local_asset_bytes)?;
+    let (width, height) = dimensions(&plan.packet.aspect_ratio)?;
+    let request = build_text_generation_request(
+        plan, MODEL_ID, &plan.engine.revision, width, height, 24, None,
+    )?;
+    let policy = crate::generation::ExecutionPolicy {
+        runtime: crate::generation::RuntimeKind::Hosted,
+        model_enabled: true,
+        generation_allowed: plan.approvals.generation,
+        license_reviewed: plan.approvals.license
+            && plan.engine.license_review == crate::engine_registry::LicenseReview::ReviewedForUse,
+        cost_approved: plan.approvals.cost,
+        external_generation_confirmed: plan.approvals.hosted_processing,
+    };
+    policy.authorize()?;
+
+    let (job_packet, mut job) = store.load(&plan.job_id)?;
+    if job.state != ShotJobState::Queued || job.engine_id.as_deref() != Some(ENGINE_ID) {
+        return Err(AgnesShotExecutionError::JobNotQueued);
+    }
+    if job.approvals != plan.approvals || !job.hosted || job_packet != plan.packet {
+        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
+    }
+    job.start().map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
+    store.save_job(&job, ShotJobState::Queued)?;
+
+    match client.generate_text_video(&request, &policy, artifact_root, output_relative_path) {
+        Ok(result) => {
+            let output_uri = result.output_path.to_string_lossy().into_owned();
+            job.succeed(output_uri, result.receipt.output_sha256.clone())
+                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
+            store.save_job(&job, ShotJobState::Running)?;
+            Ok(result)
+        }
+        Err(error) => {
+            job.fail(error.to_string())
+                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
+            store.save_job(&job, ShotJobState::Running)?;
+            Err(AgnesShotExecutionError::Adapter(error))
+        }
+    }
 }
 
 /// Execute one queued reference-conditioned shot and persist its lifecycle result.
