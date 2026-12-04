@@ -3,7 +3,8 @@
 Northstar now has a real local inference adapter at `mediaos/cogvideox.py`.
 It invokes the public `zai-org/CogVideoX-2b` checkpoint through Hugging Face
 Diffusers and exports neural frames to an MP4. It does not call a hosted
-inference endpoint or a paid API.
+inference endpoint or a paid API. The Northstar model registry permits local generation only;
+publication and training permissions remain disabled and require separate review.
 
 ## Model facts
 
