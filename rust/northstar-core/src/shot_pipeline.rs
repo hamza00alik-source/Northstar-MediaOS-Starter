@@ -379,6 +379,28 @@ mod tests {
     }
 
     #[test]
+    fn longform_batch_rejects_packet_timeline_mismatch_atomically() {
+        let p1 = packet_for_test("wrong-id", 1);
+        let batch = LongFormShotBatch {
+            timeline: crate::longform::LongFormTimeline {
+                schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
+                target_duration_seconds: 5, actual_planned_duration_seconds: 5,
+                duration_delta_seconds: 0,
+                shots: vec![crate::longform::TimelineShot {
+                    scene_id: "scene1".into(), shot_id: "s1".into(), sequence_index: 1,
+                    start_seconds: 0, end_seconds: 5, duration_seconds: 5,
+                    predecessor_shot_id: None,
+                }],
+                scenes: vec![],
+            },
+            packets: vec![p1],
+        };
+        let mut store = crate::shot_store::ShotStore::open_in_memory().unwrap();
+        assert!(persist_longform_shot_batch(&mut store, &batch, "pilot", false).is_err());
+        assert_eq!(store.list_by_state(ShotJobState::Draft, 10).unwrap().len(), 0);
+    }
+
+    #[test]
     fn longform_batch_rejects_empty_job_prefix() {
         let batch = LongFormShotBatch {
             timeline: crate::longform::LongFormTimeline {
