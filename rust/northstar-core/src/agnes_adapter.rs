@@ -29,7 +29,7 @@ pub enum AgnesError {
     Policy(#[from] GenerationError),
     #[error("only the free Agnes Video 2.5 Flash model is permitted")]
     PaidOrUnknownModel,
-    #[error("Agnes supports text-to-video only in this adapter version")]
+    #[error("Agnes supports text-to-video and reference-image-to-video; keyframe mode is not yet wired")]
     UnsupportedMode,
     #[error("Agnes request is invalid: {0}")]
     InvalidRequest(String),
