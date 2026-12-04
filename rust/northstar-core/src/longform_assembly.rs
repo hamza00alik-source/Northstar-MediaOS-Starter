@@ -175,7 +175,9 @@ pub fn assemble_longform_cpu(
             return Err(AssemblyError::Verification("final dimensions, frame rate, or duration do not match the assembly plan".into()));
         }
         let (sha256, bytes) = digest_file(&temp_output)?;
-        fs::rename(&temp_output, &final_path)?;
+        // A same-volume hard link installs atomically and refuses to overwrite a raced-in destination.
+        fs::hard_link(&temp_output, &final_path)?;
+        fs::remove_file(&temp_output)?;
         Ok(AssembledVideo { path: final_path, bytes, sha256, probe })
     })();
 
