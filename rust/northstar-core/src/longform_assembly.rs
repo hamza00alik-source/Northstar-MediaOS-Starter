@@ -40,7 +40,7 @@ fn safe_relative_path(path: &Path) -> bool {
     if path.as_os_str().is_empty() || path.is_absolute() { return false; }
     path.components().all(|part| match part {
         Component::Normal(value) => value.to_str().is_some_and(|s| {
-            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' ))
+            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
         }),
         _ => false,
     })
@@ -72,9 +72,9 @@ fn absolute_executable(path: &Path, label: &str) -> Result<PathBuf, AssemblyErro
     Ok(canonical)
 }
 
-/// Revalidates every input at execution time, invokes software FFmpeg without a shell,
-/// verifies the resulting MP4 with ffprobe, and atomically installs the output.
-/// The output path is relative to media_root and must not already exist.
+/// Copies verified clips into a private per-run staging directory, assembles with
+/// software FFmpeg, probes the output, and atomically installs it without overwriting.
+/// The output path is relative to media_root; its parent directory must already exist.
 pub fn assemble_longform_cpu(
     plan: &LongFormAssemblyPlan,
     media_root: &Path,
@@ -95,32 +95,6 @@ pub fn assemble_longform_cpu(
     let ffmpeg = absolute_executable(ffmpeg_executable, "FFmpeg")?;
     let ffprobe = absolute_executable(ffprobe_executable, "ffprobe")?;
 
-    let mut canonical_inputs = Vec::with_capacity(plan.clips.len());
-    let mut manifest = String::new();
-    for clip in &plan.clips {
-        let relative = Path::new(&clip.relative_path);
-        if !safe_relative_path(relative) {
-            return Err(AssemblyError::Invalid(format!("unsafe path for shot {}", clip.shot_id)));
-        }
-        let path = root.join(relative).canonicalize()?;
-        if !path.starts_with(&root) || !path.is_file() {
-            return Err(AssemblyError::Invalid(format!("clip escapes media root: {}", clip.shot_id)));
-        }
-        let (digest, bytes) = digest_file(&path)?;
-        if digest != clip.receipt.output_sha256.to_ascii_lowercase()
-            || bytes != clip.receipt.output_bytes
-            || digest != clip.observed_sha256.to_ascii_lowercase()
-            || bytes != clip.observed_bytes
-        {
-            return Err(AssemblyError::ClipIntegrity(clip.shot_id.clone()));
-        }
-        // safe_relative_path restricts names to FFmpeg concat's safe character set.
-        manifest.push_str("file '");
-        manifest.push_str(&relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"));
-        manifest.push_str("'\\n");
-        canonical_inputs.push(path);
-    }
-
     let output_parent = root.join(output_relative.parent().unwrap_or_else(|| Path::new("")));
     let output_parent = output_parent.canonicalize()?;
     if !output_parent.starts_with(&root) || !output_parent.is_dir() {
@@ -129,33 +103,60 @@ pub fn assemble_longform_cpu(
     let output_name = output_relative.file_name()
         .ok_or_else(|| AssemblyError::Invalid("output filename is required".into()))?;
     let final_path = output_parent.join(output_name);
-    if final_path.exists() || canonical_inputs.iter().any(|p| p == &final_path) {
-        return Err(AssemblyError::Invalid("output already exists or aliases an input clip".into()));
+    if final_path.exists() {
+        return Err(AssemblyError::Invalid("output already exists".into()));
     }
 
-    let nonce = Uuid::new_v4();
-    let manifest_path = root.join(format!(".northstar-concat-{nonce}.txt"));
-    let temp_output = output_parent.join(format!(".northstar-output-{nonce}.mp4"));
-    let mut manifest_file = OpenOptions::new().write(true).create_new(true).open(&manifest_path)?;
-    let write_result = manifest_file.write_all(manifest.as_bytes()).and_then(|_| manifest_file.sync_all());
-    drop(manifest_file);
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&manifest_path);
-        return Err(AssemblyError::Io(error));
-    }
-
+    let staging = root.join(format!(".northstar-assembly-{}", Uuid::new_v4()));
+    fs::create_dir(&staging)?;
     let execution = (|| -> Result<AssembledVideo, AssemblyError> {
+        let manifest_path = staging.join("concat.txt");
+        let temp_output = staging.join("assembled.mp4");
+        let mut manifest = OpenOptions::new().write(true).create_new(true).open(&manifest_path)?;
+
+        for (index, clip) in plan.clips.iter().enumerate() {
+            let relative = Path::new(&clip.relative_path);
+            if !safe_relative_path(relative) {
+                return Err(AssemblyError::Invalid(format!("unsafe path for shot {}", clip.shot_id)));
+            }
+            let source = root.join(relative).canonicalize()?;
+            if !source.starts_with(&root) || !source.is_file() {
+                return Err(AssemblyError::Invalid(format!("clip escapes media root: {}", clip.shot_id)));
+            }
+            let (source_digest, source_bytes) = digest_file(&source)?;
+            if source_digest != clip.receipt.output_sha256.to_ascii_lowercase()
+                || source_bytes != clip.receipt.output_bytes
+                || source_digest != clip.observed_sha256.to_ascii_lowercase()
+                || source_bytes != clip.observed_bytes
+            {
+                return Err(AssemblyError::ClipIntegrity(clip.shot_id.clone()));
+            }
+
+            // Snapshot bytes into the private staging directory to avoid path/symlink races.
+            let staged_name = format!("clip_{index:06}.mp4");
+            let staged_path = staging.join(&staged_name);
+            let mut staged = OpenOptions::new().write(true).create_new(true).open(&staged_path)?;
+            let mut input = File::open(&source)?;
+            std::io::copy(&mut input, &mut staged)?;
+            staged.sync_all()?;
+            drop(staged);
+            let (staged_digest, staged_bytes) = digest_file(&staged_path)?;
+            if staged_digest != source_digest || staged_bytes != source_bytes {
+                return Err(AssemblyError::ClipIntegrity(clip.shot_id.clone()));
+            }
+            writeln!(manifest, "file '{staged_name}'")?;
+        }
+        manifest.sync_all()?;
+        drop(manifest);
+
         let status = Command::new(&ffmpeg)
-            .current_dir(&root)
-            .env_clear()
+            .current_dir(&staging)
             .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-                "-f", "concat", "-safe", "1", "-i"])
-            .arg(&manifest_path)
-            .args(["-map", "0:v:0", "-an", "-c:v", "libx264", "-preset", "veryfast",
+                "-f", "concat", "-safe", "1", "-i", "concat.txt",
+                "-map", "0:v:0", "-an", "-c:v", "libx264", "-preset", "veryfast",
                 "-crf", "20", "-pix_fmt", "yuv420p", "-r"])
             .arg(plan.fps.to_string())
-            .args(["-movflags", "+faststart"])
-            .arg(&temp_output)
+            .args(["-movflags", "+faststart", "assembled.mp4"])
             .status()
             .map_err(|e| AssemblyError::FfmpegLaunch(e.to_string()))?;
         if !status.success() {
@@ -175,20 +176,27 @@ pub fn assemble_longform_cpu(
             return Err(AssemblyError::Verification("final dimensions, frame rate, or duration do not match the assembly plan".into()));
         }
         let (sha256, bytes) = digest_file(&temp_output)?;
-        // A same-volume hard link installs atomically and refuses to overwrite a raced-in destination.
+        // Hard-link installation is atomic and fails if another process created the destination.
         fs::hard_link(&temp_output, &final_path)?;
-        fs::remove_file(&temp_output)?;
         Ok(AssembledVideo { path: final_path, bytes, sha256, probe })
     })();
-
-    let _ = fs::remove_file(&manifest_path);
-    if temp_output.exists() { let _ = fs::remove_file(&temp_output); }
-    execution
+    let cleanup = fs::remove_dir_all(&staging);
+    match (execution, cleanup) {
+        (Ok(result), Ok(())) => Ok(result),
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => Err(AssemblyError::Io(error)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{generation::{GenerationReceipt, RuntimeKind}, longform::CompletedShotClip};
+
+    fn find_binary(name: &str) -> Option<PathBuf> {
+        std::env::split_paths(&std::env::var_os("PATH")?).map(|p| p.join(name))
+            .find(|p| p.is_file()).and_then(|p| p.canonicalize().ok())
+    }
 
     #[test]
     fn rejects_traversal_and_shell_sensitive_manifest_paths() {
@@ -196,7 +204,7 @@ mod tests {
             assert!(!safe_relative_path(Path::new(value)), "accepted {value}");
         }
         assert!(safe_relative_path(Path::new("clips/shot_01-v2.mp4")));
-        for value in ["C:/outside.mp4", "clips/line\nbreak.mp4", "clips/name:stream.mp4"] {
+        for value in ["C:/outside.mp4", "clips/line\\nbreak.mp4", "clips/name:stream.mp4"] {
             assert!(!safe_relative_path(Path::new(value)), "accepted {value:?}");
         }
     }
@@ -209,5 +217,46 @@ mod tests {
         let (hash, size) = digest_file(&file).unwrap();
         assert_eq!(size, 9);
         assert_eq!(hash, "634c994592e182e3666815b60e7cec0eece3c758f4026146d0ed6762c4a6abc0");
+    }
+
+    #[test]
+    fn assembles_verified_real_mp4_clips_on_cpu_when_ffmpeg_is_available() {
+        let Some(ffmpeg) = find_binary(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }) else { return; };
+        let Some(ffprobe) = find_binary(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" }) else { return; };
+        let dir = tempfile::tempdir().unwrap();
+        let mut clips = Vec::new();
+        for (index, color) in ["red", "blue"].iter().enumerate() {
+            let name = format!("shot_{index:02}.mp4");
+            let path = dir.path().join(&name);
+            let status = Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i"])
+                .arg(format!("color=c={color}:s=320x320:r=12"))
+                .args(["-t", "1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+                .arg(&path).status().unwrap();
+            assert!(status.success());
+            let (sha256, bytes) = digest_file(&path).unwrap();
+            let probe = probe_video(&ffprobe, &path, Duration::from_secs(30)).unwrap();
+            let receipt = GenerationReceipt {
+                schema_version: 1, request_id: format!("job-{index}"), model_id: "test-model".into(),
+                model_revision: "test-revision".into(), output_sha256: sha256.clone(),
+                output_bytes: bytes, duration_seconds: 1.0, width: 320, height: 320, fps: 12,
+                runtime: RuntimeKind::Local, publication_allowed: false, training_allowed: false,
+            };
+            clips.push(CompletedShotClip {
+                shot_id: format!("shot-{index}"), job_id: format!("job-{index}"),
+                relative_path: name, receipt, observed_sha256: sha256, observed_bytes: bytes, probe,
+            });
+        }
+        let plan = LongFormAssemblyPlan {
+            project_id: "integration-test".into(), width: 320, height: 320, fps: 12,
+            total_duration_seconds: 2, clips, concat_manifest: String::new(),
+        };
+        let result = assemble_longform_cpu(&plan, dir.path(), Path::new("final.mp4"), &ffmpeg, &ffprobe).unwrap();
+        assert!(result.path.is_file());
+        assert!(result.bytes > 1000);
+        assert_eq!((result.probe.width, result.probe.height), (320, 320));
+        assert!((result.probe.duration_seconds - 2.0).abs() < 0.5);
+        assert!(assemble_longform_cpu(&plan, dir.path(), Path::new("final.mp4"), &ffmpeg, &ffprobe).is_err());
+        assert!(!fs::read_dir(dir.path()).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".northstar-assembly-")));
     }
 }
