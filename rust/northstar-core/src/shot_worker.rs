@@ -92,6 +92,22 @@ pub fn prepare_execution(
     Ok(ExecutionPlan { job_id: job.job_id, packet, engine, route })
 }
 
+/// Safe entry point for callers preparing real adapter execution. It verifies all
+/// packet assets against bytes from the local asset store before returning a plan.
+/// Adapter code should accept plans produced through this function, not the
+/// lower-level preparation helper.
+pub fn prepare_execution_with_verified_assets(
+    store: &ShotStore,
+    job_id: &str,
+    registry: &EngineRegistry,
+    device: DeviceProfile,
+    local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<ExecutionPlan, WorkerError> {
+    let plan = prepare_execution(store, job_id, registry, device)?;
+    verify_packet_assets(&plan.packet, local_asset_bytes)?;
+    Ok(plan)
+}
+
 /// Verifies every packet asset against bytes supplied by the local asset store.
 /// The caller must not pass provider-downloaded or untrusted bytes as authoritative.
 pub fn verify_packet_assets(
