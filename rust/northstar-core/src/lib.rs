@@ -10,6 +10,7 @@ pub mod generation_adapter;
 pub mod cpu_media;
 pub mod cpu_worker;
 pub mod minilab;
+pub mod story;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState { Queued, Running, Succeeded, Failed, Cancelled }
