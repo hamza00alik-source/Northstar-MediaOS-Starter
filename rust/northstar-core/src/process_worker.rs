@@ -47,6 +47,8 @@ pub enum ProcessWorkerError {
     ReceiptMismatch,
     #[error("worker I/O thread failed: {0}")]
     Thread(String),
+    #[error("generated video failed media validation: {0}")]
+    MediaProbe(String),
 }
 
 #[derive(Debug, Clone)]
@@ -114,6 +116,97 @@ fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
 }
 
 
+
+fn parse_frame_rate(value: &str) -> Option<f64> {
+    let (n, d) = value.split_once('/')?;
+    let n = n.parse::<f64>().ok()?;
+    let d = d.parse::<f64>().ok()?;
+    if !n.is_finite() || !d.is_finite() || d <= 0.0 { return None; }
+    Some(n / d)
+}
+
+/// Verify the actual container and stream metadata independently of the worker receipt.
+fn probe_video(
+    ffprobe: &Path,
+    video: &Path,
+    request: &GenerationRequest,
+    receipt: &GenerationReceipt,
+    timeout: Duration,
+) -> Result<(), ProcessWorkerError> {
+    let mut child = Command::new(ffprobe)
+        .args(["-v", "error", "-show_entries",
+            "format=format_name,duration:stream=codec_type,codec_name,width,height,r_frame_rate",
+            "-of", "json"])
+        .arg(video)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| ProcessWorkerError::MediaProbe(format!("could not start ffprobe: {e}")))?;
+    let stdout = child.stdout.take().ok_or_else(|| ProcessWorkerError::MediaProbe("ffprobe stdout unavailable".into()))?;
+    let stderr = child.stderr.take().ok_or_else(|| ProcessWorkerError::MediaProbe("ffprobe stderr unavailable".into()))?;
+    let out_thread = thread::spawn(move || read_capped(stdout, 128 * 1024));
+    let err_thread = thread::spawn(move || read_capped(stderr, 16 * 1024));
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < timeout => thread::sleep(Duration::from_millis(20)),
+            Ok(None) => {
+                let _ = child.kill(); let _ = child.wait();
+                let _ = out_thread.join(); let _ = err_thread.join();
+                return Err(ProcessWorkerError::MediaProbe("ffprobe timed out".into()));
+            }
+            Err(e) => {
+                let _ = child.kill(); let _ = child.wait();
+                let _ = out_thread.join(); let _ = err_thread.join();
+                return Err(ProcessWorkerError::MediaProbe(format!("ffprobe wait failed: {e}")));
+            }
+        }
+    };
+    let (stdout, stdout_overflow) = out_thread.join()
+        .map_err(|_| ProcessWorkerError::Thread("ffprobe stdout reader panicked".into()))?
+        .map_err(|e| ProcessWorkerError::MediaProbe(e.to_string()))?;
+    let (stderr, stderr_overflow) = err_thread.join()
+        .map_err(|_| ProcessWorkerError::Thread("ffprobe stderr reader panicked".into()))?
+        .map_err(|e| ProcessWorkerError::MediaProbe(e.to_string()))?;
+    if stdout_overflow || stderr_overflow {
+        return Err(ProcessWorkerError::MediaProbe("ffprobe output exceeded limits".into()));
+    }
+    if !status.success() {
+        return Err(ProcessWorkerError::MediaProbe(String::from_utf8_lossy(&stderr).chars().take(1000).collect()));
+    }
+    let data: serde_json::Value = serde_json::from_slice(&stdout)
+        .map_err(|e| ProcessWorkerError::MediaProbe(format!("invalid ffprobe JSON: {e}")))?;
+    let format = data.get("format").ok_or_else(|| ProcessWorkerError::MediaProbe("missing container metadata".into()))?;
+    let container = format.get("format_name").and_then(|v| v.as_str()).unwrap_or("");
+    if !container.split(',').any(|name| matches!(name, "mp4" | "mov" | "3gp" | "3g2" | "mj2")) {
+        return Err(ProcessWorkerError::MediaProbe("output is not an MP4-family video container".into()));
+    }
+    let duration = format.get("duration").and_then(|v| v.as_str())
+        .and_then(|v| v.parse::<f64>().ok())
+        .ok_or_else(|| ProcessWorkerError::MediaProbe("invalid media duration".into()))?;
+    let stream = data.get("streams").and_then(|v| v.as_array())
+        .and_then(|streams| streams.iter().find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("video")))
+        .ok_or_else(|| ProcessWorkerError::MediaProbe("no video stream found".into()))?;
+    let codec = stream.get("codec_name").and_then(|v| v.as_str()).unwrap_or("");
+    let width = stream.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
+    let height = stream.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+    let fps = parse_frame_rate(stream.get("r_frame_rate").and_then(|v| v.as_str()).unwrap_or(""))
+        .ok_or_else(|| ProcessWorkerError::MediaProbe("invalid video frame rate".into()))?;
+    if codec.is_empty() || width != u64::from(receipt.width) || height != u64::from(receipt.height)
+        || (fps - f64::from(receipt.fps)).abs() > 0.15
+        || !duration.is_finite() || duration <= 0.0
+        || (duration - f64::from(receipt.duration_seconds)).abs() > 0.75
+        || duration > f64::from(request.duration_seconds) + 0.75
+    {
+        return Err(ProcessWorkerError::MediaProbe(format!(
+            "metadata mismatch: codec={codec}, dimensions={width}x{height}, fps={fps:.3}, duration={duration:.3}"
+        )));
+    }
+    Ok(())
+}
 
 impl LocalProcessWorker {
     fn validate_configuration(&self) -> Result<(PathBuf, PathBuf, PathBuf), ProcessWorkerError> {
@@ -256,7 +349,7 @@ impl LocalProcessWorker {
         let relative = safe_relative_output(&relative_output)?;
         let output = root.join(relative);
         let artifact = verify_output_artifact(&root, &output, &receipt)?;
-        probe_video(&self.ffprobe_executable, &artifact.canonical_path, request, &receipt)?;
+        probe_video(&self.ffprobe_executable, &artifact.canonical_path, request, &receipt, self.timeout.min(Duration::from_secs(600)))?;
         Ok(ProcessWorkerResult { receipt, artifact, worker_id })
     }
 }
