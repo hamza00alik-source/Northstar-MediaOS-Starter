@@ -214,6 +214,49 @@ mod tests {
     }
 
     #[test]
+    fn text_request_repeats_character_and_location_canon() {
+        use crate::engine_registry::{Availability, LicenseReview, RejectedEngine};
+        let plan = ExecutionPlan {
+            job_id: "job-text-1".into(),
+            packet: packet(),
+            engine: EngineProfile {
+                id: "agnes-video-2.5-flash-candidate".into(),
+                name: "Agnes candidate".into(),
+                revision: "provider-managed".into(),
+                runtime: EngineRuntime::Hosted,
+                modalities: vec![EngineModality::TextToVideo],
+                availability: Availability::CandidateOnly,
+                license_review: LicenseReview::ReviewRequired,
+                license_note: "Test fixture".into(),
+                requires_gpu: false,
+                minimum_ram_mb: None,
+                minimum_vram_mb: None,
+                max_clip_seconds: Some(12),
+                max_width: Some(1280),
+                max_height: Some(1280),
+                supports_reference_images: true,
+                supports_seed: false,
+                external_processing: true,
+                cost_may_apply: false,
+            },
+            route: RouteDecision {
+                selected_engine_id: Some("agnes-video-2.5-flash-candidate".into()),
+                eligible_engine_ids: vec![],
+                rejected: Vec::<RejectedEngine>::new(),
+            },
+        };
+        let request = build_text_generation_request(
+            &plan, "agnes-video-2.5-flash", "provider-managed", 1280, 720, 24, Some(7)
+        ).unwrap();
+        assert!(request.prompt.contains("Mira"));
+        assert!(request.prompt.contains("fixed identity"));
+        assert!(request.prompt.contains("Blue coat"));
+        assert!(request.prompt.contains("Studio"));
+        assert_eq!(request.modality, GenerationModality::TextToVideo);
+        assert_eq!(request.duration_seconds, 5);
+    }
+
+    #[test]
     fn aspect_ratio_maps_to_bounded_dimensions() {
         assert_eq!(dimensions("16:9").unwrap(), (1280, 720));
         assert_eq!(dimensions("1:1").unwrap(), (720, 720));
