@@ -20,12 +20,14 @@ It must write exactly one `WorkerResponse` JSON object to stdout. Diagnostics be
 - No shell is invoked.
 - Environment variables are cleared for the child.
 - Working directory is explicitly configured.
+- Video requests require an operator-configured absolute `ffprobe` executable.
 - Request/stdout/stderr sizes are bounded.
 - Process wall-clock timeout is enforced; timeout kills the child.
 - Only local runtime is accepted by this adapter.
 - Output path must be relative and contain only normal path components.
 - The receipt is checked against request identity and output metadata.
 - Output bytes, size and SHA-256 are independently verified inside the artifact root.
+- Video outputs are independently probed for a real video stream, codec, dimensions, frame rate and duration; receipt-only metadata is insufficient.
 
 The artifact directory should be private to Northstar and not writable by untrusted processes during execution/verification. The process adapter does not impose OS-level memory/CPU quotas; production packaging should add platform sandboxing and resource limits.
 
