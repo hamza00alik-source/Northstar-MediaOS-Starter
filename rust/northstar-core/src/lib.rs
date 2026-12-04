@@ -15,6 +15,7 @@ pub mod learning;
 pub mod engine_registry;
 pub mod shot_pipeline;
 pub mod shot_store;
+pub mod shot_worker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState { Queued, Running, Succeeded, Failed, Cancelled }
