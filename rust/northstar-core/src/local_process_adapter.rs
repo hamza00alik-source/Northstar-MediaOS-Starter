@@ -1,7 +1,7 @@
 //! Opt-in synchronous local inference adapter using a trusted executable.
 //! It never invokes a shell, inherits no environment variables, and verifies
 //! the returned artifact independently. A configured executable is trusted code.
-use crate::generation::{ExecutionPolicy, GenerationReceipt, GenerationRequest, RuntimeKind};
+use crate::generation::{ExecutionPolicy, GenerationError, GenerationReceipt, GenerationRequest, RuntimeKind};
 use crate::generation_adapter::{
     validate_worker_response, verify_output_artifact, AdapterError, GenerationAdapter,
     RuntimeCapabilities, VerifiedArtifact, WorkerMessage, WorkerResponse,
@@ -60,7 +60,7 @@ pub struct LocalProcessConfig {
     pub timeout: Duration,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LocalGenerationResult {
     pub receipt: GenerationReceipt,
     pub artifact: VerifiedArtifact,
