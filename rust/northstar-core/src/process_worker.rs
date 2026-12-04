@@ -50,8 +50,6 @@ pub enum ProcessWorkerError {
     Thread(String),
     #[error(transparent)]
     MediaProbe(#[from] MediaProbeError),
-    #[error("generated video failed media validation: {0}")]
-    MediaProbe(String),
 }
 
 #[derive(Debug, Clone)]
@@ -125,55 +123,6 @@ fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
 }
 
 
-fn parse_rate(value: &str) -> Option<f64> {
-    let (numerator, denominator) = value.split_once('/')?;
-    let numerator = numerator.parse::<f64>().ok()?;
-    let denominator = denominator.parse::<f64>().ok()?;
-    if !numerator.is_finite() || !denominator.is_finite() || denominator <= 0.0 { return None; }
-    Some(numerator / denominator)
-}
-
-/// Independent ffprobe validation: the worker's receipt is not trusted for media metadata.
-fn probe_video(
-    ffprobe: &Path,
-    video: &Path,
-    request: &GenerationRequest,
-    receipt: &GenerationReceipt,
-) -> Result<(), ProcessWorkerError> {
-    let output = Command::new(ffprobe)
-        .args(["-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=codec_name,width,height,r_frame_rate",
-            "-show_entries", "format=duration", "-of", "json"])
-        .arg(video)
-        .output()
-        .map_err(|e| ProcessWorkerError::MediaProbe(format!("could not start ffprobe: {e}")))?;
-    if !output.status.success() {
-        return Err(ProcessWorkerError::MediaProbe(String::from_utf8_lossy(&output.stderr).chars().take(1000).collect()));
-    }
-    let data: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|e| ProcessWorkerError::MediaProbe(format!("invalid ffprobe JSON: {e}")))?;
-    let stream = data.get("streams").and_then(|v| v.as_array()).and_then(|v| v.first())
-        .ok_or_else(|| ProcessWorkerError::MediaProbe("no video stream found".into()))?;
-    let width = stream.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
-    let height = stream.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
-    let codec = stream.get("codec_name").and_then(|v| v.as_str()).unwrap_or("");
-    let fps_text = stream.get("r_frame_rate").and_then(|v| v.as_str()).unwrap_or("");
-    let fps = parse_rate(fps_text).ok_or_else(|| ProcessWorkerError::MediaProbe("invalid frame rate".into()))?;
-    let duration = data.get("format").and_then(|v| v.get("duration")).and_then(|v| v.as_str())
-        .and_then(|v| v.parse::<f64>().ok())
-        .ok_or_else(|| ProcessWorkerError::MediaProbe("missing or invalid media duration".into()))?;
-    if codec.is_empty() || width != u64::from(receipt.width) || height != u64::from(receipt.height)
-        || (fps - f64::from(receipt.fps)).abs() > 0.15
-        || !duration.is_finite() || duration <= 0.0
-        || (duration - f64::from(receipt.duration_seconds)).abs() > 0.75
-        || duration > f64::from(request.duration_seconds) + 0.75
-    {
-        return Err(ProcessWorkerError::MediaProbe(format!(
-            "metadata mismatch: codec={codec}, dimensions={width}x{height}, fps={fps:.3}, duration={duration:.3}"
-        )));
-    }
-    Ok(())
-}
 
 impl LocalProcessWorker {
     /// Execute a generation request, verify output bytes, then independently probe
@@ -183,11 +132,9 @@ impl LocalProcessWorker {
         request: &GenerationRequest,
         policy: &ExecutionPolicy,
         artifact_root: &Path,
-        ffprobe_executable: &Path,
-        probe_timeout: Duration,
     ) -> Result<VerifiedVideoResult, ProcessWorkerError> {
         let generation = self.execute(request, policy, artifact_root)?;
-        let probe = probe_video(ffprobe_executable, &generation.artifact.canonical_path, probe_timeout)?;
+        let probe = probe_video(&self.ffprobe_executable, &generation.artifact.canonical_path, self.timeout)?;
         validate_probe_against_receipt(&probe, &generation.receipt)?;
         Ok(VerifiedVideoResult { generation, probe })
     }
@@ -235,7 +182,7 @@ impl LocalProcessWorker {
         if policy.runtime != RuntimeKind::Local {
             return Err(ProcessWorkerError::Configuration("only local runtime is supported".into()));
         }
-        let (executable, working, ffprobe) = self.validate_configuration()?;
+        let (executable, working, _ffprobe) = self.validate_configuration()?;
         let root = artifact_root.canonicalize()
             .map_err(|e| ProcessWorkerError::Configuration(format!("artifact root: {e}")))?;
 
@@ -332,9 +279,6 @@ impl LocalProcessWorker {
         let relative = safe_relative_output(&relative_output)?;
         let output = root.join(relative);
         let artifact = verify_output_artifact(&root, &output, &receipt)?;
-        if matches!(request.modality, crate::generation::GenerationModality::TextToVideo | crate::generation::GenerationModality::ImageToVideo) {
-            probe_video(&ffprobe, &artifact.canonical_path, request, &receipt)?;
-        }
         Ok(ProcessWorkerResult { receipt, artifact, worker_id })
     }
 }
@@ -348,8 +292,6 @@ mod tests {
         assert!(safe_relative_output("../escape.mp4").is_err());
         assert!(safe_relative_output("/tmp/escape.mp4").is_err());
         assert!(safe_relative_output("clips/shot.mp4").is_ok());
-        assert_eq!(parse_rate("24/1"), Some(24.0));
-        assert!(parse_rate("24/0").is_none());
     }
 
     #[test]
