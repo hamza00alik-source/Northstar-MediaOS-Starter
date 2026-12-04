@@ -15,6 +15,7 @@ pub mod cpu_worker;
 pub mod minilab;
 pub mod story;
 pub mod longform;
+pub mod longform_assembly;
 pub mod learning;
 pub mod engine_registry;
 pub mod shot_pipeline;
