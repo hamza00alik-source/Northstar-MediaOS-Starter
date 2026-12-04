@@ -122,6 +122,115 @@ impl LongFormTimeline {
     }
 }
 
+/// A completed, locally stored clip paired with its immutable generation receipt
+/// and independent ffprobe inspection.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompletedShotClip {
+    pub shot_id: String,
+    pub job_id: String,
+    pub relative_path: String,
+    pub receipt: crate::generation::GenerationReceipt,
+    pub probe: crate::media_probe::VideoProbe,
+}
+
+/// Ordered, validated inputs for final long-form assembly.
+/// This is a manifest only; it does not invoke FFmpeg or publish the result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LongFormAssemblyPlan {
+    pub project_id: String,
+    pub width: u16,
+    pub height: u16,
+    pub fps: u16,
+    pub total_duration_seconds: u32,
+    pub clips: Vec<CompletedShotClip>,
+    pub concat_manifest: String,
+}
+
+impl LongFormAssemblyPlan {
+    pub fn compile(
+        timeline: &LongFormTimeline,
+        completed: &[CompletedShotClip],
+        width: u16,
+        height: u16,
+        fps: u16,
+    ) -> Result<Self, LongFormError> {
+        if timeline.schema_version != LONGFORM_SCHEMA_VERSION
+            || timeline.project_id.trim().is_empty()
+            || timeline.shots.is_empty()
+            || !(64..=4096).contains(&width)
+            || !(64..=4096).contains(&height)
+            || !(1..=60).contains(&fps)
+        {
+            return Err(LongFormError::InvalidAssemblyConfiguration);
+        }
+        if completed.len() != timeline.shots.len() {
+            return Err(LongFormError::IncompleteAssembly {
+                expected: timeline.shots.len(),
+                received: completed.len(),
+            });
+        }
+
+        let mut by_shot = std::collections::BTreeMap::new();
+        for clip in completed {
+            if clip.shot_id.trim().is_empty() || clip.job_id.trim().is_empty()
+                || by_shot.insert(clip.shot_id.as_str(), clip).is_some()
+            {
+                return Err(LongFormError::DuplicateOrInvalidClip(clip.shot_id.clone()));
+            }
+        }
+
+        let mut ordered = Vec::with_capacity(timeline.shots.len());
+        let mut manifest = String::new();
+        for shot in &timeline.shots {
+            let clip = by_shot.get(shot.shot_id.as_str())
+                .ok_or_else(|| LongFormError::MissingClip(shot.shot_id.clone()))?;
+            if clip.receipt.request_id != clip.job_id {
+                return Err(LongFormError::ReceiptJobMismatch(shot.shot_id.clone()));
+            }
+            clip.receipt.validate().map_err(|e| LongFormError::InvalidClipReceipt {
+                shot_id: shot.shot_id.clone(),
+                reason: e.to_string(),
+            })?;
+            crate::media_probe::validate_probe_against_receipt(&clip.probe, &clip.receipt)
+                .map_err(|e| LongFormError::InvalidClipProbe {
+                    shot_id: shot.shot_id.clone(),
+                    reason: e.to_string(),
+                })?;
+            if clip.receipt.width != width || clip.receipt.height != height
+                || (f64::from(clip.receipt.fps) - f64::from(fps)).abs() > 0.1
+                || (f64::from(clip.receipt.duration_seconds) - f64::from(shot.duration_seconds)).abs() > 0.5
+            {
+                return Err(LongFormError::ClipFormatMismatch(shot.shot_id.clone()));
+            }
+            if !safe_relative_media_path(&clip.relative_path) {
+                return Err(LongFormError::UnsafeClipPath(shot.shot_id.clone()));
+            }
+            manifest.push_str("file '");
+            manifest.push_str(&clip.relative_path);
+            manifest.push_str("'\n");
+            ordered.push((*clip).clone());
+        }
+        Ok(Self {
+            project_id: timeline.project_id.clone(),
+            width,
+            height,
+            fps,
+            total_duration_seconds: timeline.actual_planned_duration_seconds,
+            clips: ordered,
+            concat_manifest: manifest,
+        })
+    }
+}
+
+fn safe_relative_media_path(value: &str) -> bool {
+    if value.is_empty() || value.len() > 512 || value.starts_with('/') || value.contains('\\')
+        || value.chars().any(|ch| ch.is_control() || ch == '\'' || ch == '\\')
+    {
+        return false;
+    }
+    value.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContinuityFailure {
     pub shot_id: String,
@@ -248,6 +357,24 @@ pub enum LongFormError {
     DuplicateObservation { shot_id: String, character_id: String },
     #[error("missing evaluator for shot {shot_id}, character {character_id}")]
     MissingEvaluator { shot_id: String, character_id: String },
+    #[error("invalid long-form assembly configuration")]
+    InvalidAssemblyConfiguration,
+    #[error("assembly has {received} completed clips; expected {expected}")]
+    IncompleteAssembly { expected: usize, received: usize },
+    #[error("duplicate or invalid completed clip for shot {0}")]
+    DuplicateOrInvalidClip(String),
+    #[error("completed clip missing for shot {0}")]
+    MissingClip(String),
+    #[error("clip receipt request does not match job for shot {0}")]
+    ReceiptJobMismatch(String),
+    #[error("invalid generation receipt for shot {shot_id}: {reason}")]
+    InvalidClipReceipt { shot_id: String, reason: String },
+    #[error("invalid media probe for shot {shot_id}: {reason}")]
+    InvalidClipProbe { shot_id: String, reason: String },
+    #[error("clip format or duration differs from assembly target for shot {0}")]
+    ClipFormatMismatch(String),
+    #[error("unsafe relative clip path for shot {0}")]
+    UnsafeClipPath(String),
 }
 
 #[cfg(test)]
@@ -300,6 +427,68 @@ mod tests {
         assert_eq!(timeline.scenes[1].start_seconds, 15);
         assert_eq!(timeline.actual_planned_duration_seconds, 20);
         assert_eq!(timeline.duration_delta_seconds, 0);
+    }
+
+    fn clip_for(shot_id: &str, job_id: &str, duration: f32) -> CompletedShotClip {
+        CompletedShotClip {
+            shot_id: shot_id.into(),
+            job_id: job_id.into(),
+            relative_path: format!("clips/{shot_id}.mp4"),
+            receipt: crate::generation::GenerationReceipt {
+                schema_version: 1, request_id: job_id.into(), model_id: "local-video".into(),
+                model_revision: "cpu-v1".into(), output_sha256: "a".repeat(64),
+                output_bytes: 1024, duration_seconds: duration, width: 640, height: 360,
+                fps: 24, runtime: crate::generation::RuntimeKind::Local,
+                publication_allowed: false, training_allowed: false,
+            },
+            probe: crate::media_probe::VideoProbe {
+                container: "mov,mp4".into(), codec: "h264".into(), width: 640, height: 360,
+                fps_num: 24, fps_den: 1, duration_seconds: f64::from(duration),
+                audio_streams: 0, subtitle_streams: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn assembly_plan_orders_clips_by_story_timeline_not_input_order() {
+        let timeline = LongFormTimeline::compile(&project()).unwrap();
+        let clips = vec![clip_for("s3", "job3", 5.0), clip_for("s1", "job1", 8.0), clip_for("s2", "job2", 7.0)];
+        let plan = LongFormAssemblyPlan::compile(&timeline, &clips, 640, 360, 24).unwrap();
+        assert_eq!(plan.clips.iter().map(|c| c.shot_id.as_str()).collect::<Vec<_>>(), vec!["s1", "s2", "s3"]);
+        assert_eq!(plan.total_duration_seconds, 20);
+        assert_eq!(plan.concat_manifest, "file 'clips/s1.mp4'\nfile 'clips/s2.mp4'\nfile 'clips/s3.mp4'\n");
+    }
+
+    #[test]
+    fn assembly_plan_rejects_missing_clips_and_receipt_mismatch() {
+        let timeline = LongFormTimeline::compile(&project()).unwrap();
+        let clips = vec![clip_for("s1", "job1", 8.0)];
+        assert!(matches!(
+            LongFormAssemblyPlan::compile(&timeline, &clips, 640, 360, 24),
+            Err(LongFormError::IncompleteAssembly { .. })
+        ));
+        let mut all = vec![clip_for("s1", "job1", 8.0), clip_for("s2", "job2", 7.0), clip_for("s3", "job3", 5.0)];
+        all[1].receipt.request_id = "wrong-job".into();
+        assert!(matches!(
+            LongFormAssemblyPlan::compile(&timeline, &all, 640, 360, 24),
+            Err(LongFormError::ReceiptJobMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn assembly_plan_rejects_unsafe_paths_and_inconsistent_clips() {
+        let timeline = LongFormTimeline::compile(&project()).unwrap();
+        let mut clips = vec![clip_for("s1", "job1", 8.0), clip_for("s2", "job2", 7.0), clip_for("s3", "job3", 5.0)];
+        clips[0].relative_path = "../outside.mp4".into();
+        assert!(matches!(
+            LongFormAssemblyPlan::compile(&timeline, &clips, 640, 360, 24),
+            Err(LongFormError::UnsafeClipPath(_))
+        ));
+        clips[0] = clip_for("s1", "job1", 6.0);
+        assert!(matches!(
+            LongFormAssemblyPlan::compile(&timeline, &clips, 640, 360, 24),
+            Err(LongFormError::ClipFormatMismatch(_))
+        ));
     }
 
     #[test]
