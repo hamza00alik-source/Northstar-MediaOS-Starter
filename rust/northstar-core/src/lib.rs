@@ -7,6 +7,7 @@ pub mod queue;
 pub mod production;
 pub mod generation;
 pub mod generation_adapter;
+pub mod local_process_adapter;
 pub mod process_worker;
 pub mod cpu_media;
 pub mod cpu_worker;
