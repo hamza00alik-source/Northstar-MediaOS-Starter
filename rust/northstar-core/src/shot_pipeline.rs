@@ -103,14 +103,19 @@ impl ShotPacket {
                 costume_description: costume.description.clone(), reference_asset_ids: approved_refs,
             });
         }
-        let by_id: BTreeMap<&str, &AssetRecord> = manifest.iter().map(|a| (a.asset_id.as_str(), a)).collect();
+        let mut by_id: BTreeMap<&str, &AssetRecord> = BTreeMap::new();
+        for asset in manifest {
+            if by_id.insert(asset.asset_id.as_str(), asset).is_some() {
+                return Err(PacketError::Story(format!("duplicate asset manifest entry: {}", asset.asset_id)));
+            }
+        }
         let mut assets = Vec::new();
         for id in required {
             let asset = by_id.get(id.as_str()).ok_or_else(|| PacketError::MissingAsset(id.clone()))?;
             if !is_sha256(&asset.sha256) { return Err(PacketError::AssetChecksumMismatch(id)); }
             if asset.local_uri.trim().is_empty() { return Err(PacketError::EmptyAssetLocation(id)); }
             if !asset.rights_reviewed { return Err(PacketError::RightsNotReviewed(id)); }
-            assets.push((*asset).clone());
+            assets.push((**asset).clone());
         }
         Ok(Self {
             schema_version: 1, project_id: project.project_id.clone(), project_title: project.title.clone(),
