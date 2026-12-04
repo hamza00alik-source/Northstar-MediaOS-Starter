@@ -160,9 +160,9 @@ class AgnesCloudVideoClient:
                 payload["last_frame"] = last_frame
 
         result = self._request(self.config.base_url + "/videos", method="POST", body=payload)
-        video_id = result.get("video_id")
+        video_id = result.get("video_id") or result.get("task_id") or result.get("id")
         if not isinstance(video_id, str) or not video_id.strip():
-            raise AgnesCloudServiceError("Agnes create response did not include video_id.")
+            raise AgnesCloudServiceError("Agnes create response did not include video_id, task_id or id.")
         return {
             "provider": "agnes",
             "model": self.model,
@@ -186,7 +186,37 @@ class AgnesCloudVideoClient:
             "model": self.model,
             "video_id": video_id,
             "status": status,
-            "url": result.get("url"),
+            "progress": result.get("progress"),
+            "url": result.get("url") or result.get("video_url"),
             "error": result.get("error") if status == "failed" else None,
             "hosted_inference": True,
         }
+
+    def download_video(self, video_url: str, *, max_bytes: int = 500_000_000) -> bytes:
+        """Download a completed result only from the Agnes output CDN."""
+        parsed = urlparse(video_url or "")
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "https"
+            or not host.endswith(".agnes-ai.space")
+            or parsed.username or parsed.password
+            or parsed.port not in (None, 443)
+            or not parsed.path.lower().endswith(".mp4")
+        ):
+            raise ValueError("Agnes result must be an HTTPS MP4 on the Agnes output CDN.")
+        request = Request(video_url, headers={"Accept": "video/mp4, application/octet-stream"})
+        try:
+            with self._opener(request, timeout=self.config.timeout_seconds) as response:
+                length = response.headers.get("Content-Length")
+                if length and int(length) > max_bytes:
+                    raise AgnesCloudServiceError("Agnes result exceeds the 500 MB download limit.")
+                data = response.read(max_bytes + 1)
+        except HTTPError as exc:
+            raise AgnesCloudServiceError(f"Agnes video download returned HTTP {exc.code}.") from None
+        except (URLError, TimeoutError, OSError) as exc:
+            raise AgnesCloudServiceError(f"Agnes video download failed ({type(exc).__name__}).") from None
+        if len(data) > max_bytes:
+            raise AgnesCloudServiceError("Agnes result exceeds the 500 MB download limit.")
+        if len(data) < 12 or data[4:8] != b"ftyp":
+            raise AgnesCloudServiceError("Agnes result did not contain a valid MP4 file.")
+        return data
