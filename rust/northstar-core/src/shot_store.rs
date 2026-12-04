@@ -17,6 +17,7 @@ pub enum StoreError {
     #[error("invalid job state transition: {0:?} to {1:?}")] InvalidTransition(ShotJobState, ShotJobState),
     #[error("engine routing failed: {0}")] Routing(#[from] RoutingError),
     #[error("no installed, licensed, device-compatible engine for job: {0}")] NoEligibleEngine(String),
+    #[error("selected engine runtime does not match the job's approved processing mode: {0}")] EngineModeMismatch(String),
 }
 
 pub fn sha256_bytes(bytes: &[u8]) -> String {
@@ -198,6 +199,11 @@ impl ShotStore {
             };
             let decision = registry.route(&item.request, device, consent)?;
             let engine_id = decision.selected_engine_id.ok_or_else(|| StoreError::NoEligibleEngine(item.job_id.clone()))?;
+            let engine = registry.engines().iter().find(|engine| engine.id == engine_id)
+                .ok_or_else(|| StoreError::NoEligibleEngine(item.job_id.clone()))?;
+            if (engine.runtime == crate::engine_registry::EngineRuntime::Hosted) != job.hosted {
+                return Err(StoreError::EngineModeMismatch(item.job_id.clone()));
+            }
             job.queue(engine_id, true)
                 .map_err(|_| StoreError::InvalidTransition(previous, ShotJobState::Queued))?;
             let changed = tx.execute(
