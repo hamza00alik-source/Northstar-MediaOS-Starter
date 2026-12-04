@@ -1,0 +1,54 @@
+import pytest
+from fastapi import HTTPException
+
+from mediaos import api
+from mediaos.cogvideox import CogVideoXBlocked
+
+
+def test_local_cogvideox_endpoint_requires_explicit_confirmation():
+    request = api.CogVideoXGenerateRequest(prompt="A red kite flying over a beach")
+    with pytest.raises(HTTPException) as error:
+        api.generate_local_cogvideox(request)
+    assert error.value.status_code == 409
+
+
+def test_local_cogvideox_endpoint_passes_local_settings(monkeypatch):
+    captured = {}
+
+    def fake_generate(prompt, *, config):
+        captured["prompt"] = prompt
+        captured["config"] = config
+        return {"generation_mode": "local_neural_text_to_video", "hosted_inference": False}
+
+    monkeypatch.setattr(api, "generate_video", fake_generate)
+    request = api.CogVideoXGenerateRequest(
+        prompt="A red kite flying over a beach",
+        confirm_local_generation=True,
+        device="cpu",
+        allow_download=True,
+        allow_slow_cpu=True,
+        seed=91,
+        steps=20,
+    )
+    result = api.generate_local_cogvideox(request)
+    assert result["hosted_inference"] is False
+    assert captured["prompt"] == request.prompt
+    assert captured["config"].device == "cpu"
+    assert captured["config"].allow_download is True
+    assert captured["config"].allow_slow_cpu is True
+    assert captured["config"].seed == 91
+    assert captured["config"].steps == 20
+
+
+def test_local_cogvideox_endpoint_returns_blocked_device_error(monkeypatch):
+    def blocked(*args, **kwargs):
+        raise CogVideoXBlocked("CPU mode requires explicit opt-in")
+
+    monkeypatch.setattr(api, "generate_video", blocked)
+    request = api.CogVideoXGenerateRequest(
+        prompt="A red kite flying over a beach",
+        confirm_local_generation=True,
+    )
+    with pytest.raises(HTTPException) as error:
+        api.generate_local_cogvideox(request)
+    assert error.value.status_code == 403
