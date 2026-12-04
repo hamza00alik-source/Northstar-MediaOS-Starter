@@ -351,7 +351,8 @@ mod tests {
     #[test]
     fn longform_batch_persists_all_draft_jobs_in_order() {
         let p1 = packet_for_test("s1", 1);
-        let p2 = packet_for_test("s2", 2);
+        let mut p2 = packet_for_test("s2", 2);
+        p2.predecessor_shot_id = Some("s1".into());
         let batch = LongFormShotBatch {
             timeline: crate::longform::LongFormTimeline {
                 schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
