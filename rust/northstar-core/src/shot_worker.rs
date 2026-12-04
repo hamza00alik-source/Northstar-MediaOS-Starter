@@ -50,6 +50,39 @@ pub fn build_text_generation_request(
     fps: u16,
     seed: Option<u64>,
 ) -> Result<GenerationRequest, GenerationError> {
+    build_generation_request_for_modality(
+        plan, model_id, model_revision, width, height, fps, seed,
+        GenerationModality::TextToVideo,
+    )
+}
+
+/// Build the same canonical shot prompt for an image/reference-conditioned video engine.
+/// Reference media URLs are supplied separately to the selected adapter.
+pub fn build_reference_generation_request(
+    plan: &ExecutionPlan,
+    model_id: &str,
+    model_revision: &str,
+    width: u16,
+    height: u16,
+    fps: u16,
+    seed: Option<u64>,
+) -> Result<GenerationRequest, GenerationError> {
+    build_generation_request_for_modality(
+        plan, model_id, model_revision, width, height, fps, seed,
+        GenerationModality::ImageToVideo,
+    )
+}
+
+fn build_generation_request_for_modality(
+    plan: &ExecutionPlan,
+    model_id: &str,
+    model_revision: &str,
+    width: u16,
+    height: u16,
+    fps: u16,
+    seed: Option<u64>,
+    modality: GenerationModality,
+) -> Result<GenerationRequest, GenerationError> {
     let packet = &plan.packet;
     let mut prompt = format!(
         "NORTHSTAR CONTINUITY BRIEF\nProject: {}\nScene: {} ({})\nShot: {} / order {}\nLocation: {}\nLocation visual description: {}\n\nSHOT ACTION:\n{}",
@@ -85,7 +118,7 @@ pub fn build_text_generation_request(
         request_id: plan.job_id.clone(),
         model_id: model_id.to_owned(),
         model_revision: model_revision.to_owned(),
-        modality: GenerationModality::TextToVideo,
+        modality,
         prompt,
         negative_prompt: packet.negative_prompt.clone(),
         duration_seconds: packet.duration_seconds,
