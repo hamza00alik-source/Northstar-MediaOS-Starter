@@ -176,15 +176,17 @@ impl AgnesVideoClient {
         let partial_path = output_path.with_extension("mp4.part");
         if partial_path.exists() { return Err(AgnesError::UnsafeOutputPath); }
 
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": FREE_MODEL,
             "prompt": request.prompt,
             "mode": "text",
             "seconds": request.duration_seconds.to_string(),
             "size": "720P",
-            "aspect_ratio": aspect_ratio,
-            "seed": request.seed
+            "aspect_ratio": aspect_ratio
         });
+        if let Some(seed) = request.seed {
+            body["seed"] = serde_json::json!(seed);
+        }
         let submitted = self.client.post(format!("{BASE_URL}/v1/videos"))
             .bearer_auth(&self.api_key)
             .json(&body)
