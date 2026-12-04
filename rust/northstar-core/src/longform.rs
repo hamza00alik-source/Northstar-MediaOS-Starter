@@ -2,7 +2,7 @@
 //! This module plans a complete ordered story timeline; it does not generate media.
 use crate::story::{ContinuityObservation, StoryProject};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use thiserror::Error;
 
 pub const LONGFORM_SCHEMA_VERSION: u16 = 1;
