@@ -105,6 +105,47 @@ impl ShotStore {
         Ok(())
     }
 
+    /// Move a complete set of persisted Draft jobs into AwaitingApproval atomically.
+    /// This does not grant approval, select an engine, or enqueue execution.
+    pub fn submit_batch_for_approval(&mut self, job_ids: &[String]) -> Result<Vec<ShotJob>, StoreError> {
+        if job_ids.is_empty() {
+            return Err(StoreError::IdentifierMismatch);
+        }
+        let mut unique = std::collections::BTreeSet::new();
+        if job_ids.iter().any(|id| id.trim().is_empty() || !unique.insert(id.as_str())) {
+            return Err(StoreError::IdentifierMismatch);
+        }
+
+        let tx = self.db.transaction()?;
+        let mut submitted = Vec::with_capacity(job_ids.len());
+        for job_id in job_ids {
+            let raw: Option<(String, String)> = tx.query_row(
+                "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1",
+                [job_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            let (packet_json, job_json) = raw.ok_or_else(|| StoreError::NotFound(job_id.clone()))?;
+            let packet: ShotPacket = serde_json::from_str(&packet_json)?;
+            let mut job: ShotJob = serde_json::from_str(&job_json)?;
+            if packet.shot_id != job.shot_id || job.job_id != *job_id {
+                return Err(StoreError::IdentifierMismatch);
+            }
+            let previous = job.state;
+            job.submit_for_approval().map_err(|_| StoreError::InvalidTransition(previous, ShotJobState::AwaitingApproval))?;
+            let changed = tx.execute(
+                "UPDATE ns_shot_jobs SET state=?1,job_json=?2,updated_at=?3 WHERE job_id=?4 AND state=?5",
+                params![format!("{:?}", job.state), serde_json::to_string(&job)?,
+                    chrono::Utc::now().to_rfc3339(), job_id, format!("{:?}", previous)],
+            )?;
+            if changed != 1 {
+                return Err(StoreError::Conflict(job_id.clone()));
+            }
+            submitted.push(job);
+        }
+        tx.commit()?;
+        Ok(submitted)
+    }
+
     pub fn load(&self, job_id: &str) -> Result<(ShotPacket, ShotJob), StoreError> {
         let raw: Option<(String,String)> = self.db.query_row(
             "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1", [job_id],
@@ -167,6 +208,42 @@ mod tests {
             predecessor_shot_id:None, characters:Vec::<CharacterPacket>::new(),
             assets:Vec::<AssetRecord>::new(), required_engine_capabilities:vec![],
         }
+    }
+
+    #[test]
+    fn batch_submission_moves_all_drafts_to_review_without_approving_them() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let mut first_packet = packet();
+        let mut second_packet = packet();
+        second_packet.shot_id = "s2".into();
+        let first = ShotJob::new("job1", "s1", false);
+        let second = ShotJob::new("job2", "s2", false);
+        store.create_batch(&[(first_packet.clone(), first), (second_packet, second)]).unwrap();
+
+        let submitted = store.submit_batch_for_approval(&["job1".into(), "job2".into()]).unwrap();
+        assert_eq!(submitted.len(), 2);
+        assert!(submitted.iter().all(|job| job.state == ShotJobState::AwaitingApproval));
+        assert!(submitted.iter().all(|job| !job.approvals.generation && !job.approvals.license));
+        assert_eq!(store.list_by_state(ShotJobState::Draft, 10).unwrap().len(), 0);
+        assert_eq!(store.list_by_state(ShotJobState::AwaitingApproval, 10).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn batch_submission_rolls_back_if_any_job_is_missing_or_not_draft() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let p = packet();
+        store.create(&p, &ShotJob::new("job1", "s1", false)).unwrap();
+        assert!(matches!(
+            store.submit_batch_for_approval(&["job1".into(), "missing".into()]),
+            Err(StoreError::NotFound(_))
+        ));
+        assert_eq!(store.load("job1").unwrap().1.state, ShotJobState::Draft);
+        store.submit_batch_for_approval(&["job1".into()]).unwrap();
+        assert!(matches!(
+            store.submit_batch_for_approval(&["job1".into()]),
+            Err(StoreError::InvalidTransition(_, _))
+        ));
+        assert_eq!(store.load("job1").unwrap().1.state, ShotJobState::AwaitingApproval);
     }
 
     #[test]
