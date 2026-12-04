@@ -1,5 +1,6 @@
-//! Approval- and capability-gated preparation of queued shot jobs.
-//! This module does not invoke inference or perform network/file side effects.
+//! Approval-
+            approvals: JobApprovals { generation: true, license: true, hosted_processing: false, cost: false }, and capability-gated preparation of queued shot jobs.
+//! Preparation helpers are side-effect free; the explicit Agnes execution entry point below may perform hosted inference.
 use crate::engine_registry::{
     DeviceProfile, EngineModality, EngineProfile, EngineRegistry, EngineRuntime,
     RouteConsent, RouteDecision, RouteRequest, RoutingError,
@@ -208,6 +209,33 @@ pub fn prepare_execution_with_verified_assets(
     let plan = prepare_execution(store, job_id, registry, device)?;
     verify_packet_assets(&plan.packet, local_asset_bytes)?;
     Ok(plan)
+}
+
+/// Resolve every packet asset to a public HTTPS URL for the hosted provider.
+/// Local asset bytes must be independently verified before this mapping is used.
+pub fn public_reference_urls(
+    plan: &ExecutionPlan,
+    public_urls_by_asset_id: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<String>, WorkerError> {
+    if plan.packet.assets.len() > 5 { return Err(WorkerError::TooManyHostedReferences); }
+    let mut urls = Vec::with_capacity(plan.packet.assets.len());
+    for asset in &plan.packet.assets {
+        let value = public_urls_by_asset_id.get(&asset.asset_id)
+            .ok_or_else(|| WorkerError::MissingPublicReference(asset.asset_id.clone()))?;
+        let parsed = reqwest::Url::parse(value)
+            .map_err(|_| WorkerError::UnsafePublicReference(asset.asset_id.clone()))?;
+        let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+        let blocked = [".local", ".localhost", ".internal", ".test", ".example", ".invalid", ".home.arpa"];
+        if parsed.scheme() != "https" || host.is_empty() || host == "localhost"
+            || blocked.iter().any(|suffix| host.ends_with(suffix))
+            || host.parse::<std::net::IpAddr>().is_ok()
+            || !parsed.username().is_empty() || parsed.password().is_some()
+        {
+            return Err(WorkerError::UnsafePublicReference(asset.asset_id.clone()));
+        }
+        urls.push(value.clone());
+    }
+    Ok(urls)
 }
 
 /// Errors from the end-to-end Agnes shot execution boundary.
