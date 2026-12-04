@@ -389,6 +389,58 @@ mod tests {
     }
 
     #[test]
+    fn hosted_adapter_rejects_missing_external_consent_before_network() {
+        use crate::generation::{GenerationModality, RuntimeKind};
+        use tempfile::tempdir;
+        let dir = tempdir().unwrap();
+        let ffprobe = dir.path().join("ffprobe");
+        std::fs::write(&ffprobe, b"test executable placeholder").unwrap();
+        let client = AgnesVideoClient::new(
+            "test-key".into(), ffprobe, Duration::from_secs(5), Duration::from_secs(10)
+        ).unwrap();
+        let request = GenerationRequest {
+            schema_version: 1, request_id: "r1".into(), model_id: FREE_MODEL.into(),
+            model_revision: "provider-managed".into(), modality: GenerationModality::TextToVideo,
+            prompt: "A quiet landscape".into(), negative_prompt: None, duration_seconds: 4,
+            width: 1280, height: 720, fps: 24, seed: None,
+        };
+        let policy = ExecutionPolicy {
+            runtime: RuntimeKind::Hosted, model_enabled: true, generation_allowed: true,
+            license_reviewed: true, cost_approved: true, external_generation_confirmed: false,
+        };
+        assert!(matches!(
+            client.generate_text_video(&request, &policy, dir.path(), "clip.mp4"),
+            Err(AgnesError::Policy(GenerationError::ExternalConfirmationRequired))
+        ));
+    }
+
+    #[test]
+    fn hosted_adapter_rejects_paid_model_before_network() {
+        use crate::generation::{GenerationModality, RuntimeKind};
+        use tempfile::tempdir;
+        let dir = tempdir().unwrap();
+        let ffprobe = dir.path().join("ffprobe");
+        std::fs::write(&ffprobe, b"test executable placeholder").unwrap();
+        let client = AgnesVideoClient::new(
+            "test-key".into(), ffprobe, Duration::from_secs(5), Duration::from_secs(10)
+        ).unwrap();
+        let request = GenerationRequest {
+            schema_version: 1, request_id: "r2".into(), model_id: "agnes-video-2.5".into(),
+            model_revision: "provider-managed".into(), modality: GenerationModality::TextToVideo,
+            prompt: "A quiet landscape".into(), negative_prompt: None, duration_seconds: 4,
+            width: 1280, height: 720, fps: 24, seed: None,
+        };
+        let policy = ExecutionPolicy {
+            runtime: RuntimeKind::Hosted, model_enabled: true, generation_allowed: true,
+            license_reviewed: true, cost_approved: true, external_generation_confirmed: true,
+        };
+        assert!(matches!(
+            client.generate_text_video(&request, &policy, dir.path(), "clip.mp4"),
+            Err(AgnesError::PaidOrUnknownModel)
+        ));
+    }
+
+    #[test]
     fn rejects_paid_model_identifiers_by_constant_guard() {
         assert_ne!(FREE_MODEL, "agnes-video-2.5");
     }
