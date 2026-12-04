@@ -46,7 +46,7 @@ impl LongFormTimeline {
         project.validate().map_err(|e| LongFormError::InvalidStory(e.to_string()))?;
 
         let mut scenes: Vec<_> = project.scenes.iter().collect();
-        scenes.sort_by_key(|s| (s.order, s.scene_id.as_str()));
+        scenes.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.scene_id.cmp(&b.scene_id)));
         let mut scene_orders = BTreeSet::new();
         for scene in &scenes {
             if !scene_orders.insert(scene.order) {
@@ -65,7 +65,7 @@ impl LongFormTimeline {
             let mut shots: Vec<_> = project.shots.iter()
                 .filter(|shot| shot.scene_id == scene.scene_id)
                 .collect();
-            shots.sort_by_key(|shot| (shot.order, shot.shot_id.as_str()));
+            shots.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.shot_id.cmp(&b.shot_id)));
 
             let mut shot_orders = BTreeSet::new();
             let mut scene_shot_ids = Vec::with_capacity(shots.len());
