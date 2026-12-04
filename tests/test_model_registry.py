@@ -9,12 +9,18 @@ from mediaos.model_registry import (
 )
 
 
-def test_registry_loads_and_all_candidates_are_disabled():
+def test_registry_enables_only_cogvideox_for_local_generation():
     registry = load_registry()
     assert registry["schema_version"] == "1.0"
     assert len(registry["models"]) >= 8
-    assert all(not model["enabled"] for model in registry["models"])
-    assert all(not model["generation_allowed"] for model in registry["models"])
+    enabled = [model for model in registry["models"] if model["enabled"]]
+    assert [model["id"] for model in enabled] == ["cogvideox-2b"]
+    model = enabled[0]
+    assert model["generation_allowed"] is True
+    assert model["publication_allowed"] is False
+    assert model["training_allowed"] is False
+    assert model["runtime_status"] == "integrated_not_hardware_verified"
+    assert all(not item["generation_allowed"] for item in registry["models"] if item["id"] != "cogvideox-2b")
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
@@ -28,8 +34,8 @@ def test_model_lookup_returns_none_for_unknown_model():
     assert get_model("not-a-real-model") is None
 
 
-def test_disabled_model_cannot_run_even_with_confirmation():
-    model = get_model("cogvideox-2b")
+def test_other_disabled_model_cannot_run_even_with_confirmation():
+    model = get_model("wan2-2-ti2v-5b")
     with pytest.raises(ModelRegistryError, match="disabled"):
         assert_model_generation_allowed(model, confirm=True)
 
