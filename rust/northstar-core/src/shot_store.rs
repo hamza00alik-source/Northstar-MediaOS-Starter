@@ -72,6 +72,39 @@ impl ShotStore {
         Ok(())
     }
 
+    /// Atomically persist a complete set of draft shot jobs.
+    /// Either every packet/job pair is inserted, or none are.
+    pub fn create_batch(&mut self, entries: &[(ShotPacket, ShotJob)]) -> Result<(), StoreError> {
+        let mut job_ids = std::collections::BTreeSet::new();
+        let mut shot_ids = std::collections::BTreeSet::new();
+        for (packet, job) in entries {
+            if packet.shot_id != job.shot_id
+                || job.state != ShotJobState::Draft
+                || job.job_id.trim().is_empty()
+            {
+                return Err(StoreError::IdentifierMismatch);
+            }
+            if !job_ids.insert(job.job_id.as_str()) || !shot_ids.insert(job.shot_id.as_str()) {
+                return Err(StoreError::IdentifierMismatch);
+            }
+        }
+
+        let tx = self.db.transaction()?;
+        let now = chrono::Utc::now().to_rfc3339();
+        for (packet, job) in entries {
+            let changed = tx.execute(
+                "INSERT OR IGNORE INTO ns_shot_jobs(job_id,shot_id,state,packet_json,job_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",
+                params![job.job_id, job.shot_id, format!("{:?}", job.state),
+                    serde_json::to_string(packet)?, serde_json::to_string(job)?, now],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::AlreadyExists(job.job_id.clone()));
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn load(&self, job_id: &str) -> Result<(ShotPacket, ShotJob), StoreError> {
         let raw: Option<(String,String)> = self.db.query_row(
             "SELECT packet_json,job_json FROM ns_shot_jobs WHERE job_id=?1", [job_id],
@@ -157,6 +190,38 @@ mod tests {
         assert!(matches!(store.create(&p,&j),Err(StoreError::AlreadyExists(_))));
         let wrong=ShotJob::new("job2","other",false);
         assert!(matches!(store.create(&p,&wrong),Err(StoreError::IdentifierMismatch)));
+    }
+
+    #[test]
+    fn batch_create_is_atomic_and_round_trips_all_jobs() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let mut p1 = packet();
+        let mut p2 = packet();
+        p1.shot_id = "s1".into();
+        p2.shot_id = "s2".into();
+        let j1 = ShotJob::new("batch:s1", "s1", false);
+        let j2 = ShotJob::new("batch:s2", "s2", false);
+        store.create_batch(&[(p1.clone(), j1), (p2.clone(), j2)]).unwrap();
+        assert_eq!(store.load("batch:s1").unwrap().0.shot_id, "s1");
+        assert_eq!(store.load("batch:s2").unwrap().0.shot_id, "s2");
+    }
+
+    #[test]
+    fn batch_create_rolls_back_when_one_job_already_exists() {
+        let mut store = ShotStore::open_in_memory().unwrap();
+        let existing_packet = packet();
+        let existing_job = ShotJob::new("existing", "s1", false);
+        store.create(&existing_packet, &existing_job).unwrap();
+
+        let mut p2 = packet();
+        p2.shot_id = "s2".into();
+        let j2 = ShotJob::new("new-job", "s2", false);
+        let error = store.create_batch(&[
+            (existing_packet, existing_job),
+            (p2, j2),
+        ]).unwrap_err();
+        assert!(matches!(error, StoreError::AlreadyExists(_)));
+        assert!(matches!(store.load("new-job"), Err(StoreError::NotFound(_))));
     }
 
     #[test]
