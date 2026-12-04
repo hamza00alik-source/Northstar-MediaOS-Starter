@@ -1,5 +1,5 @@
 //! Validated per-shot generation packets and approval-gated job lifecycle.
-use crate::story::{ShotPlan, StoryProject};
+use crate::story::StoryProject;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
