@@ -427,6 +427,16 @@ mod tests {
         ).unwrap();
         assert_eq!(reference_request.modality, GenerationModality::ImageToVideo);
         assert!(reference_request.prompt.contains("fixed identity"));
+        let public_urls = std::collections::BTreeMap::from([
+            ("ref1".to_string(), "https://cdn.example.org/mira.png".to_string())
+        ]);
+        assert_eq!(public_reference_urls(&plan, &public_urls).unwrap(),
+            vec!["https://cdn.example.org/mira.png".to_string()]);
+        let unsafe_urls = std::collections::BTreeMap::from([
+            ("ref1".to_string(), "http://cdn.example.org/mira.png".to_string())
+        ]);
+        assert!(matches!(public_reference_urls(&plan, &unsafe_urls),
+            Err(WorkerError::UnsafePublicReference(id)) if id == "ref1"));
     }
 
     #[test]
