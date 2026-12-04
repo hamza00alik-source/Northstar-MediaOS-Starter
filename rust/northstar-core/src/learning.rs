@@ -260,6 +260,19 @@ impl LearningStore {
         )?;
         Ok(inserted == 1)
     }
+    pub fn record_continuity_feedback_batch(&mut self, feedback: &[ContinuityFeedback]) -> Result<usize, LearningError> {
+        for item in feedback { item.validate()?; }
+        let tx = self.db.transaction()?;
+        let mut inserted = 0usize;
+        for item in feedback {
+            inserted += tx.execute(
+                "INSERT OR IGNORE INTO ns_continuity_feedback(id,project_id,model_id,created_at,payload) VALUES(?1,?2,?3,?4,?5)",
+                params![item.id, item.project_id, item.model_id, item.created_at.to_rfc3339(), serde_json::to_string(item)?],
+            )?;
+        }
+        tx.commit()?;
+        Ok(inserted)
+    }
     pub fn continuity_feedback_for_project(&self, project_id: &str, limit: u32) -> Result<Vec<ContinuityFeedback>, LearningError> {
         let mut stmt = self.db.prepare("SELECT payload FROM ns_continuity_feedback WHERE project_id=?1 ORDER BY created_at DESC,id DESC LIMIT ?2")?;
         let rows = stmt.query_map(params![project_id, limit.min(1000)], |r| r.get::<_, String>(0))?;
