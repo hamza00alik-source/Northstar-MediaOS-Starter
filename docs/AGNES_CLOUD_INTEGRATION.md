@@ -8,7 +8,7 @@ It is separate from the existing optional local Agnes Video Generator integratio
 - Creates asynchronous 4–12 second, 720P video jobs with `agnes-video-2.5-flash`.
 - Supports text-to-video, image-reference generation (up to five HTTPS reference image URLs), and first/last keyframe mode.
 - Polls the official result endpoint with both `video_id` and `model_name`.
-- Returns the provider's result URL when completed; it does not silently download, publish, or train on the output.
+- Returns the provider's result URL when completed. Northstar's long-form worker can download completed MP4s from the Agnes output CDN, verify the MP4 signature, then assemble the approved scene sequence locally. It never publishes or trains on the output.
 - Keeps the API key in the local process environment. It is never accepted in request JSON or stored in Git.
 
 Agnes Flash does not support reference videos. Longer productions are assembled by Northstar from separately generated and reviewed shots; a 20–30 second result is not one uninterrupted model generation.
@@ -46,6 +46,29 @@ python -m uvicorn mediaos.api:app --host 127.0.0.1 --port 8000
 ```
 
 Do not share the terminal or its history while entering credentials. Close the terminal when finished to discard these session variables. This backend setup is not yet an Android one-tap installation; Android-only operation needs a separately tested local runtime or a backend you control.
+
+## Northstar long-form scene workflow
+
+After creating and approving a Northstar story run, use the dedicated scene workflow:
+
+```http
+POST /orchestration/runs/{run_id}/submit-agnes-flash-video
+Content-Type: application/json
+```
+
+```json
+{
+  "confirm_external_generation": true,
+  "reference_images": ["https://your-approved-host.example/character-reference.png"],
+  "aspect_ratio": "16:9"
+}
+```
+
+The reference images are optional. If supplied, the same up-to-five reference images are sent with each storyboard shot to support recurring-character consistency. The backend saves each returned video ID immediately so partially submitted runs can be resumed without resubmitting completed jobs. The existing `POST /orchestration/runs/{run_id}/poll-video` route polls each job, retrieves completed MP4s, and runs the existing local FFmpeg timeline assembly and technical inspection. Use `POST /orchestration/runs/{run_id}/start-video-worker` to request bounded background polling. This workflow is separate from the older loopback Agnes service.
+
+Flash shots remain separate generations of 4–12 seconds each. Northstar joins them into the requested timeline; assembly does not guarantee seamless character identity or motion. Inspect and approve the resulting video manually.
+
+The downloader accepts only HTTPS MP4 URLs on the Agnes output CDN, caps each download at 500 MB, and verifies the MP4 file signature. The exact CDN hostname may change; if Agnes changes it, update the allowlist only after verifying the official output domain.
 
 ## Local API
 
