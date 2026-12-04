@@ -116,7 +116,7 @@ pub fn assemble_longform_cpu(
         }
         // safe_relative_path restricts names to FFmpeg concat's safe character set.
         manifest.push_str("file '");
-        manifest.push_str(&relative.to_string_lossy().replace('\\\\', "/"));
+        manifest.push_str(&relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"));
         manifest.push_str("'\\n");
         canonical_inputs.push(path);
     }
