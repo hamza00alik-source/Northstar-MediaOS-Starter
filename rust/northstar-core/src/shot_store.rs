@@ -12,7 +12,7 @@ pub enum StoreError {
     #[error("job already exists: {0}")] AlreadyExists(String),
     #[error("job not found: {0}")] NotFound(String),
     #[error("concurrent or stale update: {0}")] Conflict(String),
-    #[error("packet and job identifiers do not match")] IdentifierMismatch,
+    #[error("packet and job identifiers do not match")] IdentifierMismatch,\n    #[error("invalid job state transition: {0:?} to {1:?}")] InvalidTransition(ShotJobState, ShotJobState),
 }
 
 pub fn sha256_bytes(bytes: &[u8]) -> String {
@@ -106,6 +106,16 @@ impl ShotStore {
         let rows = stmt.query_map(params![format!("{:?}",state),limit.min(1000)],|r|r.get::<_,String>(0))?;
         rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
     }
+}
+
+fn valid_transition(from: ShotJobState, to: ShotJobState) -> bool {
+    use ShotJobState::*;
+    matches!((from, to),
+        (Draft, AwaitingApproval) | (AwaitingApproval, Approved) |
+        (Approved, Queued) | (Queued, Running) | (Running, Succeeded) |
+        (Running, Failed) | (Draft, Cancelled) | (AwaitingApproval, Cancelled) |
+        (Approved, Cancelled) | (Queued, Cancelled) | (Running, Cancelled) |
+        (Failed, Queued))
 }
 
 #[cfg(test)]
