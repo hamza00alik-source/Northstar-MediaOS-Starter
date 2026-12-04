@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "snapshot_date": "2026-12-02",
+  "snapshot_date": "2026-12-04",
   "policy": {
     "default_enabled": false,
     "default_generation_allowed": false,
@@ -13,29 +13,29 @@
   },
   "models": [
     {
-      "id": "cogvideox-2b",
-      "name": "CogVideoX-2B",
+      "id": "wan2-1-vace-1-3b",
+      "name": "Wan2.1-VACE-1.3B",
       "modality": [
-        "text_to_video"
+        "reference_to_video",
+        "video_editing",
+        "image_conditioned_video"
       ],
-      "organization": "zai-org",
-      "repository": "https://github.com/zai-org/CogVideo",
-      "model_card": "https://huggingface.co/zai-org/CogVideoX-2b",
-      "checkpoint": "CogVideoX-2B",
+      "organization": "Wan-AI",
+      "repository": "https://github.com/Wan-Video/Wan2.1",
+      "model_card": "https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers",
+      "checkpoint": "Wan-AI/Wan2.1-VACE-1.3B-diffusers",
       "code_license": "Apache-2.0",
       "weights_license": "Apache-2.0",
-      "commercial_use": "approved",
+      "commercial_use": "permissive_license_subject_to_full_component_review",
       "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Official CogVideoX-2B model card: 6 seconds, 8 fps, 720x480, English prompts. The model repository reports Diffusers INT8 starting from 3.6GB and FP16 from 4GB with optimizations, but those memory figures are qualified as tested on A100/H100 and are not guaranteed on a T4. T4/Colab-style quantized inference is described as possible; treat Kaggle/T4 execution as an unverified experiment. Model card download is about 13.8GB.",
+      "territory": "not_restricted_by_apache_license_reviewed",
+      "hardware_notes": "Preferred lightweight reference-conditioned video candidate for evaluation. Official Wan2.1 VACE 1.3B supports 480p reference-to-video using src_ref_images; the upstream README provides a single-GPU inference path. No official Android/CPU support or universal device compatibility is claimed. Benchmark actual VRAM/RAM, storage, speed and thermals before enabling.",
       "evaluation_priority": 1,
-      "enabled": true,
-      "generation_allowed": true,
+      "enabled": false,
+      "generation_allowed": false,
       "publication_allowed": false,
       "training_allowed": false,
-      "review_status": "approved",
-      "runtime_adapter": "mediaos.cogvideox",
-      "runtime_status": "integrated_not_hardware_verified"
+      "review_status": "selected_for_adapter_and_hardware_evaluation_not_runtime_integrated"
     },
     {
       "id": "wan2-2-ti2v-5b",
@@ -60,6 +60,54 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "desk_researched_not_runtime_tested"
+    },
+    {
+      "id": "wan2-1-t2v-1-3b",
+      "name": "Wan2.1-T2V-1.3B",
+      "modality": [
+        "text_to_video"
+      ],
+      "organization": "Wan-AI",
+      "repository": "https://github.com/Wan-Video/Wan2.1",
+      "model_card": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B",
+      "checkpoint": "Wan-AI/Wan2.1-T2V-1.3B",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_full_component_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_apache_license_reviewed",
+      "hardware_notes": "Official model card reports approximately 8.19GB GPU VRAM for 480p text-to-video on a consumer GPU. This is GPU VRAM, not total system RAM; it is not a phone/CPU model and is not reference-conditioned.",
+      "evaluation_priority": 2,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "desk_researched_not_runtime_tested"
+    },
+    {
+      "id": "cogvideox-2b",
+      "name": "CogVideoX-2B",
+      "modality": [
+        "text_to_video"
+      ],
+      "organization": "zai-org",
+      "repository": "https://github.com/zai-org/CogVideo",
+      "model_card": "https://huggingface.co/zai-org/CogVideoX-2b",
+      "checkpoint": "CogVideoX-2B",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "approved",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Official CogVideoX-2B model card: 6 seconds, 8 fps, 720x480, English prompts. The model repository reports Diffusers INT8 starting from 3.6GB and FP16 from 4GB with optimizations, but those memory figures are qualified as tested on A100/H100 and are not guaranteed on a T4. T4/Colab-style quantized inference is described as possible; treat Kaggle/T4 execution as an unverified experiment. Model card download is about 13.8GB.",
+      "evaluation_priority": 3,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "integrated_but_not_hardware_verified_preferred_alternative_under_evaluation",
+      "runtime_adapter": "mediaos.cogvideox",
+      "runtime_status": "integrated_not_hardware_verified"
     },
     {
       "id": "ltx-2-5",
@@ -87,30 +135,6 @@
       "review_status": "desk_researched_license_review_required"
     },
     {
-      "id": "hunyuanvideo-1-5",
-      "name": "HunyuanVideo-1.5",
-      "modality": [
-        "text_to_video",
-        "image_to_video"
-      ],
-      "organization": "Tencent-Hunyuan",
-      "repository": "https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5",
-      "model_card": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-      "checkpoint": "HunyuanVideo-1.5",
-      "code_license": "Tencent Hunyuan Community License",
-      "weights_license": "Tencent Hunyuan Community License",
-      "commercial_use": "territory_and_terms_limited_requires_review",
-      "output_training": "prohibited_for_improving_other_ai_models_by_license",
-      "territory": "worldwide_except_eu_uk_south_korea",
-      "hardware_notes": "Official minimum 14GB NVIDIA VRAM with offloading; Linux and CUDA.",
-      "evaluation_priority": 99,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "blocked_for_global_commercial_pipeline"
-    },
-    {
       "id": "flux-1-schnell",
       "name": "FLUX.1 schnell",
       "modality": [
@@ -134,6 +158,56 @@
       "review_status": "desk_researched_not_runtime_tested"
     },
     {
+      "id": "skyreels-v2-1-3b",
+      "name": "SkyReels-V2 1.3B Diffusion-Forcing",
+      "modality": [
+        "text_to_video",
+        "image_to_video",
+        "video_extension"
+      ],
+      "organization": "SkyworkAI",
+      "repository": "https://github.com/SkyworkAI/SkyReels-V2",
+      "model_card": "https://huggingface.co/Skywork/SkyReels-V2-DF-1.3B-540P",
+      "checkpoint": "SkyReels-V2-DF-1.3B-540P",
+      "code_license": "repository-specific",
+      "weights_license": "Skywork Community License",
+      "commercial_use": "community_license_claims_commercial_use_subject_to_full_terms_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "license_terms_not_yet_reviewed",
+      "hardware_notes": "Official README reports about 14.7GB peak VRAM for 540p 1.3B variant. Longer autoregressive video extension; verify exact checkpoint and supported workflow.",
+      "evaluation_priority": 4,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "candidate_license_and_checkpoint_review_required"
+    },
+    {
+      "id": "ltx-video-2b-0-9-8-distilled",
+      "name": "LTX-Video 2B 0.9.8 Distilled",
+      "modality": [
+        "text_to_video",
+        "image_to_video",
+        "video_extension"
+      ],
+      "organization": "Lightricks",
+      "repository": "https://github.com/Lightricks/LTX-Video",
+      "model_card": "https://huggingface.co/Lightricks/LTX-Video",
+      "checkpoint": "ltxv-2b-0.9.8-distilled",
+      "code_license": "Apache-2.0",
+      "weights_license": "version_specific_license",
+      "commercial_use": "verify_exact_0.9.8_distilled_license_before_enablement",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "verify_exact_checkpoint_terms",
+      "hardware_notes": "Small 2B distilled member of the LTX family; official repository describes it as a lower-VRAM/faster option than 13B. Requires PyTorch/CUDA or supported Apple MPS path; no Android CPU support is established. Image-to-video workflow availability must be validated for this exact checkpoint.",
+      "evaluation_priority": 4,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "candidate_license_and_exact_i2v_workflow_review_required"
+    },
+    {
       "id": "qwen-image",
       "name": "Qwen-Image",
       "modality": [
@@ -150,6 +224,29 @@
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_restricted_by_model_license_reviewed",
       "hardware_notes": "Image generation and editing; exact memory requirements depend on inference implementation and precision.",
+      "evaluation_priority": 5,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "desk_researched_not_runtime_tested"
+    },
+    {
+      "id": "mochi-1",
+      "name": "Mochi 1",
+      "modality": [
+        "text_to_video"
+      ],
+      "organization": "Genmo",
+      "repository": "https://github.com/genmoai/mochi",
+      "model_card": "https://huggingface.co/genmo/mochi-1-preview",
+      "checkpoint": "mochi-1-preview",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_apache_license_reviewed",
+      "hardware_notes": "10B parameters; official implementation around 60GB VRAM single GPU; ComfyUI optimizations may run below 20GB but need actual verification; 480p research-preview limitations.",
       "evaluation_priority": 5,
       "enabled": false,
       "generation_allowed": false,
@@ -230,31 +327,6 @@
       "review_status": "checkpoint_not_selected"
     },
     {
-      "id": "skyreels-v2-1-3b",
-      "name": "SkyReels-V2 1.3B Diffusion-Forcing",
-      "modality": [
-        "text_to_video",
-        "image_to_video",
-        "video_extension"
-      ],
-      "organization": "SkyworkAI",
-      "repository": "https://github.com/SkyworkAI/SkyReels-V2",
-      "model_card": "https://huggingface.co/Skywork/SkyReels-V2-DF-1.3B-540P",
-      "checkpoint": "SkyReels-V2-DF-1.3B-540P",
-      "code_license": "repository-specific",
-      "weights_license": "Skywork Community License",
-      "commercial_use": "community_license_claims_commercial_use_subject_to_full_terms_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "license_terms_not_yet_reviewed",
-      "hardware_notes": "Official README reports about 14.7GB peak VRAM for 540p 1.3B variant. Longer autoregressive video extension; verify exact checkpoint and supported workflow.",
-      "evaluation_priority": 4,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "candidate_license_and_checkpoint_review_required"
-    },
-    {
       "id": "stepvideo-ti2v-30b",
       "name": "Step-Video-TI2V 30B",
       "modality": [
@@ -279,27 +351,28 @@
       "review_status": "desk_researched_not_runtime_tested"
     },
     {
-      "id": "mochi-1",
-      "name": "Mochi 1",
+      "id": "hunyuanvideo-1-5",
+      "name": "HunyuanVideo-1.5",
       "modality": [
-        "text_to_video"
+        "text_to_video",
+        "image_to_video"
       ],
-      "organization": "Genmo",
-      "repository": "https://github.com/genmoai/mochi",
-      "model_card": "https://huggingface.co/genmo/mochi-1-preview",
-      "checkpoint": "mochi-1-preview",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_apache_license_reviewed",
-      "hardware_notes": "10B parameters; official implementation around 60GB VRAM single GPU; ComfyUI optimizations may run below 20GB but need actual verification; 480p research-preview limitations.",
-      "evaluation_priority": 5,
+      "organization": "Tencent-Hunyuan",
+      "repository": "https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5",
+      "model_card": "https://huggingface.co/tencent/HunyuanVideo-1.5",
+      "checkpoint": "HunyuanVideo-1.5",
+      "code_license": "Tencent Hunyuan Community License",
+      "weights_license": "Tencent Hunyuan Community License",
+      "commercial_use": "territory_and_terms_limited_requires_review",
+      "output_training": "prohibited_for_improving_other_ai_models_by_license",
+      "territory": "worldwide_except_eu_uk_south_korea",
+      "hardware_notes": "Official minimum 14GB NVIDIA VRAM with offloading; Linux and CUDA.",
+      "evaluation_priority": 99,
       "enabled": false,
       "generation_allowed": false,
       "publication_allowed": false,
       "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
+      "review_status": "blocked_for_global_commercial_pipeline"
     }
   ],
   "execution_engines": [
