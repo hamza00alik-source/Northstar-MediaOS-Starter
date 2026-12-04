@@ -91,6 +91,16 @@ def generate_local_cogvideox(request: CogVideoXGenerateRequest, http_request: Re
         raise HTTPException(status_code=403, detail="Local neural generation endpoint accepts loopback requests only")
     if not request.confirm_local_generation:
         raise HTTPException(status_code=409, detail="Explicit confirmation of local neural generation is required")
+    model = get_model("cogvideox-2b")
+    if not model:
+        raise HTTPException(status_code=503, detail="CogVideoX-2B is missing from the Northstar model registry")
+    try:
+        assert_model_generation_allowed(
+            model, confirm=True, territory="Pakistan",
+            publication=False, training=False,
+        )
+    except ModelRegistryError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     config = CogVideoXConfig(
         output_dir=os.getenv("MEDIAOS_NEURAL_OUTPUT_DIR", "outputs/neural"),
         device=request.device,
