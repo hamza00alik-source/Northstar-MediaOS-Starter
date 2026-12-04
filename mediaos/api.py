@@ -4,7 +4,7 @@ import tempfile
 import time
 from pathlib import Path
 from uuid import UUID
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, VideoSceneTask, now_utc
@@ -85,8 +85,10 @@ class CogVideoXGenerateRequest(BaseModel):
 
 
 @app.post("/local-models/cogvideox/generate")
-def generate_local_cogvideox(request: CogVideoXGenerateRequest):
-    """Run the open CogVideoX checkpoint on this machine; no hosted inference."""
+def generate_local_cogvideox(request: CogVideoXGenerateRequest, http_request: Request):
+    """Run the open CogVideoX checkpoint on loopback only; no hosted inference."""
+    if not http_request.client or http_request.client.host not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Local neural generation endpoint accepts loopback requests only")
     if not request.confirm_local_generation:
         raise HTTPException(status_code=409, detail="Explicit confirmation of local neural generation is required")
     config = CogVideoXConfig(
