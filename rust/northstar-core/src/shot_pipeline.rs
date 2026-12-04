@@ -69,6 +69,8 @@ pub enum PacketError {
     RightsNotReviewed(String),
     #[error("asset location is empty: {0}")]
     EmptyAssetLocation(String),
+    #[error("asset digest does not match the character bible: {0}")]
+    ExpectedDigestMismatch(String),
 }
 
 impl ShotPacket {
@@ -83,6 +85,7 @@ impl ShotPacket {
             .ok_or_else(|| PacketError::Story(format!("location {} missing", shot.location_id)))?;
 
         let mut required: BTreeSet<String> = shot.required_reference_asset_ids.iter().cloned().collect();
+        let mut expected_digests: BTreeMap<String, String> = BTreeMap::new();
         required.extend(location.reference_asset_ids.iter().cloned());
         let mut characters = Vec::new();
         for character_id in &shot.character_ids {
@@ -93,6 +96,9 @@ impl ShotPacket {
             let costume = project.costumes.iter().find(|c| &c.costume_id == costume_id)
                 .ok_or_else(|| PacketError::CostumeNotFound(costume_id.clone()))?;
             let approved_refs: Vec<String> = character.references.iter().filter(|r| r.approved).map(|r| r.asset_id.clone()).collect();
+            for reference in character.references.iter().filter(|r| r.approved) {
+                expected_digests.insert(reference.asset_id.clone(), reference.asset_sha256.to_ascii_lowercase());
+            }
             required.extend(approved_refs.iter().cloned());
             required.extend(costume.reference_asset_ids.iter().cloned());
             characters.push(CharacterPacket {
@@ -113,6 +119,9 @@ impl ShotPacket {
         for id in required {
             let asset = by_id.get(id.as_str()).ok_or_else(|| PacketError::MissingAsset(id.clone()))?;
             if !is_sha256(&asset.sha256) { return Err(PacketError::AssetChecksumMismatch(id)); }
+            if expected_digests.get(&id).is_some_and(|expected| expected != &asset.sha256.to_ascii_lowercase()) {
+                return Err(PacketError::ExpectedDigestMismatch(id));
+            }
             if asset.local_uri.trim().is_empty() { return Err(PacketError::EmptyAssetLocation(id)); }
             if !asset.rights_reviewed { return Err(PacketError::RightsNotReviewed(id)); }
             assets.push((**asset).clone());
