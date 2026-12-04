@@ -2,7 +2,6 @@
 //! Uses a JSON-lines-style one-shot contract over stdin/stdout; never invokes a shell.
 //! This is an execution transport, not a model implementation.
 use crate::generation::{ExecutionPolicy, GenerationReceipt, GenerationRequest, RuntimeKind};
-use crate::media_probe::{probe_video, validate_probe_against_receipt, MediaProbeError};
 use crate::generation_adapter::{
     validate_worker_response, verify_output_artifact, AdapterError, GenerationAdapter,
     RuntimeCapabilities, VerifiedArtifact, WorkerResponse,
@@ -48,8 +47,6 @@ pub enum ProcessWorkerError {
     ReceiptMismatch,
     #[error("worker I/O thread failed: {0}")]
     Thread(String),
-    #[error(transparent)]
-    MediaProbe(#[from] MediaProbeError),
     #[error("generated video failed media validation: {0}")]
     MediaProbe(String),
 }
