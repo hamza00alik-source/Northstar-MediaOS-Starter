@@ -4,13 +4,13 @@ Status: opt-in execution boundary implemented; no model backend is bundled or en
 
 ## What it does
 
-`LocalProcessAdapter` launches an application-configured executable as a child process and sends one JSON-line `WorkerMessage::Generate` request to stdin. It expects one JSON `WorkerResponse::Completed` on stdout. It does not invoke a shell, download models, contact a provider, or infer an executable from a job payload.
+`LocalProcessWorker` launches an application-configured executable as a child process and sends one JSON-line `WorkerMessage::Generate` request to stdin. It expects one JSON `WorkerResponse::Completed` on stdout. It does not invoke a shell, download models, contact a provider, or infer an executable from a job payload.
 
-The configured executable is trusted application configuration. It must be an absolute path to a regular file. Its working directory and artifact root are canonicalized. The child receives a cleared environment plus only explicitly configured variables. Arguments are configured by the application, not supplied by a prompt or task payload.
+The configured executable is trusted application configuration. It must be an absolute path to a regular file. Its working directory and artifact root are canonicalized. The child receives a cleared environment. Fixed arguments are configured by the application, not supplied by a prompt or task payload.
 
 ## Response contract
 
-The worker must return a protocol-version-1 `completed` response with a `GenerationReceipt` and an output path. The receipt must match the requested request ID, model ID, pinned model revision, local runtime, dimensions and frame rate. The duration must be within one second of the requested duration.
+The worker must return a protocol-version-1 `completed` response with a `GenerationReceipt` and a safe relative output path. The receipt must match the requested request ID, model ID, pinned model revision, local runtime, dimensions and frame rate. The duration must be within one second of the requested duration.
 
 Relative output paths are resolved under the configured artifact root. Absolute paths are accepted only if canonical resolution still places the file inside that root. The core then independently verifies that the result is a regular file and that its byte count and SHA-256 match the receipt.
 
