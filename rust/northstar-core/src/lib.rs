@@ -8,6 +8,7 @@ pub mod production;
 pub mod generation;
 pub mod generation_adapter;
 pub mod process_worker;
+pub mod media_probe;
 pub mod cpu_media;
 pub mod cpu_worker;
 pub mod minilab;
