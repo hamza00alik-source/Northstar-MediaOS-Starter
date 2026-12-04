@@ -4,7 +4,7 @@
 use crate::generation::{ExecutionPolicy, GenerationReceipt, GenerationRequest, RuntimeKind};
 use crate::generation_adapter::{
     validate_worker_response, verify_output_artifact, AdapterError, GenerationAdapter,
-    RuntimeCapabilities, VerifiedArtifact, WorkerMessage, WorkerResponse,
+    RuntimeCapabilities, VerifiedArtifact, WorkerResponse,
 };
 use serde::Serialize;
 use std::{
@@ -83,7 +83,7 @@ struct GenerateEnvelope<'a> {
     policy: &'a ExecutionPolicy,
 }
 
-fn read_capped<R: Read>(mut reader: R, limit: u64) -> std::io::Result<Vec<u8>> {
+fn read_capped<R: Read>(reader: R, limit: u64) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     reader.take(limit + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
