@@ -18,7 +18,7 @@ def test_local_cogvideox_endpoint_requires_explicit_confirmation():
     assert error.value.status_code == 409
 
 
-def test_local_cogvideox_endpoint_passes_local_settings(monkeypatch):
+def test_local_cogvideox_endpoint_remains_disabled_until_hardware_verified(monkeypatch):
     captured = {}
 
     def fake_generate(prompt, *, config):
@@ -31,19 +31,12 @@ def test_local_cogvideox_endpoint_passes_local_settings(monkeypatch):
         prompt="A red kite flying over a beach",
         confirm_local_generation=True,
         device="cpu",
-        allow_download=True,
-        allow_slow_cpu=True,
-        seed=91,
-        steps=20,
     )
-    result = api.generate_local_cogvideox(request, loopback_request())
-    assert result["hosted_inference"] is False
-    assert captured["prompt"] == request.prompt
-    assert captured["config"].device == "cpu"
-    assert captured["config"].allow_download is True
-    assert captured["config"].allow_slow_cpu is True
-    assert captured["config"].seed == 91
-    assert captured["config"].steps == 20
+    with pytest.raises(HTTPException) as error:
+        api.generate_local_cogvideox(request, loopback_request())
+    assert error.value.status_code == 403
+    assert "disabled" in error.value.detail
+    assert captured == {}
 
 
 def test_local_cogvideox_endpoint_returns_blocked_device_error(monkeypatch):
