@@ -98,7 +98,7 @@ The response includes `video_id`. Poll it:
 GET /providers/agnes/video/{video_id}?confirm_external_generation=true
 ```
 
-A completed response includes the result URL. Northstar does not automatically fetch the remote file, publish it, or approve it for training.
+A completed response from this one-shot endpoint includes the result URL; it does not automatically fetch, publish or approve the output. The long-form scene workflow above performs controlled retrieval and local assembly after the user submits the approved storyboard.
 
 ## Security and limitations
 
