@@ -210,9 +210,10 @@ impl AgnesVideoClient {
             Ok(probe) => probe,
             Err(error) => { let _ = fs::remove_file(&output_path); return Err(error); }
         };
-        if probe.width != u32::from(request.width)
-            || probe.height != u32::from(request.height)
-            || (probe.fps - f64::from(request.fps)).abs() > 0.25
+        let requested_ratio = f64::from(request.width) / f64::from(request.height);
+        let actual_ratio = f64::from(probe.width) / f64::from(probe.height);
+        if (actual_ratio - requested_ratio).abs() > 0.025
+            || !(1.0..=60.0).contains(&probe.fps)
             || (probe.duration - f64::from(request.duration_seconds)).abs() > 1.0
         {
             let _ = fs::remove_file(&output_path);
