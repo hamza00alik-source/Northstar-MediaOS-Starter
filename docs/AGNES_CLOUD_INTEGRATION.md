@@ -1,0 +1,71 @@
+# Agnes Video 2.5 Flash integration
+
+Northstar now contains an optional hosted-provider adapter for Agnes Video 2.5 Flash.
+It is separate from the existing optional local Agnes Video Generator integration.
+
+## What it does
+
+- Creates asynchronous 4–12 second, 720P video jobs with `agnes-video-2.5-flash`.
+- Supports text-to-video, image-reference generation (up to five HTTPS reference image URLs), and first/last keyframe mode.
+- Polls the official result endpoint with both `video_id` and `model_name`.
+- Returns the provider's result URL when completed; it does not silently download, publish, or train on the output.
+- Keeps the API key in the local process environment. It is never accepted in request JSON or stored in Git.
+
+Agnes Flash does not support reference videos. Longer productions are assembled by Northstar from separately generated and reviewed shots; a 20–30 second result is not one uninterrupted model generation.
+
+## Configure locally
+
+Create an Agnes Platform account and request an API key at https://platform.agnes-ai.com/.
+
+Set these variables in the environment of the machine running Northstar (do not commit them):
+
+```sh
+AGNES_API_KEY=your_private_key
+AGNES_BASE_URL=https://apihub.agnes-ai.com/v1
+MEDIAOS_AGNES_CLOUD_ENABLED=true
+MEDIAOS_AGNES_TERMS_REVIEWED=true
+MEDIAOS_AGNES_COMMERCIAL_USE_ALLOWED=true
+```
+
+The two review switches are deliberate gates. Read the current Agnes terms and confirm that your intended use is permitted before setting them. Flash has been described as a limited-time free/promotion model in public Agnes materials; quotas, eligibility, price and availability can change. Confirm the current status in your Agnes Platform account before generating. No free-tier guarantee is hard-coded.
+
+Never paste the API key into the Studio, browser JavaScript, a GitHub issue, a source file, or a chat message. Configure it only in the local backend environment.
+
+## Local API
+
+Submit one shot:
+
+```http
+POST /providers/agnes/video
+Content-Type: application/json
+```
+
+```json
+{
+  "prompt": "A cinematic close-up of a character walking through a sunlit market, steady camera movement",
+  "seconds": 8,
+  "mode": "reference",
+  "aspect_ratio": "16:9",
+  "reference_images": ["https://your-approved-host.example/character-reference.png"],
+  "confirm_external_generation": true
+}
+```
+
+For text-only shots, use `"mode": "text"` and omit reference fields. For keyframes, use `"mode": "keyframe"` and provide `first_frame_url`, `last_frame_url`, or both. The explicit confirmation field means the request may send the prompt and reference URLs to Agnes for hosted inference.
+
+The response includes `video_id`. Poll it:
+
+```http
+GET /providers/agnes/video/{video_id}?confirm_external_generation=true
+```
+
+A completed response includes the result URL. Northstar does not automatically fetch the remote file, publish it, or approve it for training.
+
+## Security and limitations
+
+- Only the documented international HTTPS base URLs are accepted.
+- API keys are sent in the Authorization header and are never returned by the API.
+- Only public HTTPS image URLs are accepted as references in this first integration. Local device images need a deliberate upload/hosting workflow and are not uploaded automatically.
+- The adapter does not retry or poll in a background loop; callers control polling and can back off on rate limits.
+- The integration tests use mocked HTTP responses. They prove request construction and validation, not live account access or successful neural generation.
+- Check current Agnes API docs and account quota before production use: https://agnes-ai.com/en/docs/overview
