@@ -19,7 +19,7 @@ Stdout is limited to 64 KiB retained data and stderr to 16 KiB retained data; bo
 ## Important limitations
 
 - This is an execution adapter, not a model. It does not include weights, inference kernels, model installation, or model-specific request translation.
-- It verifies file identity and bytes, not that the file is a playable MP4. A separate media probe (container, codec, dimensions, frame rate and duration) is required before marking a video job successful.
+- The lower-level `execute` method verifies file identity and bytes only. Use `execute_video` for video jobs: it additionally invokes the separately configured `ffprobe` executable, checks for an MP4-family container and a real video stream, and compares dimensions, frame rate and duration with the generation receipt.
 - The timeout kills the direct child process. Production deployment should additionally use OS-level process-group/job-object termination and resource limits to contain worker descendants.
 - Hash verification has a time-of-check/time-of-use risk if an untrusted process can modify the artifact directory concurrently. Keep that directory private to the worker service until verification completes.
 - No adapter is automatically instantiated. The application must explicitly configure a reviewed model, executable, capabilities and local execution policy.
