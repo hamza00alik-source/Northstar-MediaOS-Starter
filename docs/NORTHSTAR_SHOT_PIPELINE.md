@@ -3,7 +3,7 @@
 This module converts a validated story shot into a provider-independent generation packet and defines a fail-closed job lifecycle.
 
 ## Shot packet
-A packet carries project/scene/shot context, prompt, timing and aspect ratio, character identity and selected costume, location description, continuity rules, predecessor shot, and a checksum-verified asset manifest. Required character references, costume references, location references and shot references must be present, rights-reviewed and have a local URI before a packet can be built.
+A packet carries project/scene/shot context, prompt, timing and aspect ratio, character identity and selected costume, location description, continuity rules, predecessor shot, and a asset manifest with SHA-256 format checks. Required character references, costume references, location references and shot references must be present, rights-reviewed, have a local URI, and carry a well-formed SHA-256 value before a packet can be built. The current module does not read file bytes or recompute the digest; the storage adapter must perform that verification.
 
 ## Job lifecycle
 `Draft → AwaitingApproval → Approved → Queued → Running → Succeeded/Failed`.
