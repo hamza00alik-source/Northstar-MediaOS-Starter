@@ -76,14 +76,12 @@ impl LongFormTimeline {
                         order: shot.order,
                     });
                 }
-                if let Some(declared) = shot.previous_shot_id.as_deref() {
-                    if Some(declared) != previous_shot_id.as_deref() {
-                        return Err(LongFormError::BrokenPredecessor {
-                            shot_id: shot.shot_id.clone(),
-                            expected: previous_shot_id.clone(),
-                            declared: declared.to_string(),
-                        });
-                    }
+                if shot.previous_shot_id.as_deref() != previous_shot_id.as_deref() {
+                    return Err(LongFormError::BrokenPredecessor {
+                        shot_id: shot.shot_id.clone(),
+                        expected: previous_shot_id.clone(),
+                        declared: shot.previous_shot_id.clone(),
+                    });
                 }
                 let start = cursor;
                 cursor = cursor.checked_add(u32::from(shot.duration_seconds))
@@ -236,8 +234,8 @@ pub enum LongFormError {
     DuplicateSceneOrder(u32),
     #[error("scene {scene_id} has duplicate shot order {order}")]
     DuplicateShotOrder { scene_id: String, order: u32 },
-    #[error("shot {shot_id} declares predecessor {declared}, expected {expected:?}")]
-    BrokenPredecessor { shot_id: String, expected: Option<String>, declared: String },
+    #[error("shot {shot_id} declares predecessor {declared:?}, expected {expected:?}")]
+    BrokenPredecessor { shot_id: String, expected: Option<String>, declared: Option<String> },
     #[error("timeline duration overflow")]
     DurationOverflow,
     #[error("continuity threshold {0} is outside 0..=100")]
@@ -309,6 +307,15 @@ mod tests {
         let mut p = project();
         p.shots[0].previous_shot_id = Some("s1".into());
         assert!(matches!(LongFormTimeline::compile(&p), Err(LongFormError::BrokenPredecessor { .. })));
+    }
+
+    #[test]
+    fn missing_predecessor_is_rejected_after_first_shot() {
+        let mut p = project();
+        p.shots.iter_mut().find(|s| s.shot_id == "s2").unwrap().previous_shot_id = None;
+        assert!(matches!(LongFormTimeline::compile(&p), Err(LongFormError::BrokenPredecessor {
+            shot_id, expected: Some(_), declared: None
+        }) if shot_id == "s2"));
     }
 
     #[test]
