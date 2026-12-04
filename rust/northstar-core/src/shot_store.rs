@@ -80,6 +80,16 @@ impl ShotStore {
     }
 
     pub fn save_job(&mut self, job: &ShotJob, expected_state: ShotJobState) -> Result<(), StoreError> {
+        let (packet, previous) = self.load(&job.job_id)?;
+        if packet.shot_id != job.shot_id || previous.job_id != job.job_id {
+            return Err(StoreError::IdentifierMismatch);
+        }
+        if previous.state != expected_state {
+            return Err(StoreError::Conflict(job.job_id.clone()));
+        }
+        if !valid_transition(previous.state, job.state) {
+            return Err(StoreError::InvalidTransition(previous.state, job.state));
+        }
         let changed = self.db.execute(
             "UPDATE ns_shot_jobs SET state=?1,job_json=?2,updated_at=?3 WHERE job_id=?4 AND state=?5",
             params![format!("{:?}",job.state),serde_json::to_string(job)?,chrono::Utc::now().to_rfc3339(),job.job_id,format!("{:?}",expected_state)])?;
