@@ -2,7 +2,6 @@
 //! Uses a JSON-lines-style one-shot contract over stdin/stdout; never invokes a shell.
 //! This is an execution transport, not a model implementation.
 use crate::generation::{ExecutionPolicy, GenerationReceipt, GenerationRequest, RuntimeKind};
-use crate::media_probe::{probe_video, validate_probe_against_receipt, MediaProbeError, VideoProbe};
 use crate::generation_adapter::{
     validate_worker_response, verify_output_artifact, AdapterError, GenerationAdapter,
     RuntimeCapabilities, VerifiedArtifact, WorkerResponse,
@@ -48,8 +47,6 @@ pub enum ProcessWorkerError {
     ReceiptMismatch,
     #[error("worker I/O thread failed: {0}")]
     Thread(String),
-    #[error(transparent)]
-    MediaProbe(#[from] MediaProbeError),
 }
 
 #[derive(Debug, Clone)]
@@ -72,12 +69,6 @@ pub struct ProcessWorkerResult {
     pub receipt: GenerationReceipt,
     pub artifact: VerifiedArtifact,
     pub worker_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct VerifiedVideoResult {
-    pub generation: ProcessWorkerResult,
-    pub probe: VideoProbe,
 }
 
 struct ProcessAdapter<'a>(&'a RuntimeCapabilities);
@@ -125,20 +116,6 @@ fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
 
 
 impl LocalProcessWorker {
-    /// Execute a generation request, verify output bytes, then independently probe
-    /// the container and stream metadata before returning a video-ready result.
-    pub fn execute_video(
-        &self,
-        request: &GenerationRequest,
-        policy: &ExecutionPolicy,
-        artifact_root: &Path,
-    ) -> Result<VerifiedVideoResult, ProcessWorkerError> {
-        let generation = self.execute(request, policy, artifact_root)?;
-        let probe = probe_video(&self.ffprobe_executable, &generation.artifact.canonical_path, self.timeout)?;
-        validate_probe_against_receipt(&probe, &generation.receipt)?;
-        Ok(VerifiedVideoResult { generation, probe })
-    }
-
     fn validate_configuration(&self) -> Result<(PathBuf, PathBuf, PathBuf), ProcessWorkerError> {
         if self.timeout.is_zero() || self.timeout > Duration::from_secs(24 * 60 * 60) {
             return Err(ProcessWorkerError::Configuration("timeout must be between 1 millisecond and 24 hours".into()));
@@ -279,6 +256,7 @@ impl LocalProcessWorker {
         let relative = safe_relative_output(&relative_output)?;
         let output = root.join(relative);
         let artifact = verify_output_artifact(&root, &output, &receipt)?;
+        probe_video(&self.ffprobe_executable, &artifact.canonical_path, request, &receipt)?;
         Ok(ProcessWorkerResult { receipt, artifact, worker_id })
     }
 }
