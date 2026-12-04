@@ -81,6 +81,49 @@ impl Experience {
     }
 }
 
+/// Per-character continuity feedback. Dataset approval is separate from the
+/// generation receipt's training-rights flag; both are required for training use.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ContinuityFeedback {
+    pub id: String,
+    pub project_id: String,
+    pub shot_id: String,
+    pub character_id: String,
+    pub model_id: String,
+    pub model_revision: String,
+    pub clip_sha256: String,
+    pub identity_score: u8,
+    pub costume_score: u8,
+    pub location_score: u8,
+    pub motion_score: u8,
+    pub evaluator_id: String,
+    pub notes: Vec<String>,
+    pub training_rights_granted: bool,
+    pub dataset_approved: bool,
+    pub created_at: DateTime<Utc>,
+}
+impl ContinuityFeedback {
+    fn validate(&self) -> Result<(), LearningError> {
+        for (name, value) in [
+            ("id", &self.id), ("project_id", &self.project_id), ("shot_id", &self.shot_id),
+            ("character_id", &self.character_id), ("model_id", &self.model_id),
+            ("model_revision", &self.model_revision), ("evaluator_id", &self.evaluator_id),
+        ] {
+            if value.trim().is_empty() { return Err(LearningError::Invalid(format!("continuity feedback {name} is empty"))); }
+        }
+        if self.clip_sha256.len() != 64 || !self.clip_sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(LearningError::Invalid("continuity feedback clip digest must be SHA-256".into()));
+        }
+        if [self.identity_score, self.costume_score, self.location_score, self.motion_score].iter().any(|s| *s > 100) {
+            return Err(LearningError::Invalid("continuity feedback scores must be from 0 to 100".into()));
+        }
+        if self.dataset_approved && !self.training_rights_granted {
+            return Err(LearningError::Invalid("dataset approval cannot override missing training rights".into()));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
 pub struct EvaluationScores {
     pub instruction_adherence: f32,
@@ -173,7 +216,10 @@ impl LearningStore {
           CREATE TABLE IF NOT EXISTS ns_models(id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS ns_experiences(id TEXT PRIMARY KEY, task_kind TEXT NOT NULL, model_id TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
           CREATE INDEX IF NOT EXISTS ns_exp_task_model ON ns_experiences(task_kind,model_id,created_at);
-          CREATE TABLE IF NOT EXISTS ns_experiments(id TEXT PRIMARY KEY, capability TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);")?;
+          CREATE TABLE IF NOT EXISTS ns_experiments(id TEXT PRIMARY KEY, capability TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS ns_continuity_feedback(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, model_id TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
+          CREATE INDEX IF NOT EXISTS ns_continuity_project ON ns_continuity_feedback(project_id,created_at);
+          CREATE INDEX IF NOT EXISTS ns_continuity_model ON ns_continuity_feedback(model_id,created_at);")?;
         Ok(())
     }
     pub fn register_model(&self, model: &ModelEntry) -> Result<(), LearningError> {
@@ -206,6 +252,45 @@ impl LearningStore {
         let rows=stmt.query_map(params![task_kind,limit.min(1000)],|r|r.get::<_,String>(0))?;
         rows.map(|r|Ok(serde_json::from_str(&r?)?)).collect()
     }
+    pub fn record_continuity_feedback(&self, feedback: &ContinuityFeedback) -> Result<bool, LearningError> {
+        feedback.validate()?;
+        let inserted = self.db.execute(
+            "INSERT OR IGNORE INTO ns_continuity_feedback(id,project_id,model_id,created_at,payload) VALUES(?1,?2,?3,?4,?5)",
+            params![feedback.id, feedback.project_id, feedback.model_id, feedback.created_at.to_rfc3339(), serde_json::to_string(feedback)?],
+        )?;
+        Ok(inserted == 1)
+    }
+    pub fn continuity_feedback_for_project(&self, project_id: &str, limit: u32) -> Result<Vec<ContinuityFeedback>, LearningError> {
+        let mut stmt = self.db.prepare("SELECT payload FROM ns_continuity_feedback WHERE project_id=?1 ORDER BY created_at DESC,id DESC LIMIT ?2")?;
+        let rows = stmt.query_map(params![project_id, limit.min(1000)], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+    /// Only feedback with both generation training rights and a separate explicit
+    /// dataset approval is returned to a future training-data builder.
+    pub fn approved_continuity_feedback(&self, model_id: &str, limit: u32) -> Result<Vec<ContinuityFeedback>, LearningError> {
+        let mut stmt = self.db.prepare("SELECT payload FROM ns_continuity_feedback WHERE model_id=?1 ORDER BY created_at DESC,id DESC")?;
+        let rows = stmt.query_map([model_id], |r| r.get::<_, String>(0))?;
+        let mut approved = Vec::new();
+        for row in rows {
+            let feedback: ContinuityFeedback = serde_json::from_str(&row?)?;
+            if feedback.training_rights_granted && feedback.dataset_approved {
+                approved.push(feedback);
+                if approved.len() >= limit.min(1000) as usize { break; }
+            }
+        }
+        Ok(approved)
+    }
+    pub fn set_continuity_dataset_approval(&self, id: &str, approved: bool) -> Result<(), LearningError> {
+        let raw: Option<String> = self.db.query_row("SELECT payload FROM ns_continuity_feedback WHERE id=?1", [id], |r| r.get(0)).optional()?;
+        let mut feedback: ContinuityFeedback = serde_json::from_str(&raw.ok_or_else(|| LearningError::NotFound(id.into()))?)?;
+        if approved && !feedback.training_rights_granted {
+            return Err(LearningError::Invalid("training rights have not been granted for this clip".into()));
+        }
+        feedback.dataset_approved = approved;
+        self.db.execute("UPDATE ns_continuity_feedback SET payload=?1 WHERE id=?2", params![serde_json::to_string(&feedback)?, id])?;
+        Ok(())
+    }
+
     pub fn propose_experiment(&self, mut experiment: Experiment) -> Result<Experiment, LearningError> {
         if experiment.id.trim().is_empty() { experiment.id=Uuid::new_v4().to_string(); }
         if experiment.capability.trim().is_empty() || experiment.hypothesis.trim().is_empty() || experiment.baseline_model_id.trim().is_empty() || experiment.candidate_model_id.trim().is_empty() {
