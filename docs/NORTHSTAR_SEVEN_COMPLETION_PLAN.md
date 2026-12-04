@@ -1,7 +1,7 @@
 # Northstar — seven completion areas
 
 Status snapshot: 2026-12-04  
-Branch: `feature/longform-timeline-compiler`
+Branch: \`feature/longform-timeline-compiler\`
 
 This document defines what “complete” means for the seven outstanding Northstar
 areas. It separates software foundations that can be built and tested on free
@@ -11,19 +11,27 @@ evidence of neural video quality.
 
 ## 1. Genuine neural video generation
 
-**Foundation present:** provider-independent generation requests, model registry,
-execution receipts, approval policy, and the local CPU renderer.
+**New integration:** \`mediaos/cogvideox.py\` now provides a local Diffusers
+inference worker for the official \`zai-org/CogVideoX-2b\` checkpoint. The
+model card identifies Apache-2.0 weights and a native text-to-video profile of
+49 frames at 8 fps and 480×720. Model downloads are opt-in; offline execution
+uses the local Hugging Face cache. The worker records a generation receipt
+including model ID/revision, prompt, seed, device, output size and SHA-256.
+See [local CogVideoX setup](COGVIDEOX_LOCAL_WORKER.md).
 
-**Not complete:** no approved neural video model is integrated or running.
-The available CPU renderer creates deterministic procedural motion graphics.
-It is not a neural video generator. The candidate research shows that the
-available open video models are large and accelerator-oriented; they are not a
-credible promise for photorealistic CPU generation on an ordinary Android phone.
+**Not complete:** the checkpoint has not yet been downloaded or run on a user
+device. CI tests use a fake pipeline and do not prove neural inference. The
+model is text-to-video and does not yet accept Northstar character reference
+images. Its CPU path is experimental and extremely slow; ordinary Android
+phones are not supported. GPU memory estimates in the model card are optimized
+best-case figures and are not guaranteed across devices.
 
-**Completion gate:** a named, legally reviewed checkpoint; verified model hash;
-repeatable inference on an available device; retained MP4; resource/time record;
-and human-reviewed output. No GPU, paid cloud, or hosted inference is silently
-substituted for the user's CPU-first constraint.
+**Completion gate:** download the named checkpoint; record the exact resolved
+revision and weight provenance; run repeatable inference on an available
+Windows/Linux device; retain a real MP4; record RAM/VRAM, time and thermal
+behavior; verify with FFprobe; and complete human review. No paid cloud or
+hosted inference is silently substituted. Android inference remains a separate
+hardware target and is not implied by the current Studio PWA.
 
 ## 2. Long-form production and character continuity
 
@@ -37,7 +45,8 @@ reviewer observations; it does not itself see or recognize a character.
 
 **Completion gate:** a reference-backed character test set, frame-level identity
 and costume measurements, cross-shot reports, and a human-reviewed multi-scene
-sample with no unreported continuity failures.
+sample with no unreported continuity failures. Add an image-conditioned video
+model and test whether it preserves the same character across shots.
 
 ## 3. Audio, dialogue, and lip-sync
 
@@ -55,7 +64,7 @@ cloning is out of scope without explicit voice-owner permission.
 
 ## 4. Automated visual inspection
 
-**New implementation:** `mediaos/video_inspection.py` samples frames across a
+**New implementation:** \`mediaos/video_inspection.py\` samples frames across a
 video using FFmpeg and computes luminance, contrast, entropy, edge density and
 coarse average-hash similarity. It flags likely black/flat/low-detail/repeated
 samples for review. Unit tests cover metric bounds and hash distance.
@@ -85,11 +94,13 @@ explicit approval before a model revision becomes active. No silent self-update.
 ## 6. Model registry and device runtime
 
 **Foundation present:** Rust-first CPU renderer, SQLite durable queue, generation
-contracts, fail-closed model registry, and Python legacy provider adapters.
+contracts, fail-closed model registry, Python legacy provider adapters, and an
+optional local CogVideoX-2B Diffusers worker.
 
 **Not complete:** a verified neural model package for Android/Windows, resource
 scheduler, signed model bundle, installer, or full Rust replacement of the
-legacy Python control plane. Android/Termux is not yet a supported Agnes host.
+legacy Python control plane. Android/Termux is not yet a supported Agnes or
+CogVideoX host. CogVideoX still needs a successful real-device inference test.
 
 **Completion gate:** clean install and repeatable offline smoke test on each
 supported device class, with measured RAM, storage, CPU time, battery and
@@ -128,16 +139,17 @@ hardware, rights and measurable tests exist.
 
 - CPU-only 24-second MP4 sample: see [CPU sample verification](CPU_SAMPLE_VERIFICATION.md).
 - Long-form compiler and continuity/assembly implementation: see the Rust
-  `longform`, `longform_assembly`, `shot_pipeline` and `shot_worker` modules.
-- New sampled-frame visual inspection: `mediaos/video_inspection.py`.
+  \`longform\`, \`longform_assembly\`, \`shot_pipeline\` and \`shot_worker\` modules.
+- New sampled-frame visual inspection: \`mediaos/video_inspection.py\`.
+- Local neural model worker: \`mediaos/cogvideox.py\`; setup and limitations:
+  [CogVideoX local worker](COGVIDEOX_LOCAL_WORKER.md).
 - PWA constraints: see [app README](../app/README.md).
-
 
 ## Encrypted portable backup — manual acceptance test
 
 1. Open the Studio PWA over HTTPS on device A and create a project with at least one character reference image.
 2. Select **Encrypted backup** and set a unique passphrase of at least 12 characters.
-3. Confirm the downloaded file is named with `-encrypted-backup.json`; inspect only the envelope metadata, not any plaintext project or image content.
+3. Confirm the downloaded file is named with \`-encrypted-backup.json\`; inspect only the envelope metadata, not any plaintext project or image content.
 4. Transfer the file to device B using the user's chosen private transfer method.
 5. On device B, open Studio, choose **Import**, select the encrypted backup, and enter the same passphrase.
 6. Confirm the project, characters and reference images appear. Confirm the restore message reports checksum verification.
