@@ -1,19 +1,17 @@
 """Local CogVideoX-2B text-to-video worker.
 
-This adapter runs the open checkpoint through Diffusers on the user's own
-machine. It never calls an inference API. Model downloads are opt-in and can
-be disabled for fully offline runs.
+Runs the open checkpoint through Diffusers on the user's own machine. It never
+calls an inference API. Model downloads are opt-in; offline runs use the local
+Hugging Face cache only.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
 
 MODEL_ID = "zai-org/CogVideoX-2b"
 MODEL_LICENSE = "Apache-2.0"
@@ -52,12 +50,10 @@ class CogVideoXConfig:
             raise ValueError("A model revision is required.")
         if self.device not in {"auto", "cuda", "cpu"}:
             raise ValueError("device must be auto, cuda or cpu.")
-        if self.steps < 1 or self.steps > 100:
+        if not 1 <= self.steps <= 100:
             raise ValueError("steps must be between 1 and 100.")
-        if self.num_frames != DEFAULT_FRAMES:
-            raise ValueError("The reviewed CogVideoX-2B profile is fixed at 49 frames.")
-        if self.fps != DEFAULT_FPS:
-            raise ValueError("The reviewed CogVideoX-2B profile is fixed at 8 fps.")
+        if self.num_frames != DEFAULT_FRAMES or self.fps != DEFAULT_FPS:
+            raise ValueError("The reviewed CogVideoX-2B profile is fixed at 49 frames and 8 fps.")
         if not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("seed must fit an unsigned 32-bit integer.")
         if self.guidance_scale <= 0:
@@ -79,14 +75,11 @@ def _resolve_device(torch: Any, requested: str, allow_slow_cpu: bool) -> str:
         if not torch.cuda.is_available():
             raise CogVideoXBlocked("CUDA was requested but no CUDA GPU is available.")
         return "cuda"
-    if requested == "cpu":
-        device = "cpu"
-    else:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = requested if requested == "cpu" else ("cuda" if torch.cuda.is_available() else "cpu")
     if device == "cpu" and not allow_slow_cpu:
         raise CogVideoXBlocked(
             "CogVideoX-2B CPU inference is experimental and extremely slow. "
-            "Pass allow_slow_cpu=True only on a high-memory computer; this phone profile is not supported."
+            "Pass allow_slow_cpu=True only on a high-memory computer; ordinary Android phones are not supported."
         )
     return device
 
@@ -97,12 +90,12 @@ def generate_video(
     config: CogVideoXConfig | None = None,
     pipeline: Any | None = None,
     torch_module: Any | None = None,
+    export_fn: Any | None = None,
 ) -> dict[str, Any]:
     """Generate a real neural MP4 locally and return a verifiable receipt.
 
-    Dependency injection is provided for tests. Production calls lazily import
-    PyTorch and Diffusers, and use local_files_only unless download is explicitly
-    enabled in the config.
+    pipeline/torch_module/export_fn injection keeps the control logic testable
+    without downloading the multi-gigabyte model in CI.
     """
     cfg = config or CogVideoXConfig()
     cfg.validate()
@@ -114,19 +107,14 @@ def generate_video(
         try:
             import torch as torch_module
         except ImportError as exc:
-            raise CogVideoXError(
-                "PyTorch is missing. Install Northstar with the video-cogvideox extra."
-            ) from exc
+            raise CogVideoXError("PyTorch is missing; install the video-cogvideox extra.") from exc
 
     device = _resolve_device(torch_module, cfg.device, cfg.allow_slow_cpu)
     if pipeline is None:
         try:
             from diffusers import CogVideoXPipeline
-            from diffusers.utils import export_to_video
         except ImportError as exc:
-            raise CogVideoXError(
-                "Diffusers is missing. Install Northstar with the video-cogvideox extra."
-            ) from exc
+            raise CogVideoXError("Diffusers is missing; install the video-cogvideox extra.") from exc
         dtype = torch_module.float16 if device == "cuda" else torch_module.float32
         try:
             pipeline = CogVideoXPipeline.from_pretrained(
@@ -138,15 +126,16 @@ def generate_video(
         except Exception as exc:
             if cfg.local_files_only:
                 raise CogVideoXError(
-                    "The checkpoint is not present in the local Hugging Face cache. "
-                    "Re-run once with allow_download=True on a connected computer."
+                    "Checkpoint is not in the local Hugging Face cache. "
+                    "Connect once and rerun with allow_download=True to download the open weights."
                 ) from exc
-            raise CogVideoXError(f"Could not load the local CogVideoX checkpoint: {type(exc).__name__}") from exc
-    else:
+            raise CogVideoXError(f"Could not load CogVideoX checkpoint: {type(exc).__name__}") from exc
+
+    if export_fn is None:
         try:
-            from diffusers.utils import export_to_video
-        except ImportError:
-            export_to_video = None
+            from diffusers.utils import export_to_video as export_fn
+        except ImportError as exc:
+            raise CogVideoXError("Diffusers video export utility is unavailable.") from exc
 
     tokenizer = getattr(pipeline, "tokenizer", None)
     if tokenizer is not None:
@@ -158,7 +147,6 @@ def generate_video(
             raise ValueError(f"Prompt exceeds the model's {MAX_PROMPT_TOKENS}-token limit.")
 
     if device == "cuda":
-        # Diffusers' sequential offload lowers VRAM demand but is slower.
         if hasattr(pipeline, "enable_sequential_cpu_offload"):
             pipeline.enable_sequential_cpu_offload()
         elif hasattr(pipeline, "to"):
@@ -192,13 +180,7 @@ def generate_video(
     output_path = output_dir / f"cogvideox-{cfg.seed}.mp4"
     if output_path.exists():
         raise CogVideoXBlocked(f"Refusing to overwrite existing output: {output_path}")
-
-    if export_to_video is None:
-        try:
-            from diffusers.utils import export_to_video
-        except ImportError as exc:
-            raise CogVideoXError("Diffusers video export utility is unavailable.") from exc
-    export_to_video(frames, str(output_path), fps=cfg.fps)
+    export_fn(frames, str(output_path), fps=cfg.fps)
 
     if not output_path.is_file() or output_path.stat().st_size < 1024:
         raise CogVideoXError("The model did not produce a valid-sized MP4 file.")
@@ -251,8 +233,7 @@ def main() -> int:
         allow_download=args.download,
         allow_slow_cpu=args.allow_slow_cpu,
     )
-    receipt = generate_video(args.prompt, config=cfg)
-    print(json.dumps(receipt, indent=2))
+    print(json.dumps(generate_video(args.prompt, config=cfg), indent=2))
     return 0
 
 
