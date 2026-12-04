@@ -123,10 +123,11 @@ impl AgnesVideoClient {
             .redirect(Policy::custom(|attempt| {
                 let url = attempt.url();
                 let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+                let blocked_suffixes = [".local", ".localhost", ".internal", ".test", ".example", ".invalid", ".home.arpa"];
                 let safe_host = !host.is_empty()
                     && host != "localhost"
-                    && !host.ends_with(".local")
-                    && !host.parse::<std::net::IpAddr>().is_ok();
+                    && !blocked_suffixes.iter().any(|suffix| host.ends_with(suffix))
+                    && host.parse::<std::net::IpAddr>().is_err();
                 if url.scheme() == "https" && safe_host && attempt.previous().len() < 3 {
                     attempt.follow()
                 } else {
