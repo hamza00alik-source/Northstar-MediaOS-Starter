@@ -195,7 +195,7 @@ impl AgnesVideoClient {
         if submitted.status().as_u16() == 503 {
             return Err(AgnesError::QueueFull);
         }
-        let submitted = checked_json(submitted)?;
+        let submitted: SubmitResponse = checked_json(submitted)?;
         let task_id = submitted.video_id.or(submitted.task_id).or(submitted.id)
             .filter(|v| !v.trim().is_empty())
             .ok_or_else(|| AgnesError::Response("submit response did not include a task ID".into()))?;
