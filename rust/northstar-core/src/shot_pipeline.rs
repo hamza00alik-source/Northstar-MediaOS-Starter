@@ -47,7 +47,37 @@ pub fn persist_longform_shot_batch(
     job_id_prefix: &str,
     hosted: bool,
 ) -> Result<Vec<ShotJob>, crate::shot_store::StoreError> {
-    if job_id_prefix.trim().is_empty() {
+    if job_id_prefix.trim().is_empty()
+        || batch.packets.is_empty()
+        || batch.timeline.schema_version != crate::longform::LONGFORM_SCHEMA_VERSION
+        || batch.timeline.shots.len() != batch.packets.len()
+        || batch.timeline.project_id.trim().is_empty()
+        || batch.timeline.duration_delta_seconds
+            != i64::from(batch.timeline.actual_planned_duration_seconds)
+                - i64::from(batch.timeline.target_duration_seconds)
+    {
+        return Err(crate::shot_store::StoreError::IdentifierMismatch);
+    }
+    let mut expected_start = 0u32;
+    for (index, (timeline_shot, packet)) in batch.timeline.shots.iter()
+        .zip(batch.packets.iter()).enumerate()
+    {
+        let expected_end = expected_start.checked_add(u32::from(timeline_shot.duration_seconds))
+            .ok_or(crate::shot_store::StoreError::IdentifierMismatch)?;
+        if timeline_shot.sequence_index != (index as u32).saturating_add(1)
+            || timeline_shot.start_seconds != expected_start
+            || timeline_shot.end_seconds != expected_end
+            || timeline_shot.duration_seconds != packet.duration_seconds
+            || timeline_shot.shot_id != packet.shot_id
+            || timeline_shot.scene_id != packet.scene_id
+            || timeline_shot.predecessor_shot_id != packet.predecessor_shot_id
+            || packet.project_id != batch.timeline.project_id
+        {
+            return Err(crate::shot_store::StoreError::IdentifierMismatch);
+        }
+        expected_start = expected_end;
+    }
+    if expected_start != batch.timeline.actual_planned_duration_seconds {
         return Err(crate::shot_store::StoreError::IdentifierMismatch);
     }
     let mut entries = Vec::with_capacity(batch.packets.len());
