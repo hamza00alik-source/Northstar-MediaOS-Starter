@@ -1,5 +1,4 @@
-//! Approval-
-            approvals: JobApprovals { generation: true, license: true, hosted_processing: false, cost: false }, and capability-gated preparation of queued shot jobs.
+//! Approval- and capability-gated shot preparation and explicit hosted execution.
 //! Preparation helpers are side-effect free; the explicit Agnes execution entry point below may perform hosted inference.
 use crate::engine_registry::{
     DeviceProfile, EngineModality, EngineProfile, EngineRegistry, EngineRuntime,
