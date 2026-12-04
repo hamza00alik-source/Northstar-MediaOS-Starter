@@ -1,13 +1,13 @@
 # Local neural video generation — CogVideoX-2B
 
-Northstar now has a real local inference adapter at \`mediaos/cogvideox.py\`.
-It invokes the public \`zai-org/CogVideoX-2b\` checkpoint through Hugging Face
+Northstar now has a real local inference adapter at `mediaos/cogvideox.py`.
+It invokes the public `zai-org/CogVideoX-2b` checkpoint through Hugging Face
 Diffusers and exports neural frames to an MP4. It does not call a hosted
 inference endpoint or a paid API.
 
 ## Model facts
 
-- Checkpoint: \`zai-org/CogVideoX-2b\`
+- Checkpoint: `zai-org/CogVideoX-2b`
 - Model card: https://huggingface.co/zai-org/CogVideoX-2b
 - Weight license shown on the model card: Apache-2.0
 - Native profile: 49 frames at 8 fps (about 6.1 seconds), 480×720
@@ -25,7 +25,7 @@ CPU or phone.
 Use Python 3.11 or newer in a dedicated virtual environment. From the repository
 root:
 
-\`\`\`bash
+```bash
 python -m venv .venv
 # Windows PowerShell:
 .venv\\Scripts\\Activate.ps1
@@ -33,7 +33,7 @@ python -m venv .venv
 source .venv/bin/activate
 
 python -m pip install -e ".[video-cogvideox]"
-\`\`\`
+```
 
 Install a PyTorch build compatible with the computer's CUDA driver if using an
 NVIDIA GPU. The optional extra installs the runtime libraries, not the model
@@ -45,18 +45,18 @@ The first run below explicitly permits downloading the checkpoint from Hugging
 Face to the local cache. This is a direct model-weight download, not a remote
 generation service:
 
-\`\`\`bash
+```bash
 python -m mediaos.cogvideox --download --device cuda --seed 42 --steps 50 --prompt "A cinematic tracking shot through a quiet pine forest at sunrise, realistic natural light, smooth camera movement"
-\`\`\`
+```
 
 The next run can be fully offline after the weights are cached; omit
-\`--download\`:
+`--download`:
 
-\`\`\`bash
+```bash
 python -m mediaos.cogvideox --device cuda --seed 42 --steps 50 --prompt "A cinematic tracking shot through a quiet pine forest at sunrise, realistic natural light, smooth camera movement"
-\`\`\`
+```
 
-Northstar writes an MP4 and a JSON receipt under \`outputs/neural/\`. The
+Northstar writes an MP4 and a JSON receipt under `outputs/neural/`. The
 receipt records the checkpoint ID/revision, prompt, seed, inference settings,
 device, output size and SHA-256 digest. Existing output names are never
 overwritten.
@@ -68,9 +68,9 @@ this 2-billion-parameter diffusion model is extremely slow and memory-hungry
 without an accelerator. Only try it on a high-memory Windows/Linux computer,
 not an ordinary Android phone:
 
-\`\`\`bash
+```bash
 python -m mediaos.cogvideox --download --device cpu --allow-slow-cpu --steps 20 --prompt "A cinematic tracking shot through a quiet pine forest at sunrise"
-\`\`\`
+```
 
 This may take many hours or fail from RAM exhaustion. It is not a practical
 phone workflow. Do not start it on a low-memory device.
@@ -98,3 +98,25 @@ FFprobe and Northstar's visual-inspection tools.
 - Official model card and license: https://huggingface.co/zai-org/CogVideoX-2b
 - Diffusers CogVideoX guidance and hardware notes:
   https://huggingface.co/docs/diffusers/training/cogvideox
+
+
+## Local API endpoint
+
+The local FastAPI control plane also exposes \`POST /local-models/cogvideox/generate\`.
+It accepts loopback clients only and requires explicit confirmation. Example
+request body:
+
+\`\`\`json
+{
+  "prompt": "A cinematic tracking shot through a quiet pine forest at sunrise",
+  "confirm_local_generation": true,
+  "device": "cuda",
+  "allow_download": true,
+  "allow_slow_cpu": false,
+  "seed": 42,
+  "steps": 50
+}
+\`\`\`
+
+Keep the API bound to localhost. The endpoint is not a remote generation
+service, and it refuses requests from non-loopback clients.
