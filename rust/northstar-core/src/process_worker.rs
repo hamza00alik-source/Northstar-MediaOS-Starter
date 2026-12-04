@@ -96,10 +96,21 @@ struct GenerateEnvelope<'a> {
     policy: &'a ExecutionPolicy,
 }
 
-fn read_capped<R: Read>(reader: R, limit: u64) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(limit + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
+fn read_capped<R: Read>(mut reader: R, limit: u64) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut retained = Vec::with_capacity((limit as usize).min(8192));
+    let mut overflow = false;
+    let mut total = 0u64;
+    let mut buffer = [0u8; 4096];
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 { break; }
+        let remaining = limit.saturating_sub(total);
+        let keep = remaining.min(count as u64) as usize;
+        retained.extend_from_slice(&buffer[..keep]);
+        total = total.saturating_add(count as u64);
+        if keep < count { overflow = true; }
+    }
+    Ok((retained, overflow))
 }
 
 fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
@@ -283,13 +294,13 @@ impl LocalProcessWorker {
 
         writer.join().map_err(|_| ProcessWorkerError::Thread("stdin writer panicked".into()))?
             .map_err(|e| ProcessWorkerError::Thread(format!("stdin write: {e}")))?;
-        let stdout = out_reader.join()
+        let (stdout, stdout_overflow) = out_reader.join()
             .map_err(|_| ProcessWorkerError::Thread("stdout reader panicked".into()))?
             .map_err(|e| ProcessWorkerError::Thread(format!("stdout read: {e}")))?;
-        let stderr = err_reader.join()
+        let (stderr, stderr_overflow) = err_reader.join()
             .map_err(|_| ProcessWorkerError::Thread("stderr reader panicked".into()))?
             .map_err(|e| ProcessWorkerError::Thread(format!("stderr read: {e}")))?;
-        if stdout.len() as u64 > MAX_STDOUT_BYTES || stderr.len() as u64 > MAX_STDERR_BYTES {
+        if stdout_overflow || stderr_overflow {
             return Err(ProcessWorkerError::OutputTooLarge);
         }
         if !status.success() {
