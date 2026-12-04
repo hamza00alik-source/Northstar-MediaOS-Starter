@@ -47,6 +47,8 @@ pub enum ProcessWorkerError {
     ReceiptMismatch,
     #[error("worker I/O thread failed: {0}")]
     Thread(String),
+    #[error("generated video failed media validation: {0}")]
+    MediaProbe(String),
 }
 
 #[derive(Debug, Clone)]
@@ -57,6 +59,8 @@ pub struct LocalProcessWorker {
     pub args: Vec<OsString>,
     /// Existing, trusted working directory.
     pub working_directory: PathBuf,
+    /// Absolute path to the trusted ffprobe executable used for video validation.
+    pub ffprobe_executable: PathBuf,
     /// Hard wall-clock limit for the whole worker process.
     pub timeout: Duration,
     pub capabilities: RuntimeCapabilities,
@@ -100,8 +104,59 @@ fn safe_relative_output(value: &str) -> Result<PathBuf, ProcessWorkerError> {
     Ok(path.to_path_buf())
 }
 
+
+fn parse_rate(value: &str) -> Option<f64> {
+    let (numerator, denominator) = value.split_once('/')?;
+    let numerator = numerator.parse::<f64>().ok()?;
+    let denominator = denominator.parse::<f64>().ok()?;
+    if !numerator.is_finite() || !denominator.is_finite() || denominator <= 0.0 { return None; }
+    Some(numerator / denominator)
+}
+
+/// Independent ffprobe validation: the worker's receipt is not trusted for media metadata.
+fn probe_video(
+    ffprobe: &Path,
+    video: &Path,
+    request: &GenerationRequest,
+    receipt: &GenerationReceipt,
+) -> Result<(), ProcessWorkerError> {
+    let output = Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=codec_name,width,height,r_frame_rate",
+            "-show_entries", "format=duration", "-of", "json"])
+        .arg(video)
+        .output()
+        .map_err(|e| ProcessWorkerError::MediaProbe(format!("could not start ffprobe: {e}")))?;
+    if !output.status.success() {
+        return Err(ProcessWorkerError::MediaProbe(String::from_utf8_lossy(&output.stderr).chars().take(1000).collect()));
+    }
+    let data: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|e| ProcessWorkerError::MediaProbe(format!("invalid ffprobe JSON: {e}")))?;
+    let stream = data.get("streams").and_then(|v| v.as_array()).and_then(|v| v.first())
+        .ok_or_else(|| ProcessWorkerError::MediaProbe("no video stream found".into()))?;
+    let width = stream.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
+    let height = stream.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+    let codec = stream.get("codec_name").and_then(|v| v.as_str()).unwrap_or("");
+    let fps_text = stream.get("r_frame_rate").and_then(|v| v.as_str()).unwrap_or("");
+    let fps = parse_rate(fps_text).ok_or_else(|| ProcessWorkerError::MediaProbe("invalid frame rate".into()))?;
+    let duration = data.get("format").and_then(|v| v.get("duration")).and_then(|v| v.as_str())
+        .and_then(|v| v.parse::<f64>().ok())
+        .ok_or_else(|| ProcessWorkerError::MediaProbe("missing or invalid media duration".into()))?;
+    if codec.is_empty() || width != u64::from(receipt.width) || height != u64::from(receipt.height)
+        || (fps - f64::from(receipt.fps)).abs() > 0.15
+        || !duration.is_finite() || duration <= 0.0
+        || (duration - f64::from(receipt.duration_seconds)).abs() > 0.75
+        || duration > f64::from(request.duration_seconds) + 0.75
+    {
+        return Err(ProcessWorkerError::MediaProbe(format!(
+            "metadata mismatch: codec={codec}, dimensions={width}x{height}, fps={fps:.3}, duration={duration:.3}"
+        )));
+    }
+    Ok(())
+}
+
 impl LocalProcessWorker {
-    fn validate_configuration(&self) -> Result<(PathBuf, PathBuf), ProcessWorkerError> {
+    fn validate_configuration(&self) -> Result<(PathBuf, PathBuf, PathBuf), ProcessWorkerError> {
         if self.timeout.is_zero() || self.timeout > Duration::from_secs(24 * 60 * 60) {
             return Err(ProcessWorkerError::Configuration("timeout must be between 1 millisecond and 24 hours".into()));
         }
@@ -115,6 +170,11 @@ impl LocalProcessWorker {
         if !self.executable.is_absolute() {
             return Err(ProcessWorkerError::Configuration("executable path must be absolute".into()));
         }
+        let ffprobe = self.ffprobe_executable.canonicalize()
+            .map_err(|e| ProcessWorkerError::Configuration(format!("ffprobe executable: {e}")))?;
+        if !self.ffprobe_executable.is_absolute() || !ffprobe.is_file() {
+            return Err(ProcessWorkerError::Configuration("ffprobe must be an absolute path to a regular file".into()));
+        }
         let working = self.working_directory.canonicalize()
             .map_err(|e| ProcessWorkerError::Configuration(format!("working directory: {e}")))?;
         if !working.is_dir() {
@@ -123,7 +183,7 @@ impl LocalProcessWorker {
         if self.capabilities.runtime_id.trim().is_empty() {
             return Err(ProcessWorkerError::Configuration("runtime_id must not be empty".into()));
         }
-        Ok((executable, working))
+        Ok((executable, working, ffprobe))
     }
 
     /// Run one local request. The child receives a single JSON object on stdin and
@@ -139,7 +199,7 @@ impl LocalProcessWorker {
         if policy.runtime != RuntimeKind::Local {
             return Err(ProcessWorkerError::Configuration("only local runtime is supported".into()));
         }
-        let (executable, working) = self.validate_configuration()?;
+        let (executable, working, ffprobe) = self.validate_configuration()?;
         let root = artifact_root.canonicalize()
             .map_err(|e| ProcessWorkerError::Configuration(format!("artifact root: {e}")))?;
 
@@ -236,6 +296,9 @@ impl LocalProcessWorker {
         let relative = safe_relative_output(&relative_output)?;
         let output = root.join(relative);
         let artifact = verify_output_artifact(&root, &output, &receipt)?;
+        if matches!(request.modality, crate::generation::GenerationModality::TextToVideo | crate::generation::GenerationModality::ImageToVideo) {
+            probe_video(&ffprobe, &artifact.canonical_path, request, &receipt)?;
+        }
         Ok(ProcessWorkerResult { receipt, artifact, worker_id })
     }
 }
@@ -249,6 +312,8 @@ mod tests {
         assert!(safe_relative_output("../escape.mp4").is_err());
         assert!(safe_relative_output("/tmp/escape.mp4").is_err());
         assert!(safe_relative_output("clips/shot.mp4").is_ok());
+        assert_eq!(parse_rate("24/1"), Some(24.0));
+        assert!(parse_rate("24/0").is_none());
     }
 
     #[test]
