@@ -305,6 +305,62 @@ impl ShotJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn packet_for_test(id: &str, order: u32) -> ShotPacket {
+        ShotPacket {
+            schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
+            scene_id: "scene1".into(), scene_title: "Arrival".into(), shot_id: id.into(),
+            shot_order: order, prompt: "A character enters".into(), negative_prompt: None,
+            duration_seconds: 5, aspect_ratio: "16:9".into(), location_id: "loc1".into(),
+            location_description: "Cafe".into(), continuity_rules: vec![],
+            continuity_notes: vec![], predecessor_shot_id: None, characters: vec![],
+            assets: vec![], required_engine_capabilities: vec![],
+        }
+    }
+
+    #[test]
+    fn longform_batch_persists_all_draft_jobs_in_order() {
+        let p1 = packet_for_test("s1", 1);
+        let p2 = packet_for_test("s2", 2);
+        let batch = LongFormShotBatch {
+            timeline: crate::longform::LongFormTimeline {
+                schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
+                target_duration_seconds: 10, actual_planned_duration_seconds: 10,
+                duration_delta_seconds: 0,
+                shots: vec![
+                    crate::longform::TimelineShot { scene_id: "scene1".into(), shot_id: "s1".into(),
+                        sequence_index: 1, start_seconds: 0, end_seconds: 5, duration_seconds: 5,
+                        predecessor_shot_id: None },
+                    crate::longform::TimelineShot { scene_id: "scene1".into(), shot_id: "s2".into(),
+                        sequence_index: 2, start_seconds: 5, end_seconds: 10, duration_seconds: 5,
+                        predecessor_shot_id: Some("s1".into()) },
+                ],
+                scenes: vec![crate::longform::TimelineScene { scene_id: "scene1".into(),
+                    title: "Arrival".into(), start_seconds: 0, end_seconds: 10,
+                    shot_ids: vec!["s1".into(), "s2".into()] }],
+            },
+            packets: vec![p1, p2],
+        };
+        let mut store = crate::shot_store::ShotStore::open_in_memory().unwrap();
+        let jobs = persist_longform_shot_batch(&mut store, &batch, "pilot-run", false).unwrap();
+        assert_eq!(jobs.iter().map(|j| j.shot_id.as_str()).collect::<Vec<_>>(), vec!["s1", "s2"]);
+        assert_eq!(store.load("pilot-run:s1").unwrap().1.state, ShotJobState::Draft);
+        assert_eq!(store.load("pilot-run:s2").unwrap().1.state, ShotJobState::Draft);
+    }
+
+    #[test]
+    fn longform_batch_rejects_empty_job_prefix() {
+        let batch = LongFormShotBatch {
+            timeline: crate::longform::LongFormTimeline {
+                schema_version: 1, project_id: "p1".into(), project_title: "Pilot".into(),
+                target_duration_seconds: 1, actual_planned_duration_seconds: 1,
+                duration_delta_seconds: 0, shots: vec![], scenes: vec![],
+            },
+            packets: vec![],
+        };
+        let mut store = crate::shot_store::ShotStore::open_in_memory().unwrap();
+        assert!(persist_longform_shot_batch(&mut store, &batch, " ", false).is_err());
+    }
     #[test] fn hosted_job_cannot_be_approved_without_external_and_cost_consent() {
         let mut j=ShotJob::new("j1","s1",true); j.submit_for_approval().unwrap();
         let partial=JobApprovals{generation:true,license:true,hosted_processing:false,cost:false};
