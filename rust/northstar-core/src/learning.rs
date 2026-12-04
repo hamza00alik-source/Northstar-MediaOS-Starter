@@ -270,6 +270,7 @@ impl LearningStore {
     pub fn approved_continuity_feedback(&self, model_id: &str, limit: u32) -> Result<Vec<ContinuityFeedback>, LearningError> {
         let mut stmt = self.db.prepare("SELECT payload FROM ns_continuity_feedback WHERE model_id=?1 ORDER BY created_at DESC,id DESC")?;
         let rows = stmt.query_map([model_id], |r| r.get::<_, String>(0))?;
+        if limit == 0 { return Ok(Vec::new()); }
         let mut approved = Vec::new();
         for row in rows {
             let feedback: ContinuityFeedback = serde_json::from_str(&row?)?;
@@ -325,6 +326,35 @@ mod tests {
  use super::*;
  fn model() -> ModelEntry { ModelEntry{id:"agnes-video".into(),display_name:"Agnes Video".into(),revision:"2.5".into(),provider:"Agnes".into(),tasks:vec!["text_to_video".into()],runtime:RuntimeKind::Hosted,license_id:"provider-terms-review-required".into(),supports_reference_images:true,max_clip_seconds:Some(12),min_ram_mb:None,requires_gpu:false,external_processing:true,enabled:true} }
  fn exp() -> Experiment { Experiment{id:"exp-1".into(),capability:"character_consistency".into(),hypothesis:"Reference packet improves identity score".into(),baseline_model_id:"baseline".into(),candidate_model_id:"candidate".into(),baseline_score:70.0,candidate_score:Some(78.0),sample_count:10,status:ExperimentStatus::Evaluated,approval:ApprovalState::Approved,created_at:Utc::now()} }
+ fn feedback(rights: bool) -> ContinuityFeedback {
+  ContinuityFeedback { id: if rights { "feedback-rights".into() } else { "feedback-no-rights".into() },
+   project_id:"project-1".into(), shot_id:"shot-1".into(), character_id:"character-1".into(),
+   model_id:"local-model".into(), model_revision:"rev-1".into(), clip_sha256:"a".repeat(64),
+   identity_score:95,costume_score:92,location_score:98,motion_score:90,evaluator_id:"human-review-v1".into(),
+   notes:vec!["Identity stable".into()],training_rights_granted:rights,dataset_approved:false,created_at:Utc::now() }
+ }
+ #[test] fn continuity_feedback_is_idempotent_and_requires_two_training_gates() {
+  let store=LearningStore::open_in_memory().unwrap();
+  let no_rights=feedback(false);
+  assert!(store.record_continuity_feedback(&no_rights).unwrap());
+  assert!(!store.record_continuity_feedback(&no_rights).unwrap());
+  assert!(store.set_continuity_dataset_approval(&no_rights.id,true).is_err());
+  let with_rights=feedback(true);
+  assert!(store.record_continuity_feedback(&with_rights).unwrap());
+  assert!(store.approved_continuity_feedback("local-model",10).unwrap().is_empty());
+  store.set_continuity_dataset_approval(&with_rights.id,true).unwrap();
+  let eligible=store.approved_continuity_feedback("local-model",10).unwrap();
+  assert_eq!(eligible.len(),1);
+  assert_eq!(eligible[0].id,with_rights.id);
+  assert_eq!(store.continuity_feedback_for_project("project-1",10).unwrap().len(),2);
+ }
+ #[test] fn continuity_feedback_rejects_bad_digest_and_scores() {
+  let store=LearningStore::open_in_memory().unwrap();
+  let mut bad=feedback(true); bad.clip_sha256="not-a-digest".into();
+  assert!(store.record_continuity_feedback(&bad).is_err());
+  let mut bad=feedback(true); bad.identity_score=101;
+  assert!(store.record_continuity_feedback(&bad).is_err());
+ }
  #[test] fn registry_round_trip() { let s=LearningStore::open_in_memory().unwrap(); s.register_model(&model()).unwrap(); assert_eq!(s.model("agnes-video").unwrap().unwrap(),model()); }
  #[test] fn experience_is_persistent_and_idempotent() { let s=LearningStore::open_in_memory().unwrap(); let e=Experience::new("video","wan","2.2","sha256:input"); assert!(s.record_experience(&e).unwrap()); assert!(!s.record_experience(&e).unwrap()); assert_eq!(s.experience(&e.id).unwrap().unwrap(),e); }
  #[test] fn hosted_model_requires_job_approval() { let m=model(); assert!(ExternalActionPolicy{approved_for_this_job:false}.authorize_hosted_call(&m).is_err()); assert!(ExternalActionPolicy{approved_for_this_job:true}.authorize_hosted_call(&m).is_ok()); }
