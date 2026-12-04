@@ -31,6 +31,22 @@ The two review switches are deliberate gates. Read the current Agnes terms and c
 
 Never paste the API key into the Studio, browser JavaScript, a GitHub issue, a source file, or a chat message. Configure it only in the local backend environment.
 
+
+### Windows PowerShell
+
+When Northstar's backend is running on your Windows computer, open PowerShell in the project folder and set the key for that terminal session only:
+
+```powershell
+$env:AGNES_API_KEY = Read-Host "Paste Agnes API key"
+$env:AGNES_BASE_URL = "https://apihub.agnes-ai.com/v1"
+$env:MEDIAOS_AGNES_CLOUD_ENABLED = "true"
+$env:MEDIAOS_AGNES_TERMS_REVIEWED = "true"
+$env:MEDIAOS_AGNES_COMMERCIAL_USE_ALLOWED = "true"
+python -m uvicorn mediaos.api:app --host 127.0.0.1 --port 8000
+```
+
+Do not share the terminal or its history while entering credentials. Close the terminal when finished to discard these session variables. This backend setup is not yet an Android one-tap installation; Android-only operation needs a separately tested local runtime or a backend you control.
+
 ## Local API
 
 Submit one shot:
