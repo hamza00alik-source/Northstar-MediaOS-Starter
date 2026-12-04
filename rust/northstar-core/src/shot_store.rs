@@ -399,6 +399,7 @@ mod tests {
         let p1 = packet();
         let mut p2 = packet();
         p2.shot_id = "s2".into();
+        p2.duration_seconds = 11;
         store.create_batch(&[
             (p1, ShotJob::new("job1", "s1", false)),
             (p2, ShotJob::new("job2", "s2", false)),
@@ -406,7 +407,7 @@ mod tests {
         approve_local_jobs(&mut store, &["job1", "job2"]);
 
         let mut too_long = route_request("job2");
-        too_long.request.duration_seconds = 30;
+        too_long.request.duration_seconds = 11;
         let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
         assert!(matches!(
             store.queue_approved_batch(&[route_request("job1"), too_long], &local_registry(), device),
