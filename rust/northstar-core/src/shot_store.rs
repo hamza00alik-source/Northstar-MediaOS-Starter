@@ -12,7 +12,8 @@ pub enum StoreError {
     #[error("job already exists: {0}")] AlreadyExists(String),
     #[error("job not found: {0}")] NotFound(String),
     #[error("concurrent or stale update: {0}")] Conflict(String),
-    #[error("packet and job identifiers do not match")] IdentifierMismatch,\n    #[error("invalid job state transition: {0:?} to {1:?}")] InvalidTransition(ShotJobState, ShotJobState),
+    #[error("packet and job identifiers do not match")] IdentifierMismatch,
+    #[error("invalid job state transition: {0:?} to {1:?}")] InvalidTransition(ShotJobState, ShotJobState),
 }
 
 pub fn sha256_bytes(bytes: &[u8]) -> String {
