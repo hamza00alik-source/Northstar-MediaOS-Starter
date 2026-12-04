@@ -208,6 +208,6 @@ mod tests {
         fs::write(&file, b"northstar").unwrap();
         let (hash, size) = digest_file(&file).unwrap();
         assert_eq!(size, 9);
-        assert_eq!(hash, "c2d6e8f1d7f4c2f4e8d2c6f4f4d8e8d8f4e6c6d2e6f4e8d2c6f4f4d8e8d8f4e6c6");
+        assert_eq!(hash, "634c994592e182e3666815b60e7cec0eece3c758f4026146d0ed6762c4a6abc0");
     }
 }
