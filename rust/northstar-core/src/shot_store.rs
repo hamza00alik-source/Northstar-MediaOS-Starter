@@ -361,9 +361,16 @@ mod tests {
         let mut p2 = packet();
         p2.shot_id = "s2".into();
         store.create_batch(&[
-            (p1, approve_local_job(ShotJob::new("job1", "s1", false))),
-            (p2, approve_local_job(ShotJob::new("job2", "s2", false))),
+            (p1, ShotJob::new("job1", "s1", false)),
+            (p2, ShotJob::new("job2", "s2", false)),
         ]).unwrap();
+        for id in ["job1", "job2"] {
+            let (_, mut job) = store.load(id).unwrap();
+            job.submit_for_approval().unwrap();
+            store.save_job(&job, ShotJobState::Draft).unwrap();
+            let job = approve_local_job(job);
+            store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
+        }
 
         let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: true };
         let queued = store.queue_approved_batch(
@@ -383,9 +390,16 @@ mod tests {
         let mut p2 = packet();
         p2.shot_id = "s2".into();
         store.create_batch(&[
-            (p1, approve_local_job(ShotJob::new("job1", "s1", false))),
-            (p2, approve_local_job(ShotJob::new("job2", "s2", false))),
+            (p1, ShotJob::new("job1", "s1", false)),
+            (p2, ShotJob::new("job2", "s2", false)),
         ]).unwrap();
+        for id in ["job1", "job2"] {
+            let (_, mut job) = store.load(id).unwrap();
+            job.submit_for_approval().unwrap();
+            store.save_job(&job, ShotJobState::Draft).unwrap();
+            let job = approve_local_job(job);
+            store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
+        }
 
         let mut too_long = route_request("job2");
         too_long.request.duration_seconds = 30;
