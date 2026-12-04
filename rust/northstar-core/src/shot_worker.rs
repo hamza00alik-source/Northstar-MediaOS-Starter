@@ -5,6 +5,7 @@ use crate::engine_registry::{
     RouteConsent, RouteDecision, RouteRequest, RoutingError,
 };
 use crate::shot_pipeline::{ShotJobState, ShotPacket};
+use crate::generation::{GenerationError, GenerationModality, GenerationRequest};
 use crate::shot_store::{ShotStore, StoreError};
 use thiserror::Error;
 
@@ -34,6 +35,67 @@ pub enum WorkerError {
     InvalidAspectRatio,
     #[error("asset bytes are missing or fail SHA-256 verification: {0}")]
     AssetDigestMismatch(String),
+}
+
+
+/// Convert a verified shot plan into a text-only model request. Character bibles,
+/// costumes, locations and continuity notes are repeated in the prompt so text-only
+/// engines receive the same canon for each shot. This does not attach reference images.
+pub fn build_text_generation_request(
+    plan: &ExecutionPlan,
+    model_id: &str,
+    model_revision: &str,
+    width: u16,
+    height: u16,
+    fps: u16,
+    seed: Option<u64>,
+) -> Result<GenerationRequest, GenerationError> {
+    let packet = &plan.packet;
+    let mut prompt = format!(
+        "NORTHSTAR CONTINUITY BRIEF\nProject: {}\nScene: {} ({})\nShot: {} / order {}\nLocation: {}\nLocation visual description: {}\n\nSHOT ACTION:\n{}",
+        packet.project_title, packet.scene_title, packet.scene_id, packet.shot_id,
+        packet.shot_order, packet.location_id, packet.location_description, packet.prompt
+    );
+    if let Some(previous) = &packet.predecessor_shot_id {
+        prompt.push_str(&format!("\n\nPREDECESSOR: Continue the established visual story after shot {previous}. Preserve screen direction, lighting, time of day and spatial geography."));
+    }
+    for character in &packet.characters {
+        prompt.push_str(&format!(
+            "\n\nCHARACTER CANON — {} ({})\nImmutable identity: {}\nAge description: {}\nCostume: {} — {}",
+            character.canonical_name, character.character_id, character.immutable_identity,
+            character.age_description, character.costume_id, character.costume_description
+        ));
+        for (trait_name, trait_value) in &character.physical_traits {
+            prompt.push_str(&format!("\n{trait_name}: {trait_value}"));
+        }
+        if !character.personality_traits.is_empty() {
+            prompt.push_str(&format!("\nPersonality: {}", character.personality_traits.join(", ")));
+        }
+    }
+    if !packet.continuity_rules.is_empty() {
+        prompt.push_str("\n\nPROJECT CONTINUITY RULES:");
+        for rule in &packet.continuity_rules { prompt.push_str(&format!("\n- {rule}")); }
+    }
+    if !packet.continuity_notes.is_empty() {
+        prompt.push_str("\n\nSHOT CONTINUITY NOTES:");
+        for note in &packet.continuity_notes { prompt.push_str(&format!("\n- {note}")); }
+    }
+    let request = GenerationRequest {
+        schema_version: 1,
+        request_id: plan.job_id.clone(),
+        model_id: model_id.to_owned(),
+        model_revision: model_revision.to_owned(),
+        modality: GenerationModality::TextToVideo,
+        prompt,
+        negative_prompt: packet.negative_prompt.clone(),
+        duration_seconds: packet.duration_seconds,
+        width,
+        height,
+        fps,
+        seed,
+    };
+    request.validate()?;
+    Ok(request)
 }
 
 /// Builds a route request using a bounded 1280x720 working canvas.
