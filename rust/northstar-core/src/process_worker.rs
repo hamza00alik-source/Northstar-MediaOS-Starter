@@ -252,7 +252,7 @@ impl LocalProcessWorker {
         if policy.runtime != RuntimeKind::Local {
             return Err(ProcessWorkerError::Configuration("only local runtime is supported".into()));
         }
-        let (executable, working, ffprobe) = self.validate_configuration()?;
+        let (executable, working, _ffprobe) = self.validate_configuration()?;
         let root = artifact_root.canonicalize()
             .map_err(|e| ProcessWorkerError::Configuration(format!("artifact root: {e}")))?;
 
