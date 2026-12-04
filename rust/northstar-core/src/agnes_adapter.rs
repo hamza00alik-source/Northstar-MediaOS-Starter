@@ -147,21 +147,90 @@ impl AgnesVideoClient {
         artifact_root: &Path,
         output_relative_path: &str,
     ) -> Result<AgnesGenerationResult, AgnesError> {
+        self.validate_common(request, policy)?;
+        if request.modality != crate::generation::GenerationModality::TextToVideo {
+            return Err(AgnesError::UnsupportedMode);
+        }
+        let ratio = aspect_ratio(request.width, request.height)?;
+        let mut body = serde_json::json!({
+            "model": FREE_MODEL,
+            "prompt": request.prompt,
+            "mode": "text",
+            "seconds": request.duration_seconds.to_string(),
+            "size": "720P",
+            "aspect_ratio": ratio
+        });
+        if let Some(seed) = request.seed { body["seed"] = serde_json::json!(seed); }
+        self.submit_and_collect(request, policy, artifact_root, output_relative_path, body)
+    }
+
+    /// Generate a shot using up to five public HTTPS reference images.
+    /// Reference images are sent to Agnes; callers must obtain rights and per-job consent.
+    pub fn generate_reference_video(
+        &self,
+        request: &GenerationRequest,
+        policy: &ExecutionPolicy,
+        artifact_root: &Path,
+        output_relative_path: &str,
+        image_urls: &[String],
+    ) -> Result<AgnesGenerationResult, AgnesError> {
+        self.validate_common(request, policy)?;
+        if request.modality != crate::generation::GenerationModality::ImageToVideo {
+            return Err(AgnesError::UnsupportedMode);
+        }
+        if image_urls.is_empty() || image_urls.len() > 5 {
+            return Err(AgnesError::InvalidRequest("Flash reference mode requires 1–5 images".into()));
+        }
+        for url in image_urls { validate_public_image_url(url)?; }
+        let ratio = aspect_ratio(request.width, request.height)?;
+        let refs = image_urls.iter().enumerate()
+            .map(|(index, _)| format!("<Picture {}>", index + 1))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let prompt = format!(
+            "Use these visual references for character identity, appearance, costume and style: {refs}. Preserve the same recognizable identity throughout the shot. {}",
+            request.prompt
+        );
+        let mut body = serde_json::json!({
+            "model": FREE_MODEL,
+            "prompt": prompt,
+            "mode": "reference",
+            "seconds": request.duration_seconds.to_string(),
+            "size": "720P",
+            "aspect_ratio": ratio,
+            "images": image_urls
+        });
+        if let Some(seed) = request.seed { body["seed"] = serde_json::json!(seed); }
+        self.submit_and_collect(request, policy, artifact_root, output_relative_path, body)
+    }
+
+    fn validate_common(
+        &self,
+        request: &GenerationRequest,
+        policy: &ExecutionPolicy,
+    ) -> Result<(), AgnesError> {
         request.validate()?;
         policy.authorize()?;
         if policy.runtime != RuntimeKind::Hosted {
             return Err(AgnesError::InvalidRequest("runtime must be hosted".into()));
         }
-        if request.model_id != FREE_MODEL {
-            return Err(AgnesError::PaidOrUnknownModel);
-        }
-        if request.modality != crate::generation::GenerationModality::TextToVideo {
-            return Err(AgnesError::UnsupportedMode);
-        }
+        if request.model_id != FREE_MODEL { return Err(AgnesError::PaidOrUnknownModel); }
         if !(4..=12).contains(&request.duration_seconds) {
             return Err(AgnesError::InvalidRequest("Agnes Flash supports 4–12 second clips".into()));
         }
-        let aspect_ratio = aspect_ratio(request.width, request.height)?;
+        Ok(())
+    }
+
+    fn submit_and_collect(
+        &self,
+        request: &GenerationRequest,
+        policy: &ExecutionPolicy,
+        artifact_root: &Path,
+        output_relative_path: &str,
+        body: serde_json::Value,
+    ) -> Result<AgnesGenerationResult, AgnesError> {
+        // Re-check policy immediately before any hosted side effect.
+        self.validate_common(request, policy)?;
         let output_rel = safe_relative_path(output_relative_path)?;
         let root = artifact_root.canonicalize()
             .map_err(|e| AgnesError::Configuration(format!("artifact root: {e}")))?;
@@ -176,25 +245,12 @@ impl AgnesVideoClient {
         let partial_path = output_path.with_extension("mp4.part");
         if partial_path.exists() { return Err(AgnesError::UnsafeOutputPath); }
 
-        let mut body = serde_json::json!({
-            "model": FREE_MODEL,
-            "prompt": request.prompt,
-            "mode": "text",
-            "seconds": request.duration_seconds.to_string(),
-            "size": "720P",
-            "aspect_ratio": aspect_ratio
-        });
-        if let Some(seed) = request.seed {
-            body["seed"] = serde_json::json!(seed);
-        }
         let submitted = self.client.post(format!("{BASE_URL}/v1/videos"))
             .bearer_auth(&self.api_key)
             .json(&body)
             .send()
             .map_err(|e| AgnesError::Http(e.to_string()))?;
-        if submitted.status().as_u16() == 503 {
-            return Err(AgnesError::QueueFull);
-        }
+        if submitted.status().as_u16() == 503 { return Err(AgnesError::QueueFull); }
         let submitted: SubmitResponse = checked_json(submitted)?;
         let task_id = submitted.video_id.or(submitted.task_id).or(submitted.id)
             .filter(|v| !v.trim().is_empty())
@@ -206,7 +262,10 @@ impl AgnesVideoClient {
             Err(error) => { let _ = fs::remove_file(&partial_path); return Err(error); }
         };
         let metadata = fs::metadata(&output_path).map_err(|e| AgnesError::Artifact(e.to_string()))?;
-        if metadata.len() != downloaded_bytes { let _ = fs::remove_file(&output_path); return Err(AgnesError::Artifact("downloaded byte count changed on disk".into())); }
+        if metadata.len() != downloaded_bytes {
+            let _ = fs::remove_file(&output_path);
+            return Err(AgnesError::Artifact("downloaded byte count changed on disk".into()));
+        }
         let probe = match self.probe_video(&output_path) {
             Ok(probe) => probe,
             Err(error) => { let _ = fs::remove_file(&output_path); return Err(error); }
