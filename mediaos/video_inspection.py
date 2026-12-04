@@ -31,7 +31,6 @@ def _frame_metrics(path: Path) -> dict[str, Any]:
     with Image.open(path) as source:
         image = source.convert("L").resize((64, 64))
     stat = ImageStat.Stat(image)
-    pixels = list(image.getdata())
     mean = stat.mean[0]
     contrast = stat.stddev[0]
     histogram = image.histogram()
