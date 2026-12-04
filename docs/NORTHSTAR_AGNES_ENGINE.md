@@ -17,14 +17,14 @@ Official API documentation: https://github.com/lcy362/agnes-video-generator/wiki
 
 ## Why it is an optional hosted engine
 
-Agnes is not local inference. Prompts and any uploaded reference media are sent to the provider. It needs a free Agnes API key, and queue availability is not guaranteed. The Flash model is documented as free, but paid model IDs must never be selected by Northstar.
+Agnes is not local inference. Prompts and any uploaded reference media are sent to the provider. It needs a free Agnes API key, and queue availability is not guaranteed. The Flash model is currently documented under a limited-time $0/second promotion; that price can change. Paid model IDs must never be selected by Northstar, and every job still requires explicit cost approval after checking the current price.
 
 ## Adapter v1 scope
 
 The current `agnes_adapter.rs` implementation:
 - accepts only the exact free model ID `agnes-video-2.5-flash`;
 - accepts text-to-video only (reference-image and keyframe modes are not yet wired);
-- requires a valid hosted `ExecutionPolicy`, including per-job external-processing and cost approval;
+- requires a valid hosted `ExecutionPolicy`, including per-job external-processing and cost approval (the promotion is not assumed permanent);
 - reads the bearer key from `AGNES_API_KEY` in the local app environment;
 - submits, polls with a bounded wait, downloads to a private artifact directory, computes SHA-256, and checks the resulting MP4 with ffprobe;
 - records actual output metadata in a receipt, without granting publication or training rights.
@@ -48,4 +48,4 @@ The raw video API creates short clips, not a complete long-form production. Nort
 
 ## Cost and consent
 
-Only the free Flash model is eligible. Northstar must reject paid model identifiers. Even though Flash is documented as free, the job must still pass Northstar's hosted-processing and cost-approval gates. A hosted request is never launched merely because an engine appears in the catalogue.
+Only the exact Flash model ID is eligible. Its current promotion is not a permanent price guarantee; Northstar must reject paid model identifiers and require fresh user cost approval for every job. Even though Flash is documented as free, the job must still pass Northstar's hosted-processing and cost-approval gates. A hosted request is never launched merely because an engine appears in the catalogue.
