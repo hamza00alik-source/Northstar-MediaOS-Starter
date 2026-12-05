@@ -56,11 +56,12 @@ jobs:
           assert not missing, f"app.js references missing HTML ids: {missing}"
           assert "onAuthStateChange(async" not in app, "Auth callback must not await Supabase work while the auth lock is held"
           assert "queueMicrotask(() => { void handleAuthSession(session); })" in app, "Auth work must be deferred out of the auth callback"
+          assert 'const APP_ORIGIN = "https://northstar-mediaos.pages.dev";' in app, "Password reset must return to the canonical hosted app"
           edge = Path("supabase/functions/northstar-agnes-video/index.ts").read_text()
           assert 'if (action === "status")' in edge, "Missing read-only Agnes status action"
           assert 'if (input.confirm_external_generation !== true)' in edge, "Video creation must require explicit consent"
           assert 'new URL("/agnesapi", origin)' in edge, "Agnes poll endpoint must use a normalized absolute URL"
           worker = (root / "sw.js").read_text()
-          assert "/app.js?v=20261205-auth-session-deadlock-fix" in worker, "Service worker must cache the versioned app bundle"
+          assert "/app.js?v=20261205-workspace-error-handling" in worker, "Service worker must cache the versioned app bundle"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
           PY
