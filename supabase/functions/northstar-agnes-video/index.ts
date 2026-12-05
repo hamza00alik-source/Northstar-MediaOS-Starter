@@ -71,17 +71,17 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    assertAgnesEnabled();
     if (input.confirm_external_generation !== true) return reply(400, { error: "EXPLICIT_CONFIRMATION_REQUIRED" });
     const action = input.action;
 
     if (action === "create") {
+      assertAgnesEnabled();
       const projectId = String(input.project_id ?? "");
       const prompt = String(input.prompt ?? "").trim();
       const seconds = Number(input.seconds ?? 8);
       const mode = String(input.mode ?? "text");
       const aspectRatio = String(input.aspect_ratio ?? "16:9");
-      const images = Array.isArray(input.images) ? input.images : [];
+      const referencePaths = Array.isArray(input.reference_paths) ? input.reference_paths : [];
       const shotId = input.shot_id ? String(input.shot_id) : null;
 
       if (!/^[0-9a-f-]{36}$/i.test(projectId)) return reply(400, { error: "INVALID_PROJECT_ID" });
@@ -89,9 +89,14 @@ Deno.serve(async (req: Request) => {
       if (!Number.isInteger(seconds) || seconds < 4 || seconds > 12) return reply(400, { error: "INVALID_DURATION" });
       if (!["text", "reference", "keyframe"].includes(mode)) return reply(400, { error: "INVALID_MODE" });
       if (!["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(aspectRatio)) return reply(400, { error: "INVALID_ASPECT_RATIO" });
-      if (images.length > 5 || images.some((v) => typeof v !== "string" || !/^https:\/\//i.test(v))) return reply(400, { error: "INVALID_REFERENCE_IMAGES" });
-      if (mode === "reference" && images.length === 0) return reply(400, { error: "REFERENCE_IMAGES_REQUIRED" });
-      if (mode === "text" && images.length !== 0) return reply(400, { error: "TEXT_MODE_CANNOT_INCLUDE_IMAGES" });
+      if (referencePaths.length > 5 || referencePaths.some((v) =>
+        typeof v !== "string" ||
+        !v.startsWith(userId + "/" + projectId + "/") ||
+        v.includes("..") ||
+        v.includes("\\")
+      )) return reply(400, { error: "INVALID_REFERENCE_PATHS" });
+      if (mode === "reference" && referencePaths.length === 0) return reply(400, { error: "REFERENCE_IMAGES_REQUIRED" });
+      if (mode === "text" && referencePaths.length !== 0) return reply(400, { error: "TEXT_MODE_CANNOT_INCLUDE_IMAGES" });
       if (mode === "keyframe") return reply(400, { error: "KEYFRAME_MODE_NOT_ENABLED_IN_HOSTED_PREVIEW" });
 
       const { data: job, error: insertError } = await supabase.from("generation_jobs").insert({
@@ -101,7 +106,7 @@ Deno.serve(async (req: Request) => {
         provider: "agnes",
         model: "agnes-video-2.5-flash",
         status: "awaiting_approval",
-        request_data: { prompt, seconds, mode, aspect_ratio: aspectRatio, images },
+        request_data: { prompt, seconds, mode, aspect_ratio: aspectRatio, reference_paths: referencePaths },
       }).select("id").single();
       if (insertError || !job) return reply(400, { error: "JOB_CREATE_FAILED" });
 
@@ -115,7 +120,16 @@ Deno.serve(async (req: Request) => {
           aspect_ratio: aspectRatio,
           n: 1,
         };
-        if (mode === "reference") payload.images = images;
+        if (mode === "reference") {
+          const signedImages: string[] = [];
+          for (const path of referencePaths) {
+            const { data: signed, error: signError } = await supabase.storage
+              .from("northstar-references").createSignedUrl(path, 900);
+            if (signError || !signed?.signedUrl) throw new Error("REFERENCE_SIGNING_FAILED");
+            signedImages.push(signed.signedUrl);
+          }
+          payload.images = signedImages;
+        }
         const created = await agnesRequest("/videos", "POST", payload);
         const videoId = created.video_id || created.task_id || created.id;
         if (typeof videoId !== "string" || !videoId) throw new Error("AGNES_MISSING_VIDEO_ID");
