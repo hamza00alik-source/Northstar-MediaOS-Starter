@@ -63,6 +63,8 @@ function renderAgnesStatus(result) {
   note.textContent = result.message || "This read-only check does not create a video, verify your free quota, or guarantee that a generation request will be free.";
   root.append(note);
   root.dataset.ready = result.ready ? "true" : "false";
+  const generateButton = $("generate");
+  if (generateButton) generateButton.disabled = result.ready !== true;
 }
 let statusController = null;
 async function refreshAgnesStatus() {
