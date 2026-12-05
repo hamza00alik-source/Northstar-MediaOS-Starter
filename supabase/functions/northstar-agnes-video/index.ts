@@ -71,10 +71,28 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    if (input.confirm_external_generation !== true) return reply(400, { error: "EXPLICIT_CONFIRMATION_REQUIRED" });
     const action = input.action;
 
+    // Read-only readiness check: never requires generation consent and never contacts Agnes.
+    if (action === "status") {
+      const checks = {
+        api_key_configured: Boolean(env("AGNES_API_KEY")),
+        generation_enabled: env("NORTHSTAR_AGNES_ENABLED") === "true",
+        terms_reviewed: env("AGNES_TERMS_REVIEWED") === "true",
+        commercial_use_confirmed: env("AGNES_COMMERCIAL_USE_ALLOWED") === "true",
+      };
+      const ready = Object.values(checks).every(Boolean);
+      return reply(200, {
+        ready,
+        checks,
+        message: ready
+          ? "Server settings are present. Provider quota and live generation are not verified."
+          : "One or more private Agnes settings are missing. No generation request was sent.",
+      });
+    }
+
     if (action === "create") {
+      if (input.confirm_external_generation !== true) return reply(400, { error: "EXPLICIT_CONFIRMATION_REQUIRED" });
       assertAgnesEnabled();
       const projectId = String(input.project_id ?? "");
       const prompt = String(input.prompt ?? "").trim();
