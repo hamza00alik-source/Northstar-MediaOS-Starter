@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="description" content="Northstar MediaOS hosted creative workspace">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Northstar MediaOS</title>
+<style>
+:root{color-scheme:dark;--bg:#09111e;--panel:#121f31;--line:#2b3b52;--ink:#edf4ff;--muted:#a5b4c8;--blue:#77b6ff;--green:#83ddb4;--red:#ff9d91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{padding:18px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line);background:#101a29;position:sticky;top:0;z-index:2}
+.brand{font-weight:800;font-size:20px;letter-spacing:.04em}.muted{color:var(--muted);font-size:13px}
+main{max-width:1050px;margin:auto;padding:18px 14px 48px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+h2{font-size:17px;margin:0 0 10px}label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:9px;background:#0b1625;color:var(--ink);font:inherit}
+textarea{min-height:115px;resize:vertical}button{border:0;border-radius:9px;background:var(--blue);color:#071426;font:inherit;font-weight:700;padding:10px 13px;margin:10px 5px 0 0;cursor:pointer}
+button.secondary{background:#263950;color:var(--ink)}button:disabled{opacity:.5}
+.hidden{display:none!important}.notice{padding:10px;border-radius:8px;background:#1a3044;margin:12px 0;white-space:pre-wrap}.notice.error{color:var(--red)}.notice.good{color:var(--green)}
+.project{display:block;width:100%;text-align:left}.project.active{outline:2px solid var(--blue)}
+a{color:var(--blue);overflow-wrap:anywhere}.status{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--green)}
+.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
+</style>
+</head>
+<body>
+<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="muted">Hosted preview · Android + Windows · your projects stay private</div></header>
+<main>
+<div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+<section id="auth" class="card">
+<h2>Sign in to Northstar</h2><p class="muted">Create an account or sign in to sync project notes and job records. Finished video files remain on your device.</p>
+<label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" minlength="8">
+<button id="signin">Sign in</button><button id="reset-password" class="secondary" type="button">Forgot password?</button><button id="signup" hidden disabled type="button" aria-hidden="true">Sign-up disabled</button><p class="muted">Private workspace: accounts are created by invitation. Ask the workspace administrator to add a user.</p>
+</section>
+<section id="workspace" class="hidden">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 14px"><span id="account" class="muted"></span><button id="signout" class="secondary">Sign out</button></div>
+<div class="grid">
+<section class="card"><h2>Your projects</h2><div id="projects" class="muted">No projects yet.</div><button id="newproject">New project</button></section>
+<section class="card"><h2>Project workspace</h2>
+<label>Project title</label><input id="title" maxlength="160" placeholder="My first film">
+<label>Description</label><textarea id="description" placeholder="What are we making?"></textarea>
+<label>Project data (JSON)</label><textarea id="projectdata" spellcheck="false">{}</textarea>
+<button id="save">Save project</button><p class="muted">Project metadata is synced through your private account. Use export/restore for large local assets and finished MP4s.</p>
+</section>
+<section class="card"><h2>Characters & reference images</h2>
+<label>Character name</label><input id="character-name" maxlength="120" placeholder="e.g. Amina">
+<label>Character description / continuity notes</label><textarea id="character-profile" placeholder="Age range, face, hair, clothing, voice, mannerisms and details to preserve"></textarea>
+<label>Reference photos (up to 5 JPG, PNG or WebP files; max 10 MB each)</label><input id="character-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<button id="save-character">Save character and upload references</button>
+<div id="characters" class="muted">Select a project to manage its characters.</div>
+</section>
+<section class="card"><h2>Shot plan</h2>
+<label>Shot title</label><input id="shot-title" maxlength="160" placeholder="e.g. Opening wide shot">
+<label>Shot prompt</label><textarea id="shot-prompt" placeholder="Describe this shot, action, camera movement, lighting and continuity"></textarea>
+<label>Character for this shot</label><select id="shot-character"><option value="">No character linked</option></select>
+<button id="add-shot">Add shot to project</button>
+<button id="generate-all-shots" class="secondary">Generate all planned shots</button>
+<div id="shots" class="muted">Select a project to plan shots.</div>
+</section>
+<section class="card"><h2>Generate a video clip</h2>
+<label>Prompt</label><textarea id="prompt" maxlength="10000" placeholder="Describe the scene, character, action, camera and lighting"></textarea>
+<div style="display:flex;gap:8px"><div style="flex:1"><label>Duration</label><select id="seconds"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></div>
+<div style="flex:1"><label>Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></div></div>
+<label>Planned shot</label><select id="generation-shot"><option value="">Standalone clip</option></select>
+<label>Character reference</label><select id="generation-character"><option value="">No character reference</option></select>
+<label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Selected character reference</option></select>
+<p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
+<div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button" >Test API connection</button></div>
+<button id="generate" disabled>Generate with Agnes Flash</button><p class="muted">Generation stays locked until the account's zero-cost quota, provider terms, and commercial permissions are confirmed. The connection test is read-only and does not generate a video. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
+</section>
+<section class="card"><h2>Generation jobs</h2><p class="muted">Select completed shots to assemble one MP4 locally in this browser. Assembly uses your device CPU and memory; clips are fetched temporarily and are not stored permanently in cloud storage.</p><div id="jobs" class="muted">Select a project to view its jobs.</div><button id="assemble-film" class="secondary" disabled>Assemble selected shots into MP4</button><p id="assembly-status" class="muted"></p></section>
+</div>
+</section>
+<footer>Northstar MediaOS · hosted preview · no publishing or training is automatic</footer>
+</main>
+<script type="module" src="/app.js?v=20261205-free-only-provider-check2"></script>
+</body></html>

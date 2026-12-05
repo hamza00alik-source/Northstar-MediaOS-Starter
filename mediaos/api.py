@@ -8,6 +8,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, VideoSceneTask, now_utc
+from mediaos.security import protect_public_deployment
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -29,6 +30,7 @@ from mediaos.cogvideox import CogVideoXBlocked, CogVideoXConfig, CogVideoXError,
 
 app = FastAPI(title="MediaOS", version="1.8.0",
               description="Independent AI media production control plane")
+app.middleware("http")(protect_public_deployment)
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
 
@@ -835,6 +837,20 @@ def download_run_video(run_id: UUID):
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Final video file is missing")
     return FileResponse(path, media_type="video/mp4", filename=f"northstar-{run_id}.mp4")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    return FileResponse(Path(__file__).parent / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/service-worker.js", include_in_schema=False)
+def web_service_worker():
+    return FileResponse(
+        Path(__file__).parent / "static" / "service-worker.js",
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
 
 
 @app.get("/dashboard", include_in_schema=False)
