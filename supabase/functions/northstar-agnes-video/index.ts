@@ -145,7 +145,7 @@ Deno.serve(async (req: Request) => {
       const query = new URLSearchParams({ video_id: job.provider_job_id, model_name: "agnes-video-2.5-flash" });
       const polled = await agnesRequest("/../agnesapi?" + query.toString());
       const status = String(polled.status ?? "processing").toLowerCase();
-      const normalized = status === "success" || status === "finished" ? "completed" :
+      const normalized = status === "success" || status === "finished" || status === "completed" ? "completed" :
         status === "failed" || status === "error" ? "failed" :
         status === "queued" ? "queued" : "processing";
       const result = {
