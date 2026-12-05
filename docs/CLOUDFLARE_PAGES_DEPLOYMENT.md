@@ -15,7 +15,7 @@ This is a static PWA deployment guide. It does not deploy the Python/FFmpeg back
    - Build output directory: **cloudflare-pages**
 6. Save and deploy.
 
-Cloudflare Pages is not connected by this repository change; the user must authorize the Cloudflare GitHub connection and create the Pages project in their own Cloudflare account. No deployment URL exists until Cloudflare completes the first successful build.
+A Cloudflare Pages project named `northstar-mediaos` has now been created in the connected account. Its reserved subdomain is `northstar-mediaos.pages.dev`, but there is no deployment yet, so that URL is not live. Connecting GitHub through the Cloudflare API returned an internal Git installation error (401), so the project was created in Direct Upload mode instead. The initial deployment still needs to be uploaded or the GitHub installation repaired and connected.
 
 ## What the hosted PWA does
 
@@ -62,7 +62,7 @@ Only set the final three switches after reviewing the current Agnes account quot
 - Character reference images are stored in the private Supabase bucket. The Edge Function creates short-lived signed URLs for Agnes; arbitrary external image URLs are not accepted by this function.
 - Keyframe mode is disabled in the hosted Edge Function.
 - The app has not yet been browser-tested on the user's Android device or on Windows.
-- No Cloudflare Pages project or live URL has been created from this environment.
+- The Cloudflare Pages project exists, but no deployment has completed and the reserved subdomain is not yet live.
 
 ## First verification checklist
 
