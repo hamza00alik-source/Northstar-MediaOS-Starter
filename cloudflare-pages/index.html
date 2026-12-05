@@ -68,7 +68,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <label>Character reference</label><select id="generation-character"><option value="">No character reference</option></select>
 <label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Selected character reference</option></select>
 <p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
-<div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button" onclick="window.northstarRefreshAgnesStatus && window.northstarRefreshAgnesStatus()">Refresh API status</button></div>
+<div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button" >Refresh API status</button></div>
 <button id="generate">Generate with Agnes Flash</button><p class="muted">External generation sends your prompt and references to Agnes. Check your account quota and current terms. A provider charge may apply if a free promotion does not cover your use. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
 </section>
 <section class="card"><h2>Generation jobs</h2><p class="muted">Select completed shots to assemble one MP4 locally in this browser. Assembly uses your device CPU and memory; clips are fetched temporarily and are not stored permanently in cloud storage.</p><div id="jobs" class="muted">Select a project to view its jobs.</div><button id="assemble-film" class="secondary" disabled>Assemble selected shots into MP4</button><p id="assembly-status" class="muted"></p></section>
@@ -76,5 +76,5 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 </section>
 <footer>Northstar MediaOS · hosted preview · no publishing or training is automatic</footer>
 </main>
-<script type="module" src="/app.js?v=20261205-secure-refresh-2"></script>
+<script type="module" src="/app.js?v=20261205-auth-status-singleflight"></script>
 </body></html>
