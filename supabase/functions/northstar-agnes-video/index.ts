@@ -149,7 +149,8 @@ Deno.serve(async (req: Request) => {
           Array.isArray(catalog?.models) ? catalog.models : [];
         const ids = entries.map((entry: Record<string, unknown>) => String(entry.id ?? entry.name ?? ""));
         const videoModelListed = ids.some((id: string) => /agnes-video-2\.5(-flash)?/i.test(id));
-        return reply(200, { ready: false, checks, provider_connection: "authenticated",
+        const ready = Object.values(checks).every(Boolean) && videoModelListed;
+        return reply(200, { ready, checks, provider_connection: "authenticated",
           video_model_listed: videoModelListed,
           message: videoModelListed
             ? "Agnes accepted the API key and listed a video model. Free quota, terms, and real video generation are still unverified."
