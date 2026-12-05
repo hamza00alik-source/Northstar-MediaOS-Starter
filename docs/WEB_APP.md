@@ -50,3 +50,7 @@ Set `AGNES_API_KEY`, `AGNES_BASE_URL`, `MEDIAOS_AGNES_CLOUD_ENABLED`, `MEDIAOS_A
 ## Verification boundary
 
 The PWA manifest and service-worker endpoints are part of the app source. CI can verify that they are served, but cannot prove successful installation on the user's Android phone or Windows device. No public production URL is claimed by this change. The first genuine Agnes-generated MP4 still requires a configured private key, an eligible quota, explicit approval, and human review.
+
+## Render deployment preview
+
+A Render Blueprint is included in `render.yaml` for a Singapore-region Docker web service with a 1 GB persistent disk mounted at `/data`. The Blueprint planning request was blocked by Render with `need_payment_info`; no web service, disk, or deployment was created. The plan uses a paid Starter service because the complete FFmpeg + persistent-video workflow cannot be hosted on a static-only free site. Do not approve or create paid resources until the user has reviewed the price and explicitly authorized the cost. The Agnes API key and operator credentials are manual private environment values and are not committed to the repository.
