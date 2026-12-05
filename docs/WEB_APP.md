@@ -23,9 +23,25 @@ The supplied `Dockerfile` is a portable container starting point. It installs FF
 
 ## Important deployment blocker
 
-**Do not expose the current API publicly yet.** The current FastAPI service has no user authentication or authorization and its database assumes a single trusted operator. The dashboard includes sensitive production actions and rights gates. Before a public internet deployment, Northstar needs authentication, per-user authorization, rate limits, CSRF/origin protections as appropriate, secret management, and a persistent database/storage design. A random public URL is not a security boundary.
+**Do not expose the current API publicly yet.** The FastAPI service now has a single-operator HTTP Basic Auth guard when public mode is enabled. It is not a multi-user identity system; the database assumes a single trusted operator. The dashboard includes sensitive production actions and rights gates. Before a public internet deployment, configure the auth guard, TLS termination, platform rate limits, private secrets and persistent database/video storage. Per-user authorization and multi-user support are not implemented. A random public URL is not a security boundary.
 
 Vercel static hosting alone is not enough for the complete production system: the current workflow uses SQLite, local FFmpeg, downloaded MP4 files and background polling. A serverless filesystem is not durable storage, and a static frontend cannot execute these backend workflows. A compatible container host with persistent storage is required for the current architecture.
+
+## Private access protection
+
+The hosted API includes an HTTP Basic Auth guard for a single operator. Set these variables only in the backend host's private environment:
+
+- `MEDIAOS_PUBLIC_DEPLOYMENT=true`
+- `MEDIAOS_AUTH_USERNAME` = your chosen login name
+- `MEDIAOS_AUTH_PASSWORD` = a long, unique password (at least 20 random characters recommended)
+
+In public mode, all routes except the minimal `/health` endpoint require credentials. Requests require HTTPS (or a correctly configured trusted reverse proxy that sets `X-Forwarded-Proto: https`). Requests with a cross-origin `Origin` are rejected. If credentials are missing, application routes fail closed with HTTP 503.
+
+The browser will show its native sign-in prompt when first opening Northstar. This is a simple single-user gate, not a multi-user identity system. The hosting provider must terminate TLS and must not allow untrusted clients to spoof proxy headers. Use a unique password and rotate it if exposed. Add platform-level rate limiting and backups before production use.
+
+## Persistent storage
+
+Mount a persistent disk at `/data`. The Docker image uses `/data/mediaos.db` for SQLite and `/data/videos` for completed video files. Back up the SQLite database and video directory together. Do not use an ephemeral container filesystem for production records or generated MP4s.
 
 ## Agnes credentials
 
