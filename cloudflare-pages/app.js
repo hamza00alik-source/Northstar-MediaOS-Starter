@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let currentProject = null;
 let projectsCache = [];
+const selectedAssemblyJobs = new Set();
 let charactersCache = [];
 let shotsCache = [];
 let selectedShot = null;
@@ -153,12 +154,35 @@ async function loadJobs() {
   const root = $("jobs");
   root.replaceChildren();
   if (!data?.length) root.textContent = "No generation jobs yet.";
+  const assembleButton = $("assemble-film");
+  if (assembleButton) {
+    assembleButton.disabled = selectedAssemblyJobs.size < 2;
+    assembleButton.onclick = assembleSelectedFilm;
+  }
   (data || []).forEach((job) => {
     const item = document.createElement("div");
     item.className = "item";
     const heading = document.createElement("strong");
     heading.textContent = job.model + " · " + job.status;
     item.append(heading);
+    if (job.status === "completed" && typeof job.result_data?.url === "string") {
+      const selectLabel = document.createElement("label");
+      selectLabel.style.display = "flex";
+      selectLabel.style.alignItems = "center";
+      selectLabel.style.gap = "8px";
+      const select = document.createElement("input");
+      select.type = "checkbox";
+      select.style.width = "auto";
+      select.checked = selectedAssemblyJobs.has(job.id);
+      select.onchange = () => {
+        if (select.checked) selectedAssemblyJobs.add(job.id);
+        else selectedAssemblyJobs.delete(job.id);
+        $("assemble-film").disabled = selectedAssemblyJobs.size < 2 || selectedAssemblyJobs.size > 5;
+        $("assembly-status").textContent = selectedAssemblyJobs.size > 5 ? "Select no more than five clips for this device-local assembly." : "";
+      };
+      selectLabel.append(select, document.createTextNode("Include this completed shot in film"));
+      item.append(selectLabel);
+    }
     const detail = document.createElement("p");
     detail.className = "muted";
     detail.textContent = job.id;
@@ -234,6 +258,67 @@ async function loadJobs() {
     root.append(item);
   });
 }
+async function assembleSelectedFilm() {
+  const ids = [...selectedAssemblyJobs];
+  const status = $("assembly-status");
+  const button = $("assemble-film");
+  if (ids.length < 2 || ids.length > 5) { status.textContent = "Select between two and five completed shots."; return; }
+  button.disabled = true;
+  status.textContent = "Preparing clips on this device. Keep this tab open.";
+  let ffmpeg;
+  try {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session?.access_token) throw new Error("Please sign in again.");
+    const { FFmpeg } = await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/+esm");
+    const { toBlobURL } = await import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/+esm");
+    ffmpeg = new FFmpeg();
+    ffmpeg.on("log", ({ message }) => { if (message) status.textContent = "Assembling locally: " + message.slice(-110); });
+    const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
+    await ffmpeg.load({ coreURL: await toBlobURL(base + "/ffmpeg-core.js", "text/javascript"), wasmURL: await toBlobURL(base + "/ffmpeg-core.wasm", "application/wasm") });
+    const files = [];
+    for (let i = 0; i < ids.length; i++) {
+      status.textContent = "Downloading temporary shot " + (i + 1) + " of " + ids.length + "…";
+      const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + sessionData.session.access_token, "apikey": SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "download", job_id: ids[i], confirm_external_generation: true })
+      });
+      if (!response.ok) {
+        let detail = "Could not retrieve shot " + (i + 1) + ".";
+        try { detail = (await response.json()).error || detail; } catch {}
+        throw new Error(detail);
+      }
+      const blob = await response.blob();
+      if (!blob.size || blob.size > 180 * 1024 * 1024) throw new Error("Each shot must be no larger than 180 MB for device-local assembly.");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const name = "shot" + String(i).padStart(2, "0") + ".mp4";
+      await ffmpeg.writeFile(name, bytes);
+      files.push(name);
+    }
+    const manifest = files.map(name => "file '" + name + "'").join("\n");
+    await ffmpeg.writeFile("concat.txt", new TextEncoder().encode(manifest));
+    status.textContent = "Joining clips on your device. This may take several minutes.";
+    const result = await ffmpeg.exec(["-f", "concat", "-safe", "0", "-i", "concat.txt", "-c", "copy", "-movflags", "+faststart", "northstar-film.mp4"]);
+    if (result !== 0) throw new Error("These clips could not be joined directly. They may use incompatible video settings.");
+    const output = await ffmpeg.readFile("northstar-film.mp4");
+    const video = new Blob([output], { type: "video/mp4" });
+    if (video.size < 12) throw new Error("The assembled file is empty or invalid.");
+    const objectUrl = URL.createObjectURL(video);
+    const link = document.createElement("a");
+    link.href = objectUrl; link.download = "northstar-film.mp4";
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    status.textContent = "Film assembled and downloaded. Temporary working files remain only in this browser session.";
+    selectedAssemblyJobs.clear();
+    await loadJobs();
+  } catch (error) {
+    status.textContent = error.message || "Local assembly failed.";
+  } finally {
+    try { if (ffmpeg) await ffmpeg.terminate(); } catch {}
+    button.disabled = selectedAssemblyJobs.size < 2;
+  }
+}
+
 $("signin").onclick = async () => {
   clearNotice();
   const { data, error } = await supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
