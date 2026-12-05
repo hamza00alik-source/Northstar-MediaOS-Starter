@@ -33,3 +33,4 @@ packages = ["mediaos", "research", "workers"]
 
 [tool.setuptools.package-data]
 research = ["*.json"]
+mediaos = ["static/*"]
