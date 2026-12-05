@@ -1,0 +1,45 @@
+name: Northstar hosted PWA checks
+
+on:
+  pull_request:
+    branches: [feature/longform-timeline-compiler]
+  push:
+    branches: [feature/northstar-web-app]
+
+jobs:
+  hosted-pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check cloudflare-pages/app.js
+          node --check cloudflare-pages/sw.js
+      - name: Verify hosted PWA files and required controls
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+
+          root = Path("cloudflare-pages")
+          required = ["index.html", "app.js", "sw.js", "manifest.webmanifest"]
+          for name in required:
+              path = root / name
+              assert path.is_file() and path.stat().st_size > 0, f"Missing {path}"
+
+          html = (root / "index.html").read_text()
+          for control in [
+              "signin", "signup", "newproject", "save",
+              "save-character", "add-shot", "generate-all-shots", "generate"
+          ]:
+              assert f'id="{control}"' in html, f"Missing UI control: {control}"
+
+          class CheckHTML(HTMLParser):
+              pass
+
+          CheckHTML().feed(html)
+          print("Hosted PWA asset and HTML checks passed.")
+          PY
