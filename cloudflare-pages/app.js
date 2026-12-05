@@ -1,5 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm";
 
+const APP_ORIGIN = "https://northstar-mediaos.pages.dev";
 const SUPABASE_URL = "https://myqznpyissltfkbhinzr.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_CvceqUA7kLrS5Ev1mwSNsg_C8itZrFi";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
@@ -479,9 +480,15 @@ $("reset-password").onclick = async () => {
   clearNotice();
   const email = $("email").value.trim();
   if (!email) return notice("Enter your email address first.", true);
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/" });
-  if (error) return notice(error.message, true);
-  notice("If the address belongs to an account, a password-reset email has been sent.");
+  const button = $("reset-password");
+  button.disabled = true;
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: APP_ORIGIN + "/" });
+    if (error) throw error;
+    notice("If the address belongs to an account, a password-reset email has been sent.");
+  } catch (error) {
+    notice(error.message || "Password reset could not be requested.", true);
+  } finally { button.disabled = false; }
 };
 $("signout").onclick = async () => {
   const button = $("signout");
@@ -497,14 +504,21 @@ $("signout").onclick = async () => {
 };
 $("newproject").onclick = async () => {
   if (!currentUser) return;
-  const title = "Untitled project";
-  const { data, error } = await supabase.from("projects").insert({
-    owner_id: currentUser.id, title, description: "", project_data: {}
-  }).select("id,title,description,project_data,updated_at").single();
-  if (error) return notice(error.message, true);
-  projectsCache.unshift(data);
-  selectProject(data);
-  notice("Project created.");
+  const ownerId = currentUser.id;
+  const button = $("newproject");
+  button.disabled = true;
+  try {
+    const { data, error } = await supabase.from("projects").insert({
+      owner_id: ownerId, title: "Untitled project", description: "", project_data: {}
+    }).select("id,title,description,project_data,updated_at").single();
+    if (error) throw error;
+    if (currentUser?.id !== ownerId) return;
+    projectsCache.unshift(data);
+    selectProject(data);
+    notice("Project created.");
+  } catch (error) {
+    notice(error.message || "Project creation failed.", true);
+  } finally { button.disabled = false; }
 };
 $("save").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
@@ -516,16 +530,22 @@ $("save").onclick = async () => {
   catch { return notice("Project data must be valid JSON.", true); }
   if (!projectData || Array.isArray(projectData) || typeof projectData !== "object") return notice("Project data must be a JSON object.", true);
   const projectId = currentProject.id;
-  const { data, error } = await supabase.from("projects").update({
-    title: projectTitle,
-    description: $("description").value,
-    project_data: projectData,
-    updated_at: new Date().toISOString()
-  }).eq("id", projectId).select("id,title,description,project_data,updated_at").single();
-  if (error) return notice(error.message, true);
-  if (currentProject?.id === projectId) currentProject = data;
-  await loadProjects();
-  notice("Project saved and synced.");
+  const button = $("save");
+  button.disabled = true;
+  try {
+    const { data, error } = await supabase.from("projects").update({
+      title: projectTitle,
+      description: $("description").value,
+      project_data: projectData,
+      updated_at: new Date().toISOString()
+    }).eq("id", projectId).select("id,title,description,project_data,updated_at").single();
+    if (error) throw error;
+    if (currentProject?.id === projectId) currentProject = data;
+    await loadProjects();
+    notice("Project saved and synced.");
+  } catch (error) {
+    notice(error.message || "Project save failed.", true);
+  } finally { button.disabled = false; }
 };
 $("save-character").onclick = async () => {
   if (!currentProject || !currentUser) return notice("Create or select a project first.", true);
@@ -594,19 +614,25 @@ $("add-shot").onclick = async () => {
     return notice("Choose a character from the selected project.", true);
   }
   const order = shotsCache.length ? Math.max(...shotsCache.map((shot) => shot.shot_order)) + 1 : 0;
-  const { error } = await supabase.from("shots").insert({
-    owner_id: ownerId,
-    project_id: projectId,
-    character_id: characterId,
-    shot_order: order,
-    prompt,
-    shot_data: { title }
-  });
-  if (error) return notice(error.message, true);
-  $("shot-title").value = "";
-  $("shot-prompt").value = "";
-  await loadShots();
-  notice("Shot added to the project plan.");
+  const button = $("add-shot");
+  button.disabled = true;
+  try {
+    const { error } = await supabase.from("shots").insert({
+      owner_id: ownerId,
+      project_id: projectId,
+      character_id: characterId,
+      shot_order: order,
+      prompt,
+      shot_data: { title }
+    });
+    if (error) throw error;
+    $("shot-title").value = "";
+    $("shot-prompt").value = "";
+    if (currentProject?.id === projectId) await loadShots();
+    notice("Shot added to the project plan.");
+  } catch (error) {
+    notice(error.message || "Shot could not be added.", true);
+  } finally { button.disabled = false; }
 };
 
 $("generate-all-shots").onclick = async () => {
