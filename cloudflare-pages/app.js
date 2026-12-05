@@ -20,6 +20,46 @@ function notice(message, error = false) {
   node.classList.remove("hidden");
 }
 function clearNotice() { $("notice").classList.add("hidden"); }
+function renderAgnesStatus(result) {
+  const root = $("agnes-status");
+  if (!root) return;
+  root.replaceChildren();
+  const heading = document.createElement("strong");
+  heading.textContent = result.ready ? "Agnes API ready" : "Agnes API setup incomplete";
+  root.append(heading);
+  const checks = [
+    ["API key configured", result.checks?.api_key_configured],
+    ["Generation enabled", result.checks?.generation_enabled],
+    ["Provider terms reviewed", result.checks?.terms_reviewed],
+    ["Commercial use confirmed", result.checks?.commercial_use_confirmed]
+  ];
+  const list = document.createElement("ul");
+  checks.forEach(([label, ok]) => {
+    const item = document.createElement("li");
+    item.textContent = label + ": " + (ok ? "Complete" : "Not configured");
+    list.append(item);
+  });
+  root.append(list);
+  const note = document.createElement("p");
+  note.className = "muted";
+  note.textContent = result.message || "Readiness reflects server-side settings only; it does not verify remaining provider quota or guarantee generation.";
+  root.append(note);
+  root.dataset.ready = result.ready ? "true" : "false";
+}
+async function refreshAgnesStatus() {
+  const root = $("agnes-status");
+  if (!root) return;
+  root.textContent = "Checking private API configuration…";
+  try {
+    const { data, error } = await supabase.functions.invoke("northstar-agnes-video", { body: { action: "status" } });
+    if (error) throw error;
+    if (!data || typeof data.ready !== "boolean" || !data.checks) throw new Error("Unexpected status response.");
+    renderAgnesStatus(data);
+  } catch (error) {
+    root.textContent = "Status unavailable: " + (error.message || "Could not check server settings.");
+    root.dataset.ready = "unknown";
+  }
+}
 function showWorkspace(user) {
   currentUser = user;
   $("auth").classList.toggle("hidden", !!user);
@@ -509,6 +549,7 @@ $("generate-all-shots").onclick = async () => {
     button.disabled = false;
   }
 };
+$("refresh-agnes-status").onclick = refreshAgnesStatus;
 $("generate").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
   const shotId = $("generation-shot").value || null;
@@ -552,12 +593,14 @@ $("generate").onclick = async () => {
 supabase.auth.onAuthStateChange(async (_event, session) => {
   showWorkspace(session?.user || null);
   if (session?.user) {
+    refreshAgnesStatus();
     try { await loadProjects(); } catch (error) { notice(error.message, true); }
   }
 });
 const { data: sessionData } = await supabase.auth.getSession();
 if (sessionData.session?.user) {
   showWorkspace(sessionData.session.user);
+  refreshAgnesStatus();
   try { await loadProjects(); } catch (error) { notice(error.message, true); }
 } else showWorkspace(null);
 
