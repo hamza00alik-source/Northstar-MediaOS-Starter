@@ -14,7 +14,7 @@ This is the first Android backend setup path for Northstar. It is experimental a
 
 - It does not run Wan, LTX, CogVideoX, Agnes Video 2.0 MoE, or another neural video model on Android.
 - It does not guarantee that every Android device can install Pillow or all dependencies.
-- It does not connect the PWA Studio to the backend yet. The PWA remains browser-local; encrypted project transfer is manual.
+- It does not connect the separate Story & Character PWA (`app/`) to the backend yet. That PWA remains browser-local; encrypted project transfer is manual. The responsive MediaOS dashboard at `/dashboard` is connected to the backend.
 - It does not provide automatic device sync, a background always-on service, or a one-tap APK.
 - Agnes Flash's free promotion is limited-time and may have quota, eligibility or pricing changes. Verify your account before each production run.
 
@@ -36,7 +36,7 @@ bash scripts/termux-setup.sh
 bash scripts/termux-run.sh
 ```
 
-4. Keep Termux open. In the same phone's browser, visit **http://127.0.0.1:8000/docs** to inspect the local API. This is an API test page, not the finished Studio interface.
+4. Keep Termux open. In the same phone's browser, visit **http://127.0.0.1:8000/dashboard** to use the responsive MediaOS production dashboard. Visit **http://127.0.0.1:8000/docs** only when you need the API reference. The dashboard and backend share the same local origin, so its production controls can call the local API without a cross-origin setup.
 
 The setup installs only FastAPI, Uvicorn, Pydantic, Pillow and Android's FFmpeg package. It deliberately does not install Torch, CUDA, Diffusers or large model weights.
 
