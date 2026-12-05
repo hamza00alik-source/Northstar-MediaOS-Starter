@@ -318,6 +318,60 @@ $("add-shot").onclick = async () => {
   await loadShots();
   notice("Shot added to the project plan.");
 };
+
+$("generate-all-shots").onclick = async () => {
+  if (!currentProject) return notice("Create or select a project first.", true);
+  if (!shotsCache.length) return notice("Add at least one planned shot first.", true);
+  const ready = shotsCache.filter((shot) => (shot.prompt || "").trim().length > 0);
+  if (!ready.length) return notice("No planned shots have prompts.", true);
+  const accepted = window.confirm(
+    "Submit " + ready.length + " separate video generations to Agnes Video 2.5 Flash? Each shot is a separate provider task and may consume quota or incur charges. No final long-form MP4 will be assembled by this hosted preview."
+  );
+  if (!accepted) return;
+  const button = $("generate-all-shots");
+  button.disabled = true;
+  let submitted = 0;
+  const failures = [];
+  try {
+    for (const shot of ready) {
+      const character = charactersCache.find((item) => item.id === shot.character_id);
+      const paths = character
+        ? (character.reference_asset_paths || (character.reference_asset_path ? [character.reference_asset_path] : []))
+        : [];
+      const mode = paths.length ? "reference" : "text";
+      notice("Submitting shot " + (submitted + failures.length + 1) + " of " + ready.length + ": " + (shot.shot_data?.title || "Shot"));
+      const { data, error } = await supabase.functions.invoke("northstar-agnes-video", {
+        body: {
+          action: "create",
+          confirm_external_generation: true,
+          project_id: currentProject.id,
+          shot_id: shot.id,
+          prompt: shot.prompt,
+          seconds: 8,
+          mode,
+          aspect_ratio: "16:9",
+          reference_paths: mode === "reference" ? paths.slice(0, 5) : []
+        }
+      });
+      if (error || data?.error) {
+        failures.push((shot.shot_data?.title || shot.id) + ": " + (data?.error || error.message));
+      } else {
+        submitted += 1;
+      }
+    }
+    await loadJobs();
+    if (failures.length) {
+      notice("Submitted " + submitted + " of " + ready.length + " shots. Failures:\n" + failures.join("\n"), true);
+    } else {
+      notice("Submitted all " + submitted + " shot jobs. Check Generation Jobs for their progress.");
+    }
+  } catch (e) {
+    notice("Submitted " + submitted + " shots before stopping: " + (e.message || "Unexpected error"), true);
+    await loadJobs();
+  } finally {
+    button.disabled = false;
+  }
+};
 $("generate").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
   const shotId = $("generation-shot").value || null;
@@ -325,7 +379,7 @@ $("generate").onclick = async () => {
   const prompt = $("prompt").value.trim() || shot?.prompt || "";
   if (!prompt) return notice("Enter a video prompt or select a planned shot.", true);
   const mode = $("mode").value;
-  const characterId = $("generation-character").value;
+  const characterId = $("generation-character").value || shot?.character_id || "";
   const character = charactersCache.find((item) => item.id === characterId);
   const referencePaths = character
     ? (character.reference_asset_paths || (character.reference_asset_path ? [character.reference_asset_path] : []))
