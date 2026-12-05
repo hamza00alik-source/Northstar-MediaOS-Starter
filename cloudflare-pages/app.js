@@ -46,50 +46,50 @@ function renderAgnesStatus(result) {
   root.append(note);
   root.dataset.ready = result.ready ? "true" : "false";
 }
+let statusController = null;
 async function refreshAgnesStatus() {
   const root = $("agnes-status");
   const button = $("refresh-agnes-status");
   if (!root) return;
-  if (button) button.disabled = true;
-  root.textContent = "Checking private API configuration…";
-  root.dataset.ready = "checking";
+  if (statusController) statusController.abort();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  statusController = controller;
+  if (button) { button.disabled = true; button.textContent = "Checking…"; }
+  root.textContent = "Refresh tapped. Checking private API configuration…";
+  root.dataset.ready = "checking";
+  const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError) throw new Error("Could not read sign-in session: " + sessionError.message);
+    if (sessionError) throw new Error("Session check failed: " + sessionError.message);
     const token = sessionData.session?.access_token;
-    if (!token) throw new Error("Sign in again to check private Agnes settings.");
+    if (!token) throw new Error("You are signed out. Sign in again, then refresh.");
     const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
-      method: "POST",
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "Authorization": "Bearer " + token,
-        "apikey": SUPABASE_PUBLISHABLE_KEY,
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
+      method: "POST", cache: "no-store", signal: controller.signal,
+      headers: { "Authorization": "Bearer " + token, "apikey": SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify({ action: "status" })
     });
     const raw = await response.text();
     let data;
     try { data = JSON.parse(raw); }
-    catch { throw new Error("Status endpoint returned non-JSON (HTTP " + response.status + ")."); }
-    if (!response.ok) throw new Error((data.error || "HTTP " + response.status) + " — status check failed.");
-    if (!data || typeof data.ready !== "boolean" || !data.checks) {
-      throw new Error("Unexpected status response from server.");
-    }
+    catch { throw new Error("Server returned an unreadable response (HTTP " + response.status + ")."); }
+    if (!response.ok) throw new Error((data.error || "HTTP " + response.status) + ".");
+    if (!data || typeof data.ready !== "boolean" || !data.checks) throw new Error("Server response format was unexpected.");
     renderAgnesStatus(data);
   } catch (error) {
-    const message = error.name === "AbortError"
-      ? "Status check timed out after 15 seconds. Check your connection and retry."
-      : (error.message || "Could not check server settings.");
-    root.textContent = "Status unavailable: " + message;
+    root.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "Agnes status unavailable";
+    const detail = document.createElement("p");
+    detail.className = "muted";
+    detail.textContent = error.name === "AbortError"
+      ? "Request stopped or timed out after 12 seconds. Tap Refresh API status to try again."
+      : (error.message || "Could not reach the private status endpoint.");
+    root.append(heading, detail);
     root.dataset.ready = "unknown";
   } finally {
     clearTimeout(timeout);
-    if (button) button.disabled = false;
+    if (statusController === controller) statusController = null;
+    if (button) { button.disabled = false; button.textContent = "Refresh API status"; }
   }
 }
 function showWorkspace(user) {
@@ -410,23 +410,28 @@ async function assembleSelectedFilm() {
 
 $("signin").onclick = async () => {
   clearNotice();
-  const { data, error } = await supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
-  if (error) return notice(error.message, true);
-  showWorkspace(data.user);
-  await loadProjects();
-  notice("Signed in.");
-};
-$("signup").onclick = async () => {
-  clearNotice();
-  const { data, error } = await supabase.auth.signUp({ email: $("email").value.trim(), password: $("password").value });
-  if (error) return notice(error.message, true);
-  if (data.session) {
+  const button = $("signin");
+  button.disabled = true;
+  try {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || !password) throw new Error("Enter your email and password.");
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
     showWorkspace(data.user);
     await loadProjects();
-    notice("Account created.");
-  } else {
-    notice("Account created. Check your email to confirm the address, then sign in.");
-  }
+    notice("Securely signed in.");
+  } catch (error) {
+    notice(error.message || "Sign-in failed.", true);
+  } finally { button.disabled = false; }
+};
+$("reset-password").onclick = async () => {
+  clearNotice();
+  const email = $("email").value.trim();
+  if (!email) return notice("Enter your email address first.", true);
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/" });
+  if (error) return notice(error.message, true);
+  notice("If the address belongs to an account, a password-reset email has been sent.");
 };
 $("signout").onclick = async () => {
   const { error } = await supabase.auth.signOut();
@@ -581,7 +586,8 @@ $("generate-all-shots").onclick = async () => {
     button.disabled = false;
   }
 };
-$("refresh-agnes-status").onclick = refreshAgnesStatus;
+window.northstarRefreshAgnesStatus = refreshAgnesStatus;
+$("refresh-agnes-status").addEventListener("click", refreshAgnesStatus);
 $("generate").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
   const shotId = $("generation-shot").value || null;
