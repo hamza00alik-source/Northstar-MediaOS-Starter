@@ -9,5 +9,7 @@ COPY workers ./workers
 RUN pip install --no-cache-dir .
 ENV MEDIAOS_DB_PATH=/data/mediaos.db
 ENV MEDIAOS_VIDEO_DIR=/data/videos
+# Fail closed on internet-facing deployments unless private credentials are supplied.
+ENV MEDIAOS_PUBLIC_DEPLOYMENT=true
 EXPOSE 8000
 CMD ["sh","-c","uvicorn mediaos.api:app --host 0.0.0.0 --port ${PORT:-8000}"]
