@@ -8,6 +8,7 @@ let currentUser = null;
 let currentProject = null;
 let projectsCache = [];
 const selectedAssemblyJobs = new Set();
+let generationJobsCache = [];
 let charactersCache = [];
 let shotsCache = [];
 let selectedShot = null;
@@ -49,6 +50,9 @@ function renderProjects() {
   });
 }
 function selectProject(project) {
+  selectedAssemblyJobs.clear();
+  $("assembly-status").textContent = "";
+  $("assemble-film").disabled = true;
   currentProject = project;
   $("title").value = project.title;
   $("description").value = project.description || "";
@@ -147,10 +151,13 @@ function renderShots() {
 async function loadJobs() {
   if (!currentProject) { $("jobs").textContent = "Select a project to view its jobs."; return; }
   const { data, error } = await supabase.from("generation_jobs")
-    .select("id,model,status,created_at,result_data,error_code")
+    .select("id,model,status,created_at,result_data,error_code,shot_id")
     .eq("project_id", currentProject.id)
     .order("created_at", { ascending: false }).limit(30);
   if (error) throw error;
+  generationJobsCache = data || [];
+  const availableIds = new Set(generationJobsCache.filter((job) => job.status === "completed" && typeof job.result_data?.url === "string").map((job) => job.id));
+  for (const id of selectedAssemblyJobs) if (!availableIds.has(id)) selectedAssemblyJobs.delete(id);
   const root = $("jobs");
   root.replaceChildren();
   if (!data?.length) root.textContent = "No generation jobs yet.";
@@ -259,7 +266,15 @@ async function loadJobs() {
   });
 }
 async function assembleSelectedFilm() {
-  const ids = [...selectedAssemblyJobs];
+  const shotOrder = new Map(shotsCache.map((shot) => [shot.id, shot.shot_order]));
+  const jobsById = new Map(generationJobsCache.map((job) => [job.id, job]));
+  const ids = [...selectedAssemblyJobs].sort((a, b) => {
+    const ja = jobsById.get(a), jb = jobsById.get(b);
+    const oa = ja?.shot_id && shotOrder.has(ja.shot_id) ? shotOrder.get(ja.shot_id) : Number.MAX_SAFE_INTEGER;
+    const ob = jb?.shot_id && shotOrder.has(jb.shot_id) ? shotOrder.get(jb.shot_id) : Number.MAX_SAFE_INTEGER;
+    if (oa !== ob) return oa - ob;
+    return String(ja?.created_at || "").localeCompare(String(jb?.created_at || ""));
+  });
   const status = $("assembly-status");
   const button = $("assemble-film");
   if (ids.length < 2 || ids.length > 5) { status.textContent = "Select between two and five completed shots."; return; }
@@ -276,6 +291,7 @@ async function assembleSelectedFilm() {
     const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
     await ffmpeg.load({ coreURL: await toBlobURL(base + "/ffmpeg-core.js", "text/javascript"), wasmURL: await toBlobURL(base + "/ffmpeg-core.wasm", "application/wasm") });
     const files = [];
+    let totalBytes = 0;
     for (let i = 0; i < ids.length; i++) {
       status.textContent = "Downloading temporary shot " + (i + 1) + " of " + ids.length + "…";
       const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
@@ -289,7 +305,8 @@ async function assembleSelectedFilm() {
         throw new Error(detail);
       }
       const blob = await response.blob();
-      if (!blob.size || blob.size > 180 * 1024 * 1024) throw new Error("Each shot must be no larger than 180 MB for device-local assembly.");
+      totalBytes += blob.size;
+      if (!blob.size || blob.size > 100 * 1024 * 1024 || totalBytes > 350 * 1024 * 1024) throw new Error("For reliable phone memory use, keep each shot under 100 MB and the selected clips under 350 MB total.");
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const name = "shot" + String(i).padStart(2, "0") + ".mp4";
       await ffmpeg.writeFile(name, bytes);
