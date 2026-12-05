@@ -1,0 +1,171 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+function reply(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), { status, headers: corsHeaders });
+}
+
+function env(name: string): string {
+  return Deno.env.get(name) ?? "";
+}
+
+function assertAgnesEnabled() {
+  if (!env("AGNES_API_KEY")) throw new Error("AGNES_NOT_CONFIGURED");
+  if (env("NORTHSTAR_AGNES_ENABLED") !== "true") throw new Error("AGNES_DISABLED");
+  if (env("AGNES_TERMS_REVIEWED") !== "true") throw new Error("AGNES_TERMS_NOT_REVIEWED");
+  if (env("AGNES_COMMERCIAL_USE_ALLOWED") !== "true") throw new Error("AGNES_COMMERCIAL_USE_NOT_CONFIRMED");
+}
+
+async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
+  const base = (env("AGNES_BASE_URL") || "https://apihub.agnes-ai.com/v1").replace(/\/$/, "");
+  if (!["https://apihub.agnes-ai.com/v1", "https://apihub.agnes-ai.cn/v1"].includes(base)) {
+    throw new Error("AGNES_BASE_URL_INVALID");
+  }
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      "Authorization": "Bearer " + env("AGNES_API_KEY"),
+      "Accept": "application/json",
+      ...(payload ? { "Content-Type": "application/json" } : {}),
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("AGNES_HTTP_" + response.status);
+  const data = await response.json();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
+  return data as Record<string, unknown>;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return reply(405, { error: "METHOD_NOT_ALLOWED" });
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  if (!authHeader.startsWith("Bearer ")) return reply(401, { error: "AUTH_REQUIRED" });
+  const supabaseUrl = env("SUPABASE_URL");
+  const anonKey = env("SUPABASE_ANON_KEY") || env("SUPABASE_PUBLISHABLE_KEY");
+  if (!supabaseUrl || !anonKey) return reply(503, { error: "AUTH_SERVICE_NOT_CONFIGURED" });
+
+  const supabase = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const token = authHeader.slice("Bearer ".length);
+  const { data: userData, error: userError } = await supabase.auth.getUser(token);
+  if (userError || !userData.user) return reply(401, { error: "INVALID_SESSION" });
+  const userId = userData.user.id;
+
+  let input: Record<string, unknown>;
+  try {
+    input = await req.json();
+    if (!input || typeof input !== "object" || Array.isArray(input)) return reply(400, { error: "INVALID_JSON" });
+  } catch {
+    return reply(400, { error: "INVALID_JSON" });
+  }
+
+  try {
+    assertAgnesEnabled();
+    if (input.confirm_external_generation !== true) return reply(400, { error: "EXPLICIT_CONFIRMATION_REQUIRED" });
+    const action = input.action;
+
+    if (action === "create") {
+      const projectId = String(input.project_id ?? "");
+      const prompt = String(input.prompt ?? "").trim();
+      const seconds = Number(input.seconds ?? 8);
+      const mode = String(input.mode ?? "text");
+      const aspectRatio = String(input.aspect_ratio ?? "16:9");
+      const images = Array.isArray(input.images) ? input.images : [];
+      const shotId = input.shot_id ? String(input.shot_id) : null;
+
+      if (!/^[0-9a-f-]{36}$/i.test(projectId)) return reply(400, { error: "INVALID_PROJECT_ID" });
+      if (!prompt || prompt.length > 10000) return reply(400, { error: "INVALID_PROMPT" });
+      if (!Number.isInteger(seconds) || seconds < 4 || seconds > 12) return reply(400, { error: "INVALID_DURATION" });
+      if (!["text", "reference", "keyframe"].includes(mode)) return reply(400, { error: "INVALID_MODE" });
+      if (!["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(aspectRatio)) return reply(400, { error: "INVALID_ASPECT_RATIO" });
+      if (images.length > 5 || images.some((v) => typeof v !== "string" || !/^https:\/\//i.test(v))) return reply(400, { error: "INVALID_REFERENCE_IMAGES" });
+      if (mode === "reference" && images.length === 0) return reply(400, { error: "REFERENCE_IMAGES_REQUIRED" });
+      if (mode === "text" && images.length !== 0) return reply(400, { error: "TEXT_MODE_CANNOT_INCLUDE_IMAGES" });
+      if (mode === "keyframe") return reply(400, { error: "KEYFRAME_MODE_NOT_ENABLED_IN_HOSTED_PREVIEW" });
+
+      const { data: job, error: insertError } = await supabase.from("generation_jobs").insert({
+        owner_id: userId,
+        project_id: projectId,
+        shot_id: shotId,
+        provider: "agnes",
+        model: "agnes-video-2.5-flash",
+        status: "awaiting_approval",
+        request_data: { prompt, seconds, mode, aspect_ratio: aspectRatio, images },
+      }).select("id").single();
+      if (insertError || !job) return reply(400, { error: "JOB_CREATE_FAILED" });
+
+      try {
+        const payload: Record<string, unknown> = {
+          model: "agnes-video-2.5-flash",
+          prompt,
+          seconds: String(seconds),
+          mode,
+          size: "720P",
+          aspect_ratio: aspectRatio,
+          n: 1,
+        };
+        if (mode === "reference") payload.images = images;
+        const created = await agnesRequest("/videos", "POST", payload);
+        const videoId = created.video_id || created.task_id || created.id;
+        if (typeof videoId !== "string" || !videoId) throw new Error("AGNES_MISSING_VIDEO_ID");
+
+        const { error: updateError } = await supabase.from("generation_jobs").update({
+          provider_job_id: videoId,
+          status: "submitted",
+          result_data: { provider_status: created.status ?? "submitted" },
+        }).eq("id", job.id).eq("owner_id", userId);
+        if (updateError) return reply(500, { error: "JOB_PERSISTENCE_FAILED", job_id: job.id });
+        return reply(200, { job_id: job.id, video_id: videoId, status: "submitted", model: "agnes-video-2.5-flash" });
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "AGNES_REQUEST_FAILED";
+        await supabase.from("generation_jobs").update({ status: "failed", error_code: code }).eq("id", job.id).eq("owner_id", userId);
+        return reply(502, { error: code, job_id: job.id });
+      }
+    }
+
+    if (action === "poll") {
+      const jobId = String(input.job_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(jobId)) return reply(400, { error: "INVALID_JOB_ID" });
+      const { data: job, error: jobError } = await supabase.from("generation_jobs")
+        .select("id, provider_job_id, status, result_data")
+        .eq("id", jobId).eq("owner_id", userId).single();
+      if (jobError || !job || !job.provider_job_id) return reply(404, { error: "JOB_NOT_FOUND" });
+      if (job.status === "completed") return reply(200, { job_id: job.id, status: "completed", result: job.result_data });
+      const query = new URLSearchParams({ video_id: job.provider_job_id, model_name: "agnes-video-2.5-flash" });
+      const polled = await agnesRequest("/../agnesapi?" + query.toString());
+      const status = String(polled.status ?? "processing").toLowerCase();
+      const normalized = status === "success" || status === "finished" ? "completed" :
+        status === "failed" || status === "error" ? "failed" :
+        status === "queued" ? "queued" : "processing";
+      const result = {
+        provider_status: status,
+        progress: polled.progress ?? null,
+        url: polled.url ?? polled.video_url ?? null,
+      };
+      const { error: updateError } = await supabase.from("generation_jobs").update({
+        status: normalized,
+        result_data: result,
+        error_code: normalized === "failed" ? "AGNES_GENERATION_FAILED" : null,
+      }).eq("id", job.id).eq("owner_id", userId);
+      if (updateError) return reply(500, { error: "JOB_UPDATE_FAILED" });
+      return reply(200, { job_id: job.id, status: normalized, result });
+    }
+
+    return reply(400, { error: "UNKNOWN_ACTION" });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "INTERNAL_ERROR";
+    const status = code === "AGNES_NOT_CONFIGURED" || code.startsWith("AGNES_") ? 503 : 400;
+    return reply(status, { error: code });
+  }
+});
