@@ -67,3 +67,33 @@ def test_studio_exposes_encrypted_portable_backup_controls():
     assert "PBKDF2" in html
     assert "310000" in html
     assert "SHA-256" in html
+
+
+def test_mediaos_dashboard_inline_scripts_parse_with_node():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is unavailable; browser script syntax check skipped.")
+    html_path = Path(__file__).parents[1] / "mediaos" / "static" / "index.html"
+    parser = InlineScripts()
+    parser.feed(html_path.read_text(encoding="utf-8"))
+    assert parser.scripts, "No inline scripts found in MediaOS dashboard."
+    for index, source in enumerate(parser.scripts):
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as script:
+            script.write(source)
+            script.flush()
+            result = subprocess.run(
+                [node, "--check", script.name],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        assert result.returncode == 0, f"Dashboard script {index} failed syntax check: {result.stderr}"
+
+
+def test_mediaos_dashboard_exposes_agnes_flash_submission():
+    html = (Path(__file__).parents[1] / "mediaos" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "Agnes Flash neural video" in html
+    assert "/submit-agnes-flash-video" in html
+    assert 'id="agnesReferences"' in html
+    assert 'id="agnesAspect"' in html
