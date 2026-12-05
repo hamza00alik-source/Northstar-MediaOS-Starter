@@ -254,7 +254,7 @@ function renderShots() {
       selectedShot = shot;
       $("generation-shot").value = shot.id;
       $("prompt").value = shot.prompt;
-      if (shot.character_id) $("generation-character").value = shot.character_id;
+      $("generation-character").value = shot.character_id || "";
       notice("Shot loaded into the generation panel.");
     };
     item.append(use);
@@ -307,8 +307,15 @@ async function loadJobs() {
     }
     const detail = document.createElement("p");
     detail.className = "muted";
-    detail.textContent = job.id;
+    const progress = Number(job.result_data?.progress);
+    detail.textContent = job.id + (Number.isFinite(progress) ? " · " + Math.max(0, Math.min(100, Math.round(progress))) + "%" : "");
     item.append(detail);
+    if (job.result_data?.provider_error) {
+      const providerError = document.createElement("p");
+      providerError.className = "muted";
+      providerError.textContent = job.result_data.provider_error;
+      item.append(providerError);
+    }
     if (job.error_code) {
       const error = document.createElement("p");
       error.className = "muted";
@@ -501,12 +508,15 @@ $("newproject").onclick = async () => {
 };
 $("save").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
+  const projectTitle = $("title").value.trim();
+  if (!projectTitle) return notice("Project title cannot be empty.", true);
+  if (projectTitle.length > 160) return notice("Project title must be 160 characters or fewer.", true);
   let projectData;
   try { projectData = JSON.parse($("projectdata").value || "{}"); }
   catch { return notice("Project data must be valid JSON.", true); }
   if (!projectData || Array.isArray(projectData) || typeof projectData !== "object") return notice("Project data must be a JSON object.", true);
   const { data, error } = await supabase.from("projects").update({
-    title: $("title").value.trim(),
+    title: projectTitle,
     description: $("description").value,
     project_data: projectData,
     updated_at: new Date().toISOString()
@@ -529,8 +539,9 @@ $("save-character").onclick = async () => {
   }
   const button = $("save-character");
   button.disabled = true;
+  const uploadedPaths = [];
+  let characterCreated = false;
   try {
-    const paths = [];
     for (const file of files) {
       const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
       const path = currentUser.id + "/" + currentProject.id + "/" + crypto.randomUUID() + "." + ext;
@@ -538,7 +549,7 @@ $("save-character").onclick = async () => {
         contentType: file.type, upsert: false
       });
       if (uploadError) throw uploadError;
-      paths.push(path);
+      uploadedPaths.push(path);
     }
     const { error } = await supabase.from("characters").insert({
       owner_id: currentUser.id,
@@ -548,14 +559,21 @@ $("save-character").onclick = async () => {
       reference_asset_paths: paths
     });
     if (error) throw error;
+    characterCreated = true;
     $("character-name").value = "";
     $("character-profile").value = "";
     $("character-files").value = "";
     await loadCharacters();
     await loadShots();
-    notice("Character saved with " + paths.length + " private reference image(s).");
+    notice("Character saved with " + uploadedPaths.length + " private reference image(s).");
   } catch (e) {
-    notice(e.message || "Character save failed.", true);
+    if (!characterCreated && uploadedPaths.length) {
+      const { error: cleanupError } = await supabase.storage.from("northstar-references").remove(uploadedPaths);
+      if (cleanupError) notice("Character save failed and some temporary reference uploads may need cleanup: " + cleanupError.message, true);
+      else notice(e.message || "Character save failed.", true);
+    } else {
+      notice(e.message || "Character save failed.", true);
+    }
   } finally { button.disabled = false; }
 };
 $("add-shot").onclick = async () => {
