@@ -50,6 +50,7 @@ async function agnesPoll(videoId: string, modelName: string) {
   const origin = new URL(getAgnesBase()).origin;
   const url = new URL("/agnesapi", origin);
   url.searchParams.set("video_id", videoId);
+  url.searchParams.set("model_name", modelName);
   const response = await fetch(url, {
     method: "GET",
     headers: { "Authorization": "Bearer " + env("AGNES_API_KEY"), "Accept": "application/json" },
@@ -98,6 +99,7 @@ Deno.serve(async (req: Request) => {
         generation_enabled: env("NORTHSTAR_AGNES_ENABLED") === "true",
         terms_reviewed: env("AGNES_TERMS_REVIEWED") === "true",
         commercial_use_confirmed: env("AGNES_COMMERCIAL_USE_ALLOWED") === "true",
+        zero_cost_confirmed: env("AGNES_ZERO_COST_CONFIRMED") === "true",
       };
       const ready = Object.values(checks).every(Boolean);
       return reply(200, {
