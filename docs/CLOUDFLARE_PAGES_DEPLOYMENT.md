@@ -15,7 +15,7 @@ This is a static PWA deployment guide. It does not deploy the Python/FFmpeg back
    - Build output directory: **cloudflare-pages**
 6. Save and deploy.
 
-A Cloudflare Pages project named `northstar-mediaos` has now been created in the connected account. Its reserved subdomain is `northstar-mediaos.pages.dev`, but there is no deployment yet, so that URL is not live. Connecting GitHub through the Cloudflare API returned an internal Git installation error (401), so the project was created in Direct Upload mode instead. The initial deployment still needs to be uploaded or the GitHub installation repaired and connected.
+A Cloudflare Pages project named `northstar-mediaos` has been created. Its reserved subdomain is `northstar-mediaos.pages.dev`, but no deployment exists yet, so that URL is not live. Connecting GitHub through the Cloudflare API returned an internal Git installation error (401). A later attempt to attach GitHub to the existing Direct Upload project was rejected by Cloudflare (source cannot be changed on a Direct Upload project). The project therefore needs to be recreated as a Git-integrated Pages project after the GitHub App is authorized, or deployed through the Direct Upload asset workflow.
 
 ## What the hosted PWA does
 
@@ -63,6 +63,10 @@ Only set the final three switches after reviewing the current Agnes account quot
 - Keyframe mode is disabled in the hosted Edge Function.
 - The app has not yet been browser-tested on the user's Android device or on Windows.
 - The Cloudflare Pages project exists, but no deployment has completed and the reserved subdomain is not yet live.
+
+## Automated source checks
+
+GitHub Actions workflow `Northstar hosted PWA checks` completed successfully for the hosted PWA branch and PR. It passed Node syntax checks for the browser JavaScript and verified the expected static assets and UI controls. This does not replace live-browser or device acceptance testing.
 
 ## First verification checklist
 
