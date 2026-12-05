@@ -45,12 +45,28 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <label>Project data (JSON)</label><textarea id="projectdata" spellcheck="false">{}</textarea>
 <button id="save">Save project</button><p class="muted">Project metadata is synced through your private account. Use export/restore for large local assets and finished MP4s.</p>
 </section>
+<section class="card"><h2>Characters & reference images</h2>
+<label>Character name</label><input id="character-name" maxlength="120" placeholder="e.g. Amina">
+<label>Character description / continuity notes</label><textarea id="character-profile" placeholder="Age range, face, hair, clothing, voice, mannerisms and details to preserve"></textarea>
+<label>Reference photos (up to 5 JPG, PNG or WebP files; max 10 MB each)</label><input id="character-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<button id="save-character">Save character and upload references</button>
+<div id="characters" class="muted">Select a project to manage its characters.</div>
+</section>
+<section class="card"><h2>Shot plan</h2>
+<label>Shot title</label><input id="shot-title" maxlength="160" placeholder="e.g. Opening wide shot">
+<label>Shot prompt</label><textarea id="shot-prompt" placeholder="Describe this shot, action, camera movement, lighting and continuity"></textarea>
+<label>Character for this shot</label><select id="shot-character"><option value="">No character linked</option></select>
+<button id="add-shot">Add shot to project</button>
+<div id="shots" class="muted">Select a project to plan shots.</div>
+</section>
 <section class="card"><h2>Generate a video clip</h2>
 <label>Prompt</label><textarea id="prompt" maxlength="10000" placeholder="Describe the scene, character, action, camera and lighting"></textarea>
 <div style="display:flex;gap:8px"><div style="flex:1"><label>Duration</label><select id="seconds"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></div>
 <div style="flex:1"><label>Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></div></div>
-<label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Reference images (URLs)</option></select>
-<label>Reference image URLs (one per line; max 5)</label><textarea id="references" placeholder="https://..."></textarea>
+<label>Planned shot</label><select id="generation-shot"><option value="">Standalone clip</option></select>
+<label>Character reference</label><select id="generation-character"><option value="">No character reference</option></select>
+<label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Selected character reference</option></select>
+<p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
 <button id="generate">Generate with Agnes Flash</button><p class="muted">External generation sends your prompt and references to Agnes. Check your account quota and current terms. A provider charge may apply if a free promotion does not cover your use. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
 </section>
 <section class="card"><h2>Generation jobs</h2><div id="jobs" class="muted">Select a project to view its jobs.</div></section>
