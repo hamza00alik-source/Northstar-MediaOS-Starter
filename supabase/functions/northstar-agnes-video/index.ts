@@ -162,10 +162,14 @@ Deno.serve(async (req: Request) => {
       const normalized = status === "success" || status === "finished" || status === "completed" ? "completed" :
         status === "failed" || status === "error" ? "failed" :
         status === "queued" ? "queued" : "processing";
+      const metadata = polled.metadata && typeof polled.metadata === "object"
+        ? polled.metadata as Record<string, unknown>
+        : {};
+      const resultUrl = polled.url ?? polled.video_url ?? metadata.url ?? polled.remixed_from_video_id ?? null;
       const result = {
         provider_status: status,
         progress: polled.progress ?? null,
-        url: polled.url ?? polled.video_url ?? null,
+        url: typeof resultUrl === "string" ? resultUrl : null,
       };
       const { error: updateError } = await supabase.from("generation_jobs").update({
         status: normalized,
