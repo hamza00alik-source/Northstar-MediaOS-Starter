@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
       const metadata = polled.metadata && typeof polled.metadata === "object"
         ? polled.metadata as Record<string, unknown>
         : {};
-      const resultUrl = polled.url ?? polled.video_url ?? metadata.url ?? polled.remixed_from_video_id ?? null;
+      const resultUrl = polled.url ?? polled.video_url ?? metadata.url ?? null;
       const result = {
         provider_status: status,
         progress: polled.progress ?? null,
