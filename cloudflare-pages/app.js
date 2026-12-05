@@ -93,6 +93,7 @@ function renderCharacters() {
     root.append(item);
   });
   if (selectedShot?.character_id) $("shot-character").value = selectedShot.character_id;
+  if (currentProject) renderShots();
 }
 async function loadShots() {
   if (!currentProject) return;
