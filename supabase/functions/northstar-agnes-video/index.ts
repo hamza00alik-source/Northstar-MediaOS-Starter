@@ -19,6 +19,7 @@ function assertAgnesEnabled() {
   if (!env("AGNES_API_KEY")) throw new Error("AGNES_NOT_CONFIGURED");
   if (env("NORTHSTAR_AGNES_ENABLED") !== "true") throw new Error("AGNES_DISABLED");
   if (env("AGNES_TERMS_REVIEWED") !== "true") throw new Error("AGNES_TERMS_NOT_REVIEWED");
+  if (env("AGNES_ZERO_COST_CONFIRMED") !== "true") throw new Error("AGNES_ZERO_COST_NOT_CONFIRMED");
   if (env("AGNES_COMMERCIAL_USE_ALLOWED") !== "true") throw new Error("AGNES_COMMERCIAL_USE_NOT_CONFIRMED");
 }
 
@@ -49,7 +50,6 @@ async function agnesPoll(videoId: string, modelName: string) {
   const origin = new URL(getAgnesBase()).origin;
   const url = new URL("/agnesapi", origin);
   url.searchParams.set("video_id", videoId);
-  url.searchParams.set("model_name", modelName);
   const response = await fetch(url, {
     method: "GET",
     headers: { "Authorization": "Bearer " + env("AGNES_API_KEY"), "Accept": "application/json" },
@@ -107,6 +107,57 @@ Deno.serve(async (req: Request) => {
           ? "Server settings are present. Provider quota and live generation are not verified."
           : "One or more private Agnes settings are missing. No generation request was sent.",
       });
+    }
+
+    // Read-only provider authentication probe. GET /models does not submit a generation task.
+    if (action === "test_connection") {
+      const configured = Boolean(env("AGNES_API_KEY"));
+      const checks = {
+        api_key_configured: configured,
+        generation_enabled: env("NORTHSTAR_AGNES_ENABLED") === "true",
+        terms_reviewed: env("AGNES_TERMS_REVIEWED") === "true",
+        zero_cost_confirmed: env("AGNES_ZERO_COST_CONFIRMED") === "true",
+        commercial_use_confirmed: env("AGNES_COMMERCIAL_USE_ALLOWED") === "true",
+      };
+      if (!configured) {
+        return reply(200, { ready: false, checks, provider_connection: "not_configured",
+          message: "No Agnes API key is configured. No provider request was sent." });
+      }
+      try {
+        const probe = await fetch(getAgnesBase() + "/models", {
+          method: "GET",
+          headers: { "Authorization": "Bearer " + env("AGNES_API_KEY"), "Accept": "application/json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (probe.status === 401 || probe.status === 403) {
+          await probe.body?.cancel();
+          return reply(200, { ready: false, checks, provider_connection: "invalid_credentials",
+            provider_http_status: probe.status,
+            message: "Agnes rejected the configured API key. No generation request was sent." });
+        }
+        if (!probe.ok) {
+          await probe.body?.cancel();
+          return reply(200, { ready: false, checks, provider_connection: "unverified",
+            provider_http_status: probe.status,
+            message: "Agnes did not provide a successful read-only model-list response. This does not prove the key is invalid; no generation request was sent." });
+        }
+        const catalog = await probe.json();
+        const entries = Array.isArray(catalog?.data) ? catalog.data :
+          Array.isArray(catalog?.models) ? catalog.models : [];
+        const ids = entries.map((entry: Record<string, unknown>) => String(entry.id ?? entry.name ?? ""));
+        const videoModelListed = ids.some((id: string) => /agnes-video-2\.5(-flash)?/i.test(id));
+        return reply(200, { ready: false, checks, provider_connection: "authenticated",
+          video_model_listed: videoModelListed,
+          message: videoModelListed
+            ? "Agnes accepted the API key and listed a video model. Free quota, terms, and real video generation are still unverified."
+            : "Agnes accepted the API key, but the expected video model was not confirmed in the returned model list. Free quota and generation remain unverified." });
+      } catch (error) {
+        return reply(200, { ready: false, checks, provider_connection: "unreachable",
+          message: error instanceof Error && error.name === "TimeoutError"
+            ? "Agnes read-only connection check timed out. No generation request was sent."
+            : "Agnes read-only connection check failed. No generation request was sent." });
+      }
     }
 
     if (action === "create") {
