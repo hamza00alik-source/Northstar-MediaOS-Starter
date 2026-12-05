@@ -188,13 +188,48 @@ async function loadJobs() {
       item.append(poll);
     }
     const url = job.result_data?.url;
-    if (url && typeof url === "string" && url.startsWith("https://")) {
-      const link = document.createElement("a");
-      link.href = url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "Open generated video";
-      item.append(link);
+    if (job.status === "completed" && url && typeof url === "string") {
+      const download = document.createElement("button");
+      download.textContent = "Download MP4";
+      download.onclick = async () => {
+        download.disabled = true;
+        download.textContent = "Preparing download…";
+        try {
+          const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError || !sessionData.session?.access_token) throw new Error("Please sign in again.");
+          const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + sessionData.session.access_token,
+              "apikey": SUPABASE_PUBLISHABLE_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ action: "download", job_id: job.id, confirm_external_generation: true })
+          });
+          if (!response.ok) {
+            let detail = "Download failed (" + response.status + ").";
+            try { detail = (await response.json()).error || detail; } catch {}
+            throw new Error(detail);
+          }
+          const blob = await response.blob();
+          if (!blob.size || (blob.type && !blob.type.includes("video/mp4"))) throw new Error("The provider did not return a valid MP4 file.");
+          const objectUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = objectUrl;
+          anchor.download = "northstar-" + job.id + ".mp4";
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+          notice("MP4 download started. The video is delivered to your device; Northstar does not save a permanent cloud copy.");
+        } catch (error) {
+          notice(error.message || "Video download failed.", true);
+        } finally {
+          download.disabled = false;
+          download.textContent = "Download MP4";
+        }
+      };
+      item.append(download);
     }
     root.append(item);
   });
