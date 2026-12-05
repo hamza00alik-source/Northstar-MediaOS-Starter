@@ -70,7 +70,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
 <button id="generate">Generate with Agnes Flash</button><p class="muted">External generation sends your prompt and references to Agnes. Check your account quota and current terms. A provider charge may apply if a free promotion does not cover your use. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
 </section>
-<section class="card"><h2>Generation jobs</h2><div id="jobs" class="muted">Select a project to view its jobs.</div></section>
+<section class="card"><h2>Generation jobs</h2><p class="muted">Select completed shots to assemble one MP4 locally in this browser. Assembly uses your device CPU and memory; clips are fetched temporarily and are not stored permanently in cloud storage.</p><div id="jobs" class="muted">Select a project to view its jobs.</div><button id="assemble-film" class="secondary" disabled>Assemble selected shots into MP4</button><p id="assembly-status" class="muted"></p></section>
 </div>
 </section>
 <footer>Northstar MediaOS · hosted preview · no publishing or training is automatic</footer>
