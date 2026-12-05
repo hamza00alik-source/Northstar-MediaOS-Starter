@@ -51,7 +51,9 @@ async function refreshAgnesStatus() {
   const root = $("agnes-status");
   const button = $("refresh-agnes-status");
   if (!root) return;
-  if (statusController) statusController.abort();
+  // Do not abort an in-flight check: startup auth events and a manual tap can overlap.
+  // A second invocation is ignored until the first request settles.
+  if (statusController) return;
   const controller = new AbortController();
   statusController = controller;
   if (button) { button.disabled = true; button.textContent = "Checking…"; }
@@ -418,9 +420,10 @@ $("signin").onclick = async () => {
     if (!email || !password) throw new Error("Enter your email and password.");
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
+    $("password").value = "";
     showWorkspace(data.user);
     await loadProjects();
-    notice("Securely signed in.");
+    notice("Signed in securely. Your private workspace is now unlocked.");
   } catch (error) {
     notice(error.message || "Sign-in failed.", true);
   } finally { button.disabled = false; }
@@ -436,10 +439,16 @@ $("reset-password").onclick = async () => {
 $("signout").onclick = async () => {
   const { error } = await supabase.auth.signOut();
   if (error) return notice(error.message, true);
+  currentUser = null;
   currentProject = null;
   projectsCache = [];
+  generationJobsCache = [];
+  charactersCache = [];
+  shotsCache = [];
+  selectedAssemblyJobs.clear();
+  $("password").value = "";
   showWorkspace(null);
-  notice("Signed out.");
+  notice("Signed out. Private workspace data cleared from this page.");
 };
 $("newproject").onclick = async () => {
   if (!currentUser) return;
@@ -629,17 +638,34 @@ $("generate").onclick = async () => {
 };
 
 supabase.auth.onAuthStateChange(async (_event, session) => {
-  showWorkspace(session?.user || null);
-  if (session?.user) {
-    refreshAgnesStatus();
-    try { await loadProjects(); } catch (error) { notice(error.message, true); }
+  const user = session?.user || null;
+  showWorkspace(user);
+  if (!user) {
+    currentProject = null;
+    projectsCache = [];
+    generationJobsCache = [];
+    charactersCache = [];
+    shotsCache = [];
+    selectedAssemblyJobs.clear();
+    $("projects").replaceChildren();
+    $("characters").textContent = "Sign in to view private characters.";
+    $("shots").textContent = "Sign in to view private shots.";
+    $("jobs").textContent = "Sign in to view private generation jobs.";
+    $("agnes-status").textContent = "Sign in to check private API configuration.";
+    $("agnes-status").dataset.ready = "unknown";
+    return;
   }
+  refreshAgnesStatus();
+  try { await loadProjects(); } catch (error) { notice(error.message, true); }
 });
 const { data: sessionData } = await supabase.auth.getSession();
 if (sessionData.session?.user) {
   showWorkspace(sessionData.session.user);
   refreshAgnesStatus();
   try { await loadProjects(); } catch (error) { notice(error.message, true); }
-} else showWorkspace(null);
+} else {
+  currentUser = null;
+  showWorkspace(null);
+}
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
