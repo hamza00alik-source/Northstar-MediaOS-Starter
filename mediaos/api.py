@@ -8,6 +8,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, VideoSceneTask, now_utc
+from mediaos.security import protect_public_deployment
 from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
@@ -29,6 +30,7 @@ from mediaos.cogvideox import CogVideoXBlocked, CogVideoXConfig, CogVideoXError,
 
 app = FastAPI(title="MediaOS", version="1.8.0",
               description="Independent AI media production control plane")
+app.middleware("http")(protect_public_deployment)
 store = Repository(os.getenv("MEDIAOS_DB_PATH", "mediaos.db"))
 
 
