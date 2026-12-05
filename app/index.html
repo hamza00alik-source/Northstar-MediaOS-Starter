@@ -12,7 +12,7 @@
 </style></head>
 <body><main class="shell">
 <header class="top"><div class="brand"><img src="./northstar.svg" alt=""><div><h1>NORTHSTAR</h1><small>Story & Character Studio · Preview v0.1</small></div></div>
-<div class="actions"><button id="newProject">New project</button><button id="export" class="primary">Export project</button><button id="import">Import</button><input id="fileInput" type="file" accept=".json,application/json" class="hidden"></div></header>
+<div class="actions"><button id="newProject">New project</button><button id="export" class="primary">Export project</button><button id="import">Import</button><button id="secureBackup" class="primary">Encrypted backup</button><input id="fileInput" type="file" accept=".json,application/json" class="hidden"></div></header>
 <section class="hero"><h2>Build stories that remember their characters.</h2><p>A portable production workspace for character bibles, scenes and shot continuity. Your project data stays in this browser until you export it.</p><div class="status" id="saveStatus">● Local workspace ready</div><div class="statrow"><div class="stat"><b id="charCount">0</b><span>Characters</span></div><div class="stat"><b id="sceneCount">0</b><span>Scenes</span></div><div class="stat"><b id="shotCount">0</b><span>Planned shots</span></div><div class="stat"><b id="duration">0m</b><span>Planned runtime</span></div></div></section>
 <nav class="tabs" aria-label="Studio sections"><button data-tab="overview" aria-selected="true">Overview</button><button data-tab="characters" aria-selected="false">Characters</button><button data-tab="scenes" aria-selected="false">Scenes & shots</button></nav>
 <section id="overview" class="tab grid"><article class="panel"><h3>Current project</h3><div class="field"><label>Project title</label><input id="projectTitle" placeholder="Untitled story"></div><div class="formrow"><div class="field"><label>Language</label><input id="projectLanguage" value="en"></div><div class="field"><label>Target duration (minutes)</label><input id="targetMinutes" type="number" min="1" value="10"></div></div><button id="saveProject" class="primary">Save project details</button></article><article class="panel"><h3>Continuity rules</h3><div class="field"><label>One rule per line</label><textarea id="rules" placeholder="Mira's face and eye colour remain consistent&#10;Costume changes must be recorded as story events"></textarea></div><button id="saveRules">Save continuity rules</button><div class="notice">This preview manages production records. It does not generate video yet. Provider calls and cloud uploads are not enabled.</div></article><article class="panel"><h3>Production workflow</h3><div class="list"><div class="item"><strong>01 · Character bible</strong><small>Define identity and approved visual references.</small></div><div class="item"><strong>02 · Story & scenes</strong><small>Break the screenplay into scenes and bounded shots.</small></div><div class="item"><strong>03 · Continuity review</strong><small>Check identity, costume, location and motion per shot.</small></div><div class="item"><strong>04 · Engine selection</strong><small>Choose only a model compatible with the device and rights policy.</small></div></div></article><article class="panel"><h3>Cross-device project transfer</h3><p class="muted">Export a JSON project on one device and import it on another. Automatic cloud sync is not implemented in this preview.</p><button id="export2">Download portable project</button></article></section>
@@ -72,4 +72,60 @@ persist();render();
  window.render=render=()=>{originalRender();document.querySelectorAll("#characterList .item").forEach(async card=>{const label=[...card.querySelectorAll("small")].find(x=>x.textContent.startsWith("Ref:"));if(!label)return;const id=label.textContent.slice(4).split(" ·")[0].trim();const a=await get(id);if(a&&!card.querySelector("img")){const img=document.createElement("img");img.src=URL.createObjectURL(a.blob);img.alt="Character reference";img.style.cssText="display:block;max-width:150px;max-height:150px;object-fit:contain;margin-top:8px;border-radius:8px";card.append(img);}});};
  render();
 })();
-</script></body></html>
+</script>
+<script>
+(()=> {
+ const backupButton=document.getElementById("secureBackup");
+ if(!backupButton)return;
+ const encoder=new TextEncoder(),decoder=new TextDecoder();
+ const bytesToB64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s)};
+ const b64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const readFile=file=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsArrayBuffer(file)});
+ const hash=async bytes=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const openAssetDB=()=>new Promise((ok,no)=>{const r=indexedDB.open("northstar-assets-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("images",{keyPath:"asset_id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+ const allAssets=async()=>{const db=await openAssetDB();return new Promise((ok,no)=>{const r=db.transaction("images").objectStore("images").getAll();r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>no(r.error)})};
+ const saveAssets=async assets=>{const db=await openAssetDB();await new Promise((ok,no)=>{const tx=db.transaction("images","readwrite"),os=tx.objectStore("images");for(const a of assets)os.put(a);tx.oncomplete=ok;tx.onerror=()=>no(tx.error)})};
+ async function derive(pass,salt){const material=await crypto.subtle.importKey("raw",encoder.encode(pass),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+ function askPass(label){const p=prompt(label);if(p===null)return null;if(p.length<12)throw Error("Use a passphrase of at least 12 characters.");return p}
+ backupButton.addEventListener("click",async()=>{
+  backupButton.disabled=true;
+  try{
+   const pass=askPass("Create a backup passphrase (at least 12 characters). Keep it safe; it cannot be recovered.");
+   if(pass===null)return;
+   const assets=await allAssets(),portable=[];
+   for(const a of assets){const raw=await a.blob.arrayBuffer();portable.push({asset_id:a.asset_id,file_name:a.file_name,mime_type:a.mime_type,sha256:a.sha256,data:bytesToB64(new Uint8Array(raw))})}
+   const payload=encoder.encode(JSON.stringify({format:"northstar-encrypted-project",version:1,created_at:new Date().toISOString(),project,assets:portable}));
+   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await derive(pass,salt);
+   const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,payload);
+   const envelope={format:"northstar-encrypted-backup",version:1,kdf:"PBKDF2-SHA256-310000",cipher:"AES-256-GCM",salt:bytesToB64(salt),iv:bytesToB64(iv),ciphertext:bytesToB64(new Uint8Array(ciphertext))};
+   const blob=new Blob([JSON.stringify(envelope)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+   a.href=url;a.download=(project.title.toLowerCase().replace(/[^a-z0-9]+/g,"-")||"northstar-project")+"-encrypted-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   document.getElementById("saveStatus").textContent="● Encrypted backup created · keep passphrase safe";
+  }catch(e){alert("Backup failed: "+e.message)}finally{backupButton.disabled=false}
+ });
+ const fileInput=document.getElementById("fileInput");
+ const originalImport=fileInput.onchange;
+ fileInput.onchange=async event=>{
+  const file=event.target.files[0];if(!file)return;
+  try{
+   const parsed=JSON.parse(await file.text());
+   if(parsed.format!=="northstar-encrypted-backup"){if(originalImport)await originalImport.call(fileInput,event);return}
+   if(parsed.version!==1||parsed.cipher!=="AES-256-GCM"||parsed.kdf!=="PBKDF2-SHA256-310000")throw Error("Unsupported encrypted backup format.");
+   const pass=askPass("Enter the backup passphrase. Wrong passphrases cannot decrypt this file.");
+   if(pass===null)return;
+   const key=await derive(pass,b64ToBytes(parsed.salt));
+   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(parsed.iv)},key,b64ToBytes(parsed.ciphertext));
+   const data=JSON.parse(decoder.decode(plain));
+   if(data.format!=="northstar-encrypted-project"||data.version!==1||data.project?.schema_version!==1||!Array.isArray(data.project.characters)||!Array.isArray(data.project.scenes)||!Array.isArray(data.project.shots)||!Array.isArray(data.assets))throw Error("Decrypted file is not a valid Northstar project.");
+   const restored=[];
+   for(const a of data.assets){const raw=b64ToBytes(a.data),digest=await hash(raw);if(digest!==a.sha256)throw Error("Reference image checksum mismatch: "+a.asset_id);restored.push({asset_id:a.asset_id,blob:new Blob([raw],{type:a.mime_type}),mime_type:a.mime_type,file_name:a.file_name,sha256:digest})}
+   if(!confirm("Restore this encrypted project and "+restored.length+" reference image(s), replacing the current project on this device?"))return;
+   await saveAssets(restored);project=data.project;persist();render();
+   document.getElementById("saveStatus").textContent="● Encrypted project restored and verified";
+   alert("Project restored. Reference image checksums verified.");
+  }catch(e){alert("Encrypted restore failed: "+(e.name==="OperationError"?"Wrong passphrase or damaged backup.":e.message))}
+  finally{fileInput.value=""}
+ };
+})();
+</script>
+</body></html>

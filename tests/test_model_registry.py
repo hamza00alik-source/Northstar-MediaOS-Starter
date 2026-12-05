@@ -9,12 +9,16 @@ from mediaos.model_registry import (
 )
 
 
-def test_registry_loads_and_all_candidates_are_disabled():
+def test_registry_keeps_unverified_generators_disabled():
     registry = load_registry()
     assert registry["schema_version"] == "1.0"
     assert len(registry["models"]) >= 8
-    assert all(not model["enabled"] for model in registry["models"])
-    assert all(not model["generation_allowed"] for model in registry["models"])
+    enabled = [model for model in registry["models"] if model["enabled"]]
+    assert enabled == []
+    assert all(not item["generation_allowed"] for item in registry["models"])
+    agnes = next(model for model in registry["models"] if model["id"] == "agnes-video-2-5-flash")
+    assert agnes["runtime_adapter"] == "mediaos.agnes_cloud_video"
+    assert agnes["runtime_status"] == "adapter_integrated_mock_tested_live_account_not_verified"
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
@@ -28,8 +32,8 @@ def test_model_lookup_returns_none_for_unknown_model():
     assert get_model("not-a-real-model") is None
 
 
-def test_disabled_model_cannot_run_even_with_confirmation():
-    model = get_model("cogvideox-2b")
+def test_other_disabled_model_cannot_run_even_with_confirmation():
+    model = get_model("wan2-2-ti2v-5b")
     with pytest.raises(ModelRegistryError, match="disabled"):
         assert_model_generation_allowed(model, confirm=True)
 

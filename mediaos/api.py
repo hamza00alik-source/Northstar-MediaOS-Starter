@@ -4,7 +4,7 @@ import tempfile
 import time
 from pathlib import Path
 from uuid import UUID
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, VideoSceneTask, now_utc
@@ -25,6 +25,7 @@ from mediaos.video_quality import inspect_video_file
 from mediaos.worker import TaskWorker
 from mediaos.production_worker import register_production_handlers
 from mediaos.recovery import build_recovery_report
+from mediaos.cogvideox import CogVideoXBlocked, CogVideoXConfig, CogVideoXError, generate_video
 
 app = FastAPI(title="MediaOS", version="1.8.0",
               description="Independent AI media production control plane")
@@ -71,6 +72,52 @@ class ProductionRunRequest(BaseModel):
     campaign_id: UUID | None = None
     duration_seconds: int = Field(default=25, ge=5, le=180)
     visual_style: str = Field(default="Premium documentary product cinematography, photorealistic, natural materials, credible geography, restrained color grading, soft directional light, high detail, no text, no logos, no watermark.", min_length=1, max_length=1000)
+
+
+class CogVideoXGenerateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=10000)
+    confirm_local_generation: bool = False
+    device: str = Field(default="auto", pattern="^(auto|cuda|cpu)$")
+    allow_download: bool = False
+    allow_slow_cpu: bool = False
+    seed: int = Field(default=42, ge=0, le=4294967295)
+    steps: int = Field(default=50, ge=1, le=100)
+
+
+@app.post("/local-models/cogvideox/generate")
+def generate_local_cogvideox(request: CogVideoXGenerateRequest, http_request: Request):
+    """Run the open CogVideoX checkpoint on loopback only; no hosted inference."""
+    if not http_request.client or http_request.client.host not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Local neural generation endpoint accepts loopback requests only")
+    if not request.confirm_local_generation:
+        raise HTTPException(status_code=409, detail="Explicit confirmation of local neural generation is required")
+    model = get_model("cogvideox-2b")
+    if not model:
+        raise HTTPException(status_code=503, detail="CogVideoX-2B is missing from the Northstar model registry")
+    try:
+        assert_model_generation_allowed(
+            model, confirm=True, territory="Pakistan",
+            publication=False, training=False,
+        )
+    except ModelRegistryError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    config = CogVideoXConfig(
+        output_dir=os.getenv("MEDIAOS_NEURAL_OUTPUT_DIR", "outputs/neural"),
+        device=request.device,
+        local_files_only=not request.allow_download,
+        allow_download=request.allow_download,
+        allow_slow_cpu=request.allow_slow_cpu,
+        seed=request.seed,
+        steps=request.steps,
+    )
+    try:
+        return generate_video(request.prompt, config=config)
+    except CogVideoXBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except CogVideoXError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/orchestration/runs", response_model=ProductionRun)
@@ -245,6 +292,12 @@ class SubmitVideoRequest(BaseModel):
     confirm_external_generation: bool = False
 
 
+class AgnesFlashSceneVideoRequest(BaseModel):
+    confirm_external_generation: bool = False
+    reference_images: list[str] = Field(default_factory=list, max_length=5)
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16|1:1|4:3|3:4|21:9)$")
+
+
 class NarratedVideoRequest(BaseModel):
     confirm_external_generation: bool = False
     segment_duration_seconds: int = Field(default=8, ge=5, le=12)
@@ -349,6 +402,69 @@ def submit_run_video(run_id: UUID, request: SubmitVideoRequest):
 
 
 
+@app.post("/orchestration/runs/{run_id}/submit-agnes-flash-video")
+def submit_run_agnes_flash_video(run_id: UUID, request: AgnesFlashSceneVideoRequest):
+    """Submit approved storyboard shots to hosted Agnes Flash and persist every video_id."""
+    run = store.get("runs", run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+    draft = store.get("drafts", run.story_draft_id)
+    if not draft or draft.status != ApprovalState.APPROVED:
+        raise HTTPException(status_code=409, detail="Approve the story draft before external video generation")
+    if run.stage not in {"visual_assets_required", "video_generation_partial", "video_generation_submitted"}:
+        raise HTTPException(status_code=409, detail=f"Run cannot submit video from stage: {run.stage}")
+    if not request.confirm_external_generation:
+        raise HTTPException(status_code=409, detail="Explicit confirmation of hosted Agnes video generation is required")
+    if run.video_workflow_mode not in {"scene_clips", "agnes_flash"} and (run.video_scenes or run.narrated_task_id):
+        raise HTTPException(status_code=409, detail="This run already uses a different video workflow. Create a new run to switch providers.")
+    client = AgnesCloudVideoClient()
+    try:
+        client.config.assert_allowed(confirm=True)
+    except AgnesCloudBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    _initialize_video_scenes(run, draft)
+    store.save("runs", run)
+    for scene in run.video_scenes:
+        if scene.provider_task_id or scene.status not in {"not_submitted", "submission_failed"}:
+            continue
+        try:
+            result = client.create_video(
+                scene.prompt,
+                seconds=scene.duration_seconds,
+                mode="reference" if request.reference_images else "text",
+                aspect_ratio=request.aspect_ratio,
+                images=request.reference_images,
+                confirm_external_generation=True,
+            )
+            scene.provider_task_id = result["video_id"]
+            scene.status = "submitted"
+            scene.error = ""
+        except (AgnesCloudBlocked, AgnesCloudServiceError, ValueError) as exc:
+            scene.status = "submission_failed"
+            scene.error = str(exc)[:500]
+            run.video_generation_status = "partially_submitted"
+            run.stage = "video_generation_partial"
+            run.video_workflow_mode = "agnes_flash"
+            run.blocker = f"Agnes Flash shot {scene.shot_number} submission failed. Existing job IDs are retained; no automatic duplicate submission was attempted."
+            store.save("runs", run)
+            raise HTTPException(status_code=502, detail=run.blocker) from exc
+        run.video_workflow_mode = "agnes_flash"
+        store.save("runs", run)
+    run.video_generation_status = "submitted"
+    run.stage = "video_generation_submitted"
+    run.blocker = "Agnes Flash shot jobs submitted. Poll the run to retrieve and assemble completed clips."
+    run.updated_at = now_utc()
+    store.save("runs", run)
+    return {
+        "run_id": str(run.id),
+        "provider": "agnes-video-2.5-flash",
+        "status": run.video_generation_status,
+        "submitted_count": sum(bool(scene.provider_task_id) for scene in run.video_scenes),
+        "scenes": [scene.model_dump(mode="json") for scene in run.video_scenes],
+        "note": "Each shot is an independent 4–12 second generation. The same approved reference images are supplied to every shot when provided. No publication or training is authorized.",
+    }
+
+
 @app.post("/orchestration/runs/{run_id}/submit-narrated-video")
 def submit_narrated_run_video(run_id: UUID, request: NarratedVideoRequest):
     """Submit the approved script as one Agnes manuscript task with TTS and subtitles."""
@@ -403,11 +519,20 @@ def poll_run_video(run_id: UUID):
         raise HTTPException(status_code=404, detail="Production run not found")
     if run.video_workflow_mode != "agnes_manuscript" and not run.video_scenes:
         raise HTTPException(status_code=409, detail="No Agnes video tasks have been submitted for this run")
-    client = AgnesVideoClient()
-    try:
-        client.config.assert_allowed()
-    except AgnesBlocked as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    cloud_mode = run.video_workflow_mode == "agnes_flash"
+    if cloud_mode:
+        cloud_client = AgnesCloudVideoClient()
+        try:
+            cloud_client.config.assert_allowed(confirm=True)
+        except AgnesCloudBlocked as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        client = None
+    else:
+        client = AgnesVideoClient()
+        try:
+            client.config.assert_allowed()
+        except AgnesBlocked as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     output_dir = Path(os.getenv("MEDIAOS_VIDEO_DIR", "mediaos_videos")).expanduser().resolve()
     if run.video_workflow_mode == "agnes_manuscript":
@@ -482,23 +607,52 @@ def poll_run_video(run_id: UUID):
         if not scene.provider_task_id or scene.status in {"downloaded", "failed"}:
             continue
         try:
-            state = client.get_task(scene.provider_task_id)
-            status = str(state.get("status", "")).lower()
-            if status == "completed":
-                data = client.download_video(scene.provider_task_id)
-                clip_path = _save_video_clip(data, output_dir, run.id, scene.shot_number)
-                scene.local_video_path = str(clip_path)
-                scene.status = "downloaded"
-                scene.error = ""
-            elif status == "failed":
-                scene.status = "failed"
-                scene.error = str(state.get("error") or state.get("current_message") or "Agnes task failed")[:500]
-            elif status in {"pending", "queued", "running"}:
-                scene.status = status
+            if cloud_mode:
+                state = cloud_client.get_video(scene.provider_task_id, confirm_external_generation=True)
+                status = str(state.get("status", "")).lower()
+                if status == "completed":
+                    result_url = state.get("url")
+                    if not result_url:
+                        raise AgnesCloudServiceError("Agnes marked the shot completed but returned no result URL.")
+                    data = cloud_client.download_video(result_url)
+                elif status == "failed":
+                    scene.status = "failed"
+                    scene.error = str(state.get("error") or "Agnes Flash shot failed")[:500]
+                    store.save("runs", run)
+                    continue
+                elif status in {"pending", "queued", "running", "in_progress", "processing"}:
+                    scene.status = "running" if status == "in_progress" else status
+                    store.save("runs", run)
+                    continue
+                else:
+                    scene.status = "unknown_status"
+                    scene.error = f"Unrecognized Agnes Flash status: {status or 'missing'}"
+                    store.save("runs", run)
+                    continue
             else:
-                scene.status = "unknown_status"
-                scene.error = f"Unrecognized Agnes task status: {status or 'missing'}"
-        except (AgnesBlocked, AgnesServiceError, ValueError) as exc:
+                state = client.get_task(scene.provider_task_id)
+                status = str(state.get("status", "")).lower()
+                if status == "completed":
+                    data = client.download_video(scene.provider_task_id)
+                elif status == "failed":
+                    scene.status = "failed"
+                    scene.error = str(state.get("error") or state.get("current_message") or "Agnes task failed")[:500]
+                    store.save("runs", run)
+                    continue
+                elif status in {"pending", "queued", "running"}:
+                    scene.status = status
+                    store.save("runs", run)
+                    continue
+                else:
+                    scene.status = "unknown_status"
+                    scene.error = f"Unrecognized Agnes task status: {status or 'missing'}"
+                    store.save("runs", run)
+                    continue
+            clip_path = _save_video_clip(data, output_dir, run.id, scene.shot_number)
+            scene.local_video_path = str(clip_path)
+            scene.status = "downloaded"
+            scene.error = ""
+        except (AgnesBlocked, AgnesServiceError, ValueError, AgnesCloudBlocked, AgnesCloudServiceError) as exc:
             scene.error = str(exc)[:500]
             # Keep the scene resumable: a later poll can retry status/download retrieval.
             scene.status = "download_pending" if scene.status == "download_pending" else "submitted"
@@ -654,8 +808,11 @@ def start_run_video_worker(run_id: UUID, background_tasks: BackgroundTasks, requ
     if run.video_generation_status == "completed":
         return {"run_id": str(run.id), "status": "completed", "note": "Video is already assembled."}
     try:
-        AgnesVideoClient().config.assert_allowed()
-    except AgnesBlocked as exc:
+        if run.video_workflow_mode == "agnes_flash":
+            AgnesCloudVideoClient().config.assert_allowed(confirm=True)
+        else:
+            AgnesVideoClient().config.assert_allowed()
+    except (AgnesBlocked, AgnesCloudBlocked) as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     background_tasks.add_task(
         _poll_video_worker, run.id, request.max_wait_seconds, request.poll_interval_seconds
@@ -1221,3 +1378,58 @@ from mediaos.business import build_business_router
 # The dependency resolves the current repository at request time (also allowing
 # isolated test databases); no external service or payment provider is called.
 app.include_router(build_business_router(lambda: store))
+
+
+# Optional hosted Agnes Video 2.5 Flash provider. The API key is read only by
+# the backend process; callers cannot supply credentials in request payloads.
+from mediaos.agnes_cloud_video import (
+    AgnesCloudBlocked, AgnesCloudServiceError, AgnesCloudVideoClient,
+)
+
+
+class AgnesCloudVideoRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=10000)
+    seconds: int = Field(default=5, ge=4, le=12)
+    mode: str = Field(default="text", pattern="^(text|reference|keyframe)$")
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16|1:1|4:3|3:4|21:9)$")
+    reference_images: list[str] = Field(default_factory=list, max_length=5)
+    first_frame_url: str | None = Field(default=None, max_length=8192)
+    last_frame_url: str | None = Field(default=None, max_length=8192)
+    confirm_external_generation: bool = False
+
+
+@app.post("/providers/agnes/video")
+def create_agnes_cloud_video(request: AgnesCloudVideoRequest):
+    """Submit one explicit, user-confirmed hosted Agnes Video 2.5 Flash job."""
+    client = AgnesCloudVideoClient()
+    try:
+        return client.create_video(
+            request.prompt,
+            seconds=request.seconds,
+            mode=request.mode,
+            aspect_ratio=request.aspect_ratio,
+            images=request.reference_images,
+            first_frame=request.first_frame_url,
+            last_frame=request.last_frame_url,
+            confirm_external_generation=request.confirm_external_generation,
+        )
+    except AgnesCloudBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AgnesCloudServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/providers/agnes/video/{video_id}")
+def get_agnes_cloud_video(video_id: str, confirm_external_generation: bool = False):
+    """Read one previously submitted Agnes job; never starts a new generation."""
+    client = AgnesCloudVideoClient()
+    try:
+        return client.get_video(video_id, confirm_external_generation=confirm_external_generation)
+    except AgnesCloudBlocked as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AgnesCloudServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
