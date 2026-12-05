@@ -715,6 +715,7 @@ async function handleAuthSession(session) {
     else showWorkspace(null);
     return;
   }
+  if (currentUser && currentUser.id !== user.id) clearPrivateWorkspace();
   showWorkspace(user);
   if (loadedUserId === user.id) return;
   if (workspaceLoadFor === user.id && workspaceLoadPromise) return workspaceLoadPromise;
@@ -729,7 +730,7 @@ async function handleAuthSession(session) {
       }
     } catch (error) {
       if (authGeneration === generation) notice(error.message || "Workspace could not be loaded.", true);
-      loadedUserId = null;
+      if (authGeneration === generation) loadedUserId = null;
     }
   })();
   workspaceLoadPromise = task;
