@@ -7,6 +7,9 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let currentProject = null;
 let projectsCache = [];
+let charactersCache = [];
+let shotsCache = [];
+let selectedShot = null;
 
 function notice(message, error = false) {
   const node = $("notice");
@@ -28,6 +31,9 @@ async function loadProjects() {
   if (error) throw error;
   projectsCache = data || [];
   renderProjects();
+  if (currentProject) {
+    await Promise.all([loadCharacters(), loadShots()]);
+  }
 }
 function renderProjects() {
   const root = $("projects");
@@ -47,7 +53,94 @@ function selectProject(project) {
   $("description").value = project.description || "";
   $("projectdata").value = JSON.stringify(project.project_data || {}, null, 2);
   renderProjects();
-  loadJobs().catch((error) => notice(error.message, true));
+  Promise.all([loadJobs(), loadCharacters(), loadShots()]).catch((error) => notice(error.message, true));
+}
+async function loadCharacters() {
+  if (!currentProject) return;
+  const { data, error } = await supabase.from("characters")
+    .select("id,name,profile,reference_asset_path,reference_asset_paths")
+    .eq("project_id", currentProject.id).order("created_at", { ascending: true });
+  if (error) throw error;
+  charactersCache = data || [];
+  renderCharacters();
+}
+function renderCharacters() {
+  const root = $("characters");
+  root.replaceChildren();
+  const shotSelect = $("shot-character");
+  const generationSelect = $("generation-character");
+  shotSelect.replaceChildren(new Option("No character linked", ""));
+  generationSelect.replaceChildren(new Option("No character reference", ""));
+  if (!charactersCache.length) root.textContent = "No characters yet. Add one above.";
+  charactersCache.forEach((character) => {
+    const option = new Option(character.name, character.id);
+    shotSelect.add(option.cloneNode(true));
+    generationSelect.add(option.cloneNode(true));
+    const item = document.createElement("div");
+    item.className = "item";
+    const title = document.createElement("strong");
+    title.textContent = character.name;
+    item.append(title);
+    const detail = document.createElement("p");
+    detail.className = "muted";
+    detail.textContent = character.profile?.description || "No continuity notes";
+    item.append(detail);
+    const count = (character.reference_asset_paths || (character.reference_asset_path ? [character.reference_asset_path] : [])).length;
+    const refs = document.createElement("p");
+    refs.className = "muted";
+    refs.textContent = count + " private reference image(s)";
+    item.append(refs);
+    root.append(item);
+  });
+  if (selectedShot?.character_id) $("shot-character").value = selectedShot.character_id;
+}
+async function loadShots() {
+  if (!currentProject) return;
+  const { data, error } = await supabase.from("shots")
+    .select("id,shot_order,prompt,shot_data,character_id")
+    .eq("project_id", currentProject.id).order("shot_order", { ascending: true });
+  if (error) throw error;
+  shotsCache = data || [];
+  renderShots();
+}
+function renderShots() {
+  const root = $("shots");
+  const select = $("generation-shot");
+  root.replaceChildren();
+  select.replaceChildren(new Option("Standalone clip", ""));
+  if (!shotsCache.length) root.textContent = "No shots planned yet.";
+  shotsCache.forEach((shot) => {
+    const character = charactersCache.find((c) => c.id === shot.character_id);
+    const option = new Option((shot.shot_order + 1) + ". " + (shot.shot_data?.title || "Shot"), shot.id);
+    select.add(option);
+    const item = document.createElement("div");
+    item.className = "item";
+    const title = document.createElement("strong");
+    title.textContent = (shot.shot_order + 1) + ". " + (shot.shot_data?.title || "Shot");
+    item.append(title);
+    const prompt = document.createElement("p");
+    prompt.className = "muted";
+    prompt.textContent = shot.prompt;
+    item.append(prompt);
+    if (character) {
+      const link = document.createElement("p");
+      link.className = "muted";
+      link.textContent = "Character: " + character.name;
+      item.append(link);
+    }
+    const use = document.createElement("button");
+    use.className = "secondary";
+    use.textContent = "Use this shot";
+    use.onclick = () => {
+      selectedShot = shot;
+      $("generation-shot").value = shot.id;
+      $("prompt").value = shot.prompt;
+      if (shot.character_id) $("generation-character").value = shot.character_id;
+      notice("Shot loaded into the generation panel.");
+    };
+    item.append(use);
+    root.append(item);
+  });
 }
 async function loadJobs() {
   if (!currentProject) { $("jobs").textContent = "Select a project to view its jobs."; return; }
@@ -161,17 +254,90 @@ $("save").onclick = async () => {
   await loadProjects();
   notice("Project saved and synced.");
 };
+$("save-character").onclick = async () => {
+  if (!currentProject || !currentUser) return notice("Create or select a project first.", true);
+  const name = $("character-name").value.trim();
+  const description = $("character-profile").value.trim();
+  const files = Array.from($("character-files").files || []);
+  if (!name) return notice("Enter a character name.", true);
+  if (files.length > 5) return notice("Choose no more than five reference images.", true);
+  const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
+  if (files.some((file) => !allowed.has(file.type) || file.size > 10 * 1024 * 1024)) {
+    return notice("Use JPG, PNG or WebP images no larger than 10 MB each.", true);
+  }
+  const button = $("save-character");
+  button.disabled = true;
+  try {
+    const paths = [];
+    for (const file of files) {
+      const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+      const path = currentUser.id + "/" + currentProject.id + "/" + crypto.randomUUID() + "." + ext;
+      const { error: uploadError } = await supabase.storage.from("northstar-references").upload(path, file, {
+        contentType: file.type, upsert: false
+      });
+      if (uploadError) throw uploadError;
+      paths.push(path);
+    }
+    const { error } = await supabase.from("characters").insert({
+      owner_id: currentUser.id,
+      project_id: currentProject.id,
+      name,
+      profile: { description },
+      reference_asset_paths: paths
+    });
+    if (error) throw error;
+    $("character-name").value = "";
+    $("character-profile").value = "";
+    $("character-files").value = "";
+    await loadCharacters();
+    await loadShots();
+    notice("Character saved with " + paths.length + " private reference image(s).");
+  } catch (e) {
+    notice(e.message || "Character save failed.", true);
+  } finally { button.disabled = false; }
+};
+$("add-shot").onclick = async () => {
+  if (!currentProject || !currentUser) return notice("Create or select a project first.", true);
+  const title = $("shot-title").value.trim();
+  const prompt = $("shot-prompt").value.trim();
+  if (!title || !prompt) return notice("Enter both a shot title and shot prompt.", true);
+  const characterId = $("shot-character").value || null;
+  const order = shotsCache.length ? Math.max(...shotsCache.map((shot) => shot.shot_order)) + 1 : 0;
+  const { error } = await supabase.from("shots").insert({
+    owner_id: currentUser.id,
+    project_id: currentProject.id,
+    character_id: characterId,
+    shot_order: order,
+    prompt,
+    shot_data: { title }
+  });
+  if (error) return notice(error.message, true);
+  $("shot-title").value = "";
+  $("shot-prompt").value = "";
+  await loadShots();
+  notice("Shot added to the project plan.");
+};
 $("generate").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
-  const prompt = $("prompt").value.trim();
-  if (!prompt) return notice("Enter a video prompt first.", true);
+  const shotId = $("generation-shot").value || null;
+  const shot = shotsCache.find((item) => item.id === shotId);
+  const prompt = $("prompt").value.trim() || shot?.prompt || "";
+  if (!prompt) return notice("Enter a video prompt or select a planned shot.", true);
   const mode = $("mode").value;
-  const images = $("references").value.split("\n").map((s) => s.trim()).filter(Boolean);
-  if (mode === "reference" && images.length === 0) return notice("Add at least one public HTTPS reference image URL.", true);
-  if (images.length > 5 || images.some((url) => !url.startsWith("https://"))) return notice("Use no more than five HTTPS image URLs.", true);
+  const characterId = $("generation-character").value;
+  const character = charactersCache.find((item) => item.id === characterId);
+  const referencePaths = character
+    ? (character.reference_asset_paths || (character.reference_asset_path ? [character.reference_asset_path] : []))
+    : [];
+  if (mode === "reference" && referencePaths.length === 0) {
+    return notice("Choose a character that has private reference images uploaded.", true);
+  }
+  if (mode === "text" && referencePaths.length) {
+    // Text-only mode intentionally does not send the selected reference images.
+  }
   const seconds = Number($("seconds").value);
   const ratio = $("ratio").value;
-  const accepted = window.confirm("This sends your prompt and optional reference images to Agnes Video 2.5 Flash. The free promotion or quota may not apply; your account may be charged. Continue?");
+  const accepted = window.confirm("This sends your prompt and selected private character references to Agnes Video 2.5 Flash. A temporary signed image link is created for provider access. The free promotion or quota may not apply; your account may be charged. Continue?");
   if (!accepted) return;
   const button = $("generate");
   button.disabled = true;
@@ -179,15 +345,15 @@ $("generate").onclick = async () => {
     const { data, error } = await supabase.functions.invoke("northstar-agnes-video", {
       body: {
         action: "create", confirm_external_generation: true,
-        project_id: currentProject.id, prompt, seconds, mode,
-        aspect_ratio: ratio, images
+        project_id: currentProject.id, shot_id: shotId, prompt, seconds, mode,
+        aspect_ratio: ratio, reference_paths: mode === "reference" ? referencePaths.slice(0, 5) : []
       }
     });
     if (error) throw error;
     notice("Generation submitted. Job ID: " + data.job_id);
     await loadJobs();
   } catch (e) {
-    notice(e.message + " — if Agnes is not configured, the project owner must add its key and confirm the current terms in Supabase Function Secrets.", true);
+    notice(e.message + " — generation remains disabled until the owner configures Agnes secrets and reviews the provider terms.", true);
   } finally { button.disabled = false; }
 };
 
