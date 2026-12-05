@@ -5,7 +5,7 @@ echo "Northstar Android setup (experimental)"
 echo "This installs the control-plane backend only. It does NOT install a neural video model."
 pkg update -y
 pkg upgrade -y
-pkg install -y git python ffmpeg clang make pkg-config libjpeg-turbo zlib
+pkg install -y git python ffmpeg clang make pkg-config rust libjpeg-turbo zlib
 
 if [ ! -d "$HOME/Northstar-MediaOS-Starter/.git" ]; then
   git clone --branch feature/longform-timeline-compiler --single-branch https://github.com/hamza00alik-source/Northstar-MediaOS-Starter.git "$HOME/Northstar-MediaOS-Starter"
