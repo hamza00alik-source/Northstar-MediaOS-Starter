@@ -12,6 +12,11 @@ let generationJobsCache = [];
 let charactersCache = [];
 let shotsCache = [];
 let selectedShot = null;
+let loadedUserId = null;
+let workspaceLoadFor = null;
+let workspaceLoadPromise = null;
+let authGeneration = 0;
+let projectSelectionGeneration = 0;
 
 function notice(message, error = false) {
   const node = $("notice");
@@ -101,14 +106,33 @@ function showWorkspace(user) {
   $("account").textContent = user ? "Signed in as " + user.email : "";
 }
 async function loadProjects() {
+  const userId = currentUser?.id;
+  if (!userId) return;
   const { data, error } = await supabase.from("projects")
     .select("id,title,description,project_data,updated_at")
     .order("updated_at", { ascending: false });
   if (error) throw error;
+  if (currentUser?.id !== userId) return;
   projectsCache = data || [];
+  if (currentProject && !projectsCache.some((project) => project.id === currentProject.id)) {
+    currentProject = null;
+    selectedShot = null;
+  }
   renderProjects();
+  // Restore a useful workspace automatically after sign-in or page refresh.
+  if (!currentProject && projectsCache.length) {
+    selectProject(projectsCache[0]);
+    return;
+  }
   if (currentProject) {
-    await Promise.all([loadCharacters(), loadShots()]);
+    await Promise.all([loadJobs(), loadCharacters(), loadShots()]);
+  } else {
+    generationJobsCache = [];
+    charactersCache = [];
+    shotsCache = [];
+    $("jobs").textContent = "Create or select a project to view its jobs.";
+    $("characters").textContent = "Create or select a project to manage characters.";
+    $("shots").textContent = "Create or select a project to plan shots.";
   }
 }
 function renderProjects() {
@@ -124,22 +148,35 @@ function renderProjects() {
   });
 }
 function selectProject(project) {
+  if (!project || !currentUser) return;
+  projectSelectionGeneration += 1;
+  const selection = projectSelectionGeneration;
   selectedAssemblyJobs.clear();
+  selectedShot = null;
+  charactersCache = [];
+  shotsCache = [];
+  generationJobsCache = [];
   $("assembly-status").textContent = "";
   $("assemble-film").disabled = true;
+  $("characters").textContent = "Loading characters…";
+  $("shots").textContent = "Loading shot plan…";
+  $("jobs").textContent = "Loading generation jobs…";
   currentProject = project;
   $("title").value = project.title;
   $("description").value = project.description || "";
   $("projectdata").value = JSON.stringify(project.project_data || {}, null, 2);
   renderProjects();
-  Promise.all([loadJobs(), loadCharacters(), loadShots()]).catch((error) => notice(error.message, true));
+  Promise.all([loadJobs(), loadCharacters(), loadShots()])
+    .catch((error) => { if (selection === projectSelectionGeneration) notice(error.message, true); });
 }
 async function loadCharacters() {
-  if (!currentProject) return;
+  const projectId = currentProject?.id;
+  if (!projectId) return;
   const { data, error } = await supabase.from("characters")
     .select("id,name,profile,reference_asset_path,reference_asset_paths")
-    .eq("project_id", currentProject.id).order("created_at", { ascending: true });
+    .eq("project_id", projectId).order("created_at", { ascending: true });
   if (error) throw error;
+  if (currentProject?.id !== projectId) return;
   charactersCache = data || [];
   renderCharacters();
 }
@@ -175,11 +212,13 @@ function renderCharacters() {
   if (currentProject) renderShots();
 }
 async function loadShots() {
-  if (!currentProject) return;
+  const projectId = currentProject?.id;
+  if (!projectId) return;
   const { data, error } = await supabase.from("shots")
     .select("id,shot_order,prompt,shot_data,character_id")
-    .eq("project_id", currentProject.id).order("shot_order", { ascending: true });
+    .eq("project_id", projectId).order("shot_order", { ascending: true });
   if (error) throw error;
+  if (currentProject?.id !== projectId) return;
   shotsCache = data || [];
   renderShots();
 }
@@ -223,12 +262,14 @@ function renderShots() {
   });
 }
 async function loadJobs() {
-  if (!currentProject) { $("jobs").textContent = "Select a project to view its jobs."; return; }
+  const projectId = currentProject?.id;
+  if (!projectId) { $("jobs").textContent = "Select a project to view its jobs."; return; }
   const { data, error } = await supabase.from("generation_jobs")
     .select("id,model,status,created_at,result_data,error_code,shot_id")
-    .eq("project_id", currentProject.id)
+    .eq("project_id", projectId)
     .order("created_at", { ascending: false }).limit(30);
   if (error) throw error;
+  if (currentProject?.id !== projectId) return;
   generationJobsCache = data || [];
   const availableIds = new Set(generationJobsCache.filter((job) => job.status === "completed" && typeof job.result_data?.url === "string").map((job) => job.id));
   for (const id of selectedAssemblyJobs) if (!availableIds.has(id)) selectedAssemblyJobs.delete(id);
@@ -421,9 +462,8 @@ $("signin").onclick = async () => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
     $("password").value = "";
-    showWorkspace(data.user);
-    await loadProjects();
-    notice("Signed in securely. Your private workspace is now unlocked.");
+    await handleAuthSession(data.session);
+    notice("Signed in. Your private workspace is unlocked.");
   } catch (error) {
     notice(error.message || "Sign-in failed.", true);
   } finally { button.disabled = false; }
@@ -437,18 +477,16 @@ $("reset-password").onclick = async () => {
   notice("If the address belongs to an account, a password-reset email has been sent.");
 };
 $("signout").onclick = async () => {
-  const { error } = await supabase.auth.signOut();
-  if (error) return notice(error.message, true);
-  currentUser = null;
-  currentProject = null;
-  projectsCache = [];
-  generationJobsCache = [];
-  charactersCache = [];
-  shotsCache = [];
-  selectedAssemblyJobs.clear();
-  $("password").value = "";
-  showWorkspace(null);
-  notice("Signed out. Private workspace data cleared from this page.");
+  const button = $("signout");
+  button.disabled = true;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    clearPrivateWorkspace();
+    notice("Signed out. Private workspace data cleared from this page.");
+  } catch (error) {
+    notice(error.message || "Sign-out failed.", true);
+  } finally { button.disabled = false; }
 };
 $("newproject").onclick = async () => {
   if (!currentUser) return;
@@ -548,7 +586,7 @@ $("generate-all-shots").onclick = async () => {
   const ready = shotsCache.filter((shot) => (shot.prompt || "").trim().length > 0);
   if (!ready.length) return notice("No planned shots have prompts.", true);
   const accepted = window.confirm(
-    "Submit " + ready.length + " separate video generations to Agnes Video 2.5 Flash? Each shot is a separate provider task and may consume quota or incur charges. No final long-form MP4 will be assembled by this hosted preview."
+    "Submit " + ready.length + " separate video generations to Agnes Video 2.5 Flash? Each shot is a separate provider task and may consume quota or incur charges. Compatible completed clips can later be assembled locally on this device."
   );
   if (!accepted) return;
   const button = $("generate-all-shots");
@@ -637,35 +675,83 @@ $("generate").onclick = async () => {
   } finally { button.disabled = false; }
 };
 
-supabase.auth.onAuthStateChange(async (_event, session) => {
+function clearPrivateWorkspace() {
+  authGeneration += 1;
+  loadedUserId = null;
+  workspaceLoadFor = null;
+  workspaceLoadPromise = null;
+  projectSelectionGeneration += 1;
+  currentProject = null;
+  selectedShot = null;
+  projectsCache = [];
+  generationJobsCache = [];
+  charactersCache = [];
+  shotsCache = [];
+  selectedAssemblyJobs.clear();
+  $("password").value = "";
+  $("title").value = "";
+  $("description").value = "";
+  $("projectdata").value = "{}";
+  $("character-name").value = "";
+  $("character-profile").value = "";
+  $("character-files").value = "";
+  $("shot-title").value = "";
+  $("shot-prompt").value = "";
+  $("prompt").value = "";
+  $("projects").replaceChildren();
+  $("characters").textContent = "Sign in to view private characters.";
+  $("shots").textContent = "Sign in to view private shots.";
+  $("jobs").textContent = "Sign in to view private generation jobs.";
+  $("assembly-status").textContent = "";
+  $("assemble-film").disabled = true;
+  $("agnes-status").textContent = "Sign in to check private API configuration.";
+  $("agnes-status").dataset.ready = "unknown";
+  showWorkspace(null);
+}
+async function handleAuthSession(session) {
   const user = session?.user || null;
-  showWorkspace(user);
   if (!user) {
-    currentProject = null;
-    projectsCache = [];
-    generationJobsCache = [];
-    charactersCache = [];
-    shotsCache = [];
-    selectedAssemblyJobs.clear();
-    $("projects").replaceChildren();
-    $("characters").textContent = "Sign in to view private characters.";
-    $("shots").textContent = "Sign in to view private shots.";
-    $("jobs").textContent = "Sign in to view private generation jobs.";
-    $("agnes-status").textContent = "Sign in to check private API configuration.";
-    $("agnes-status").dataset.ready = "unknown";
+    if (currentUser || loadedUserId) clearPrivateWorkspace();
+    else showWorkspace(null);
     return;
   }
-  refreshAgnesStatus();
-  try { await loadProjects(); } catch (error) { notice(error.message, true); }
+  showWorkspace(user);
+  if (loadedUserId === user.id) return;
+  if (workspaceLoadFor === user.id && workspaceLoadPromise) return workspaceLoadPromise;
+  const generation = ++authGeneration;
+  workspaceLoadFor = user.id;
+  const task = (async () => {
+    try {
+      await loadProjects();
+      if (authGeneration === generation && currentUser?.id === user.id) {
+        loadedUserId = user.id;
+        refreshAgnesStatus();
+      }
+    } catch (error) {
+      if (authGeneration === generation) notice(error.message || "Workspace could not be loaded.", true);
+      loadedUserId = null;
+    }
+  })();
+  workspaceLoadPromise = task;
+  try { await task; }
+  finally {
+    if (workspaceLoadFor === user.id && workspaceLoadPromise === task) {
+      workspaceLoadFor = null;
+      workspaceLoadPromise = null;
+    }
+  }
+}
+// Supabase warns against awaiting Supabase work inside this callback: defer it
+// until after the auth lock has been released to avoid a session deadlock.
+supabase.auth.onAuthStateChange((_event, session) => {
+  queueMicrotask(() => { void handleAuthSession(session); });
 });
-const { data: sessionData } = await supabase.auth.getSession();
-if (sessionData.session?.user) {
-  showWorkspace(sessionData.session.user);
-  refreshAgnesStatus();
-  try { await loadProjects(); } catch (error) { notice(error.message, true); }
-} else {
-  currentUser = null;
+const { data: sessionData, error: initialSessionError } = await supabase.auth.getSession();
+if (initialSessionError) {
   showWorkspace(null);
+  notice("Could not restore your sign-in session. Please sign in again.", true);
+} else {
+  await handleAuthSession(sessionData.session);
 }
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
