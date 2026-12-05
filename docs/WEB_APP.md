@@ -54,3 +54,12 @@ The PWA manifest and service-worker endpoints are part of the app source. CI can
 ## Render deployment preview
 
 A Render Blueprint is included in `render.yaml` for a Singapore-region Docker web service with a 1 GB persistent disk mounted at `/data`. The Blueprint planning request was blocked by Render with `need_payment_info`; no web service, disk, or deployment was created. The plan uses a paid Starter service because the complete FFmpeg + persistent-video workflow cannot be hosted on a static-only free site. Do not approve or create paid resources until the user has reviewed the price and explicitly authorized the cost. The Agnes API key and operator credentials are manual private environment values and are not committed to the repository.
+
+
+## Hosted preview: direct MP4 delivery
+
+The Cloudflare Pages preview uses Supabase Auth and the `northstar-agnes-video` Edge Function. When a provider job is completed, the signed-in owner can request **Download MP4**. The Edge Function checks job ownership and completion, validates the provider URL against the HTTPS Agnes media-host allowlist, rejects redirects, checks the MP4 signature and streams the response to the browser as an attachment. The browser saves the MP4 locally; the hosted preview does not upload it to Supabase Storage or retain a permanent cloud video copy.
+
+This delivery path is a transient proxy, not a video archive. A download must be retried if the provider's temporary result URL expires or becomes unavailable. Large downloads are limited to 500 MB. The browser must remain open until the download completes. Project records and private character references remain in Supabase.
+
+The static hosted preview still does not perform server-side FFmpeg assembly of a multi-shot film. It can submit individual shot jobs and download each completed clip. Long-form stitching, final continuity review and a single assembled MP4 download require the separate FastAPI/FFmpeg backend or a future browser-side assembly implementation.
