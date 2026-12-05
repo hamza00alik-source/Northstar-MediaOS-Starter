@@ -31,24 +31,36 @@ function renderAgnesStatus(result) {
   if (!root) return;
   root.replaceChildren();
   const heading = document.createElement("strong");
-  heading.textContent = result.ready ? "Agnes API ready" : "Agnes API setup incomplete";
+  const connection = result.provider_connection || "not_tested";
+  heading.textContent = connection === "authenticated"
+    ? "Agnes API key accepted"
+    : connection === "invalid_credentials"
+      ? "Agnes rejected the API key"
+      : connection === "unreachable"
+        ? "Agnes connection unavailable"
+        : connection === "unverified"
+          ? "Agnes connection not verified"
+          : "Agnes API configuration";
   root.append(heading);
   const checks = [
     ["API key configured", result.checks?.api_key_configured],
+    ["Provider authentication", connection === "authenticated"],
+    ["Video model listed", result.video_model_listed],
     ["Generation enabled", result.checks?.generation_enabled],
     ["Provider terms reviewed", result.checks?.terms_reviewed],
+    ["Zero-cost use confirmed", result.checks?.zero_cost_confirmed],
     ["Commercial use confirmed", result.checks?.commercial_use_confirmed]
   ];
   const list = document.createElement("ul");
   checks.forEach(([label, ok]) => {
     const item = document.createElement("li");
-    item.textContent = label + ": " + (ok ? "Complete" : "Not configured");
+    item.textContent = label + ": " + (ok ? "Complete" : "Not verified");
     list.append(item);
   });
   root.append(list);
   const note = document.createElement("p");
   note.className = "muted";
-  note.textContent = result.message || "Readiness reflects server-side settings only; it does not verify remaining provider quota or guarantee generation.";
+  note.textContent = result.message || "This read-only check does not create a video, verify your free quota, or guarantee that a generation request will be free.";
   root.append(note);
   root.dataset.ready = result.ready ? "true" : "false";
 }
@@ -57,47 +69,45 @@ async function refreshAgnesStatus() {
   const root = $("agnes-status");
   const button = $("refresh-agnes-status");
   if (!root) return;
-  // Do not abort an in-flight check: startup auth events and a manual tap can overlap.
-  // A second invocation is ignored until the first request settles.
   if (statusController) return;
   const controller = new AbortController();
   statusController = controller;
-  if (button) { button.disabled = true; button.textContent = "Checking…"; }
-  root.textContent = "Refresh tapped. Checking private API configuration…";
+  if (button) { button.disabled = true; button.textContent = "Testing…"; }
+  root.textContent = "Testing Agnes API authentication with a read-only request. No video will be generated.";
   root.dataset.ready = "checking";
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     if (sessionError) throw new Error("Session check failed: " + sessionError.message);
     const token = sessionData.session?.access_token;
-    if (!token) throw new Error("You are signed out. Sign in again, then refresh.");
+    if (!token) throw new Error("You are signed out. Sign in again, then test the connection.");
     const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
       method: "POST", cache: "no-store", signal: controller.signal,
       headers: { "Authorization": "Bearer " + token, "apikey": SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ action: "status" })
+      body: JSON.stringify({ action: "test_connection" })
     });
     const raw = await response.text();
     let data;
     try { data = JSON.parse(raw); }
     catch { throw new Error("Server returned an unreadable response (HTTP " + response.status + ")."); }
     if (!response.ok) throw new Error((data.error || "HTTP " + response.status) + ".");
-    if (!data || typeof data.ready !== "boolean" || !data.checks) throw new Error("Server response format was unexpected.");
+    if (!data || !data.checks || typeof data.provider_connection !== "string") throw new Error("Server response format was unexpected.");
     renderAgnesStatus(data);
   } catch (error) {
     root.replaceChildren();
     const heading = document.createElement("strong");
-    heading.textContent = "Agnes status unavailable";
+    heading.textContent = "Agnes connection test unavailable";
     const detail = document.createElement("p");
     detail.className = "muted";
     detail.textContent = error.name === "AbortError"
-      ? "Request stopped or timed out after 12 seconds. Tap Refresh API status to try again."
-      : (error.message || "Could not reach the private status endpoint.");
+      ? "Request stopped or timed out after 15 seconds. Tap Test API connection to try again."
+      : (error.message || "Could not reach the private connection-test endpoint.");
     root.append(heading, detail);
     root.dataset.ready = "unknown";
   } finally {
     clearTimeout(timeout);
     if (statusController === controller) statusController = null;
-    if (button) { button.disabled = false; button.textContent = "Refresh API status"; }
+    if (button) { button.disabled = false; button.textContent = "Test API connection"; }
   }
 }
 function showWorkspace(user) {
