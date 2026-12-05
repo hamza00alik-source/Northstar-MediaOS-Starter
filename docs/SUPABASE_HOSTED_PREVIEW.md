@@ -21,13 +21,15 @@ The initial migration creates:
 - feedback
 - model_registry_snapshots
 
-RLS is enabled on every application table. Policies restrict each row to its owner and additionally verify project/shot/character/job relationships. A private Storage bucket named northstar-references accepts only JPEG, PNG, and WebP images up to 50 MB, with object paths beginning with the authenticated user's UUID. The free plan's total storage quota is much smaller than a production media archive; do not store finished MP4s here.
+RLS is enabled on every application table. Policies restrict each row to its owner and additionally verify project/shot/character/job relationships. A private Storage bucket named northstar-references accepts only JPEG, PNG, and WebP images up to 50 MB, with object paths beginning with the authenticated user's UUID. Character records can hold up to five reference image paths in the reference_asset_paths column; the hosted UI uploads up to five images per character, each limited to 10 MB. The free plan's total storage quota is much smaller than a production media archive; do not store finished MP4s here.
 
 ## Agnes Edge Function
 
 The deployed function supports POST actions:
 - create: creates a durable generation job, submits a 4–12 second 720P text-to-video or reference-to-video task to Agnes Flash, and saves the provider task ID.
 - poll: polls a job owned by the authenticated user and updates its status/result metadata.
+
+Reference-to-video requests now accept only private Storage object paths under the caller's own user/project folder. The function creates short-lived signed URLs (15 minutes) for Agnes and stores only the private object paths in the job request metadata. Arbitrary external image URLs are not accepted by this hosted function.
 
 Request example:
 ```json
@@ -71,6 +73,7 @@ Do not put these values in GitHub, browser code, project exports, or chat. The f
 - The hosted PWA source is connected to Supabase Auth, project metadata and this function, but the Pages site has not yet been deployed or browser-tested.
 - The hosted PWA includes email/password signup and sign-in UI, but the Supabase Auth email-confirmation and redirect settings have not yet been configured or tested.
 - No real Agnes job has been submitted or polled; the function returns a configuration error until the private key and explicit terms switches are added.
+- Hosted Studio now supports character records, up to five private reference images per character, and an ordered shot planner. A planned shot can be selected and submitted as one Agnes clip with an optional linked character reference.
 - This function stores job metadata only; it does not download MP4s or run FFmpeg.
 - Supabase Free Storage is for small reference assets, not long-form video archives.
 - The current Render Docker deployment remains blocked by payment information and has not been created.
