@@ -63,9 +63,9 @@ The hosted PWA can assemble two to five completed clips in the browser using FFm
 ## Verification status
 
 Verified through repository automation:
-- Browser JavaScript syntax checks pass.
+- Browser JavaScript syntax checks pass (latest hosted PWA check run #88).
 - Hosted HTML, referenced DOM IDs, auth callback contract, status endpoint contract and service-worker cache checks pass.
-- Cloudflare Pages deployment completed successfully for the current auth/project-loading changes (GitHub Actions deployment run #27).
+- Cloudflare Pages deployment completed successfully for the latest workspace/auth fixes (GitHub Actions deployment run #30).
 - Supabase RLS is enabled on all six application tables.
 - Private reference bucket and user-scoped storage policies exist.
 - Supabase security advisor currently reports the leaked-password protection warning. This feature is unavailable on the current Free plan; use a unique, long password.
