@@ -1,6 +1,6 @@
 # Northstar hosted preview — backend setup
 
-This document describes the Supabase backend currently provisioned for Northstar. The browser UI has not yet been wired to this backend, and no public app URL is claimed.
+This document describes the Supabase backend currently provisioned for Northstar. A separate static hosted PWA frontend now exists under `cloudflare-pages/` and is wired in source to Supabase Auth, project metadata and the Agnes Edge Function. It has not yet been deployed to Cloudflare or browser-tested, and no public app URL is claimed.
 
 ## Provisioned project
 
@@ -68,9 +68,9 @@ Do not put these values in GitHub, browser code, project exports, or chat. The f
 ## Current limits and release blockers
 
 - No Cloudflare Pages site or public Studio URL has been created.
-- The existing Northstar PWA dashboard is not yet connected to Supabase Auth, the database, or this function.
-- No user account/signup flow has been configured or tested.
-- No real Agnes job has been submitted or polled.
+- The hosted PWA source is connected to Supabase Auth, project metadata and this function, but the Pages site has not yet been deployed or browser-tested.
+- The hosted PWA includes email/password signup and sign-in UI, but the Supabase Auth email-confirmation and redirect settings have not yet been configured or tested.
+- No real Agnes job has been submitted or polled; the function returns a configuration error until the private key and explicit terms switches are added.
 - This function stores job metadata only; it does not download MP4s or run FFmpeg.
 - Supabase Free Storage is for small reference assets, not long-form video archives.
 - The current Render Docker deployment remains blocked by payment information and has not been created.
