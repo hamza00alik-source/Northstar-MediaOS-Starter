@@ -837,6 +837,20 @@ def download_run_video(run_id: UUID):
     return FileResponse(path, media_type="video/mp4", filename=f"northstar-{run_id}.mp4")
 
 
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    return FileResponse(Path(__file__).parent / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/service-worker.js", include_in_schema=False)
+def web_service_worker():
+    return FileResponse(
+        Path(__file__).parent / "static" / "service-worker.js",
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
+
+
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
