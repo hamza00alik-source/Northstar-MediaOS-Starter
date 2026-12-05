@@ -48,16 +48,48 @@ function renderAgnesStatus(result) {
 }
 async function refreshAgnesStatus() {
   const root = $("agnes-status");
+  const button = $("refresh-agnes-status");
   if (!root) return;
+  if (button) button.disabled = true;
   root.textContent = "Checking private API configuration…";
+  root.dataset.ready = "checking";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const { data, error } = await supabase.functions.invoke("northstar-agnes-video", { body: { action: "status" } });
-    if (error) throw error;
-    if (!data || typeof data.ready !== "boolean" || !data.checks) throw new Error("Unexpected status response.");
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw new Error("Could not read sign-in session: " + sessionError.message);
+    const token = sessionData.session?.access_token;
+    if (!token) throw new Error("Sign in again to check private Agnes settings.");
+    const response = await fetch(SUPABASE_URL + "/functions/v1/northstar-agnes-video", {
+      method: "POST",
+      cache: "no-store",
+      signal: controller.signal,
+      headers: {
+        "Authorization": "Bearer " + token,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({ action: "status" })
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error("Status endpoint returned non-JSON (HTTP " + response.status + ")."); }
+    if (!response.ok) throw new Error((data.error || "HTTP " + response.status) + " — status check failed.");
+    if (!data || typeof data.ready !== "boolean" || !data.checks) {
+      throw new Error("Unexpected status response from server.");
+    }
     renderAgnesStatus(data);
   } catch (error) {
-    root.textContent = "Status unavailable: " + (error.message || "Could not check server settings.");
+    const message = error.name === "AbortError"
+      ? "Status check timed out after 15 seconds. Check your connection and retry."
+      : (error.message || "Could not check server settings.");
+    root.textContent = "Status unavailable: " + message;
     root.dataset.ready = "unknown";
+  } finally {
+    clearTimeout(timeout);
+    if (button) button.disabled = false;
   }
 }
 function showWorkspace(user) {
