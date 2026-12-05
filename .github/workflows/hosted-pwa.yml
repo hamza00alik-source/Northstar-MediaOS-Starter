@@ -63,10 +63,13 @@ jobs:
           assert 'fetch(getAgnesBase() + "/models"' in edge, "Connection test must use a read-only model-list request"
           assert 'AGNES_ZERO_COST_CONFIRMED' in edge, "Generation must be locked until zero-cost use is confirmed"
           assert 'if (env("AGNES_ZERO_COST_CONFIRMED") !== "true")' in edge, "Generation must reject unconfirmed or paid use"
+          assert 'const ready = Object.values(checks).every(Boolean) && videoModelListed;' in edge, "Provider connection and all zero-cost gates must be required for readiness"
+          assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
+          assert '<button id="generate" disabled>' in html, "Generation must start disabled before provider checks"
           assert 'if (input.confirm_external_generation !== true)' in edge, "Video creation must require explicit consent"
           assert 'new URL("/agnesapi", origin)' in edge, "Agnes poll endpoint must use a normalized absolute URL"
           assert 'url.searchParams.set("model_name", modelName)' in edge, "Agnes Video 2.5 Flash polling must include model_name"
           worker = (root / "sw.js").read_text()
-          assert "/app.js?v=20261205-free-only-provider-check" in worker, "Service worker must cache the versioned app bundle"
+          assert "/app.js?v=20261205-free-only-provider-check2" in worker, "Service worker must cache the versioned app bundle"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
           PY
