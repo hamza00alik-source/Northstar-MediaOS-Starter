@@ -556,7 +556,7 @@ $("save-character").onclick = async () => {
       project_id: currentProject.id,
       name,
       profile: { description },
-      reference_asset_paths: paths
+      reference_asset_paths: uploadedPaths
     });
     if (error) throw error;
     characterCreated = true;
