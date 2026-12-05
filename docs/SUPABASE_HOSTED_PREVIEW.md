@@ -8,7 +8,7 @@ Last updated: 2026-12-05
 - App URL: https://northstar-mediaos.pages.dev
 - Frontend source: `cloudflare-pages/`
 - Backend: Supabase project `myqznpyissltfkbhinzr` (region `ap-south-1`)
-- Video API: Supabase Edge Function `northstar-agnes-video`, JWT verification enabled (deployed version 13 at last verification).
+- Video API: Supabase Edge Function `northstar-agnes-video`, JWT verification enabled (deployed version 14 after the read-only connection-test update).
 - Source branch: `feature/northstar-web-app`
 - Pull request #2 remains open and unmerged. The long-form foundation PR #1 also remains open and unmerged.
 
@@ -41,7 +41,8 @@ The hosted UI syncs project metadata, characters, shot plans and generation-job 
 ## Agnes integration
 
 The authenticated Edge Function supports:
-- `status`: read-only check of server-side configuration flags; it does not contact Agnes, verify API-key validity, or confirm available quota.
+- `status`: read-only check of server-side configuration flags; it does not contact Agnes or confirm available quota.
+- `test_connection`: read-only `GET /v1/models` probe that tests whether Agnes accepts the configured API key. It does not create a generation task and does not prove free quota or video generation availability.
 - `create`: creates and submits one provider generation, requiring explicit user confirmation.
 - `poll`: checks a submitted task and persists provider status, progress, error and result URL.
 - `download`: validates job ownership and the provider media URL, then streams an MP4 to the browser without saving a permanent Northstar copy.
@@ -51,10 +52,11 @@ Reference mode signs private Storage assets for short-lived provider access. The
 Required secrets and policy gates:
 - `AGNES_API_KEY`
 - `NORTHSTAR_AGNES_ENABLED=true`
-- `AGNES_TERMS_REVIEWED=true` only after current terms are reviewed
-- `AGNES_COMMERCIAL_USE_ALLOWED=true` only if the current terms permit the intended use
+- `AGNES_TERMS_REVIEWED=true` only after current provider terms and data handling are reviewed
+- `AGNES_ZERO_COST_CONFIRMED=true` only after the Agnes Platform account shows the selected Flash model is eligible for $0 use for this account; the promotion is limited-time and may change
+- `AGNES_COMMERCIAL_USE_ALLOWED=true` only if current terms permit the intended commercial use
 
-Never paste the API key into chat, browser code, or GitHub. Do not enable generation or submit a task until current price/quota, output rights, data retention and provider terms have been reviewed. The free promotion is not guaranteed.
+Never paste the API key into chat, browser code, or GitHub. Do not enable generation or submit a task until current price/quota, output rights, data retention and provider terms have been reviewed. Agnes currently documents the Video 2.5 Flash trial price as $0/second against a $0.025/second list price, but this is a limited-time offer and account eligibility can vary. The app therefore blocks generation unless the zero-cost condition is explicitly confirmed. See https://wiki.agnes-ai.com/en/docs/agnes-video-25-flash and https://wiki.agnes-ai.com/en/docs/pricing.
 
 ## Local MP4 assembly
 
@@ -64,7 +66,7 @@ The hosted PWA can assemble two to five completed clips in the browser using FFm
 
 Verified through repository automation:
 - Browser JavaScript syntax checks pass (latest hosted PWA check run #88).
-- Hosted HTML, referenced DOM IDs, auth callback contract, status endpoint contract and service-worker cache checks pass.
+- Hosted HTML, referenced DOM IDs, auth callback contract, status and read-only provider connection-test contracts and service-worker cache checks pass.
 - Cloudflare Pages deployment completed successfully for the latest workspace/auth fixes (GitHub Actions deployment run #30).
 - Supabase RLS is enabled on all six application tables.
 - Private reference bucket and user-scoped storage policies exist.
@@ -74,7 +76,7 @@ Not yet verified end-to-end:
 - Sign-in and password reset on the user's Android device.
 - Account invitation and email redirect behavior.
 - Real project/character/shot CRUD using an authenticated user.
-- Live Agnes API key validity, quota, terms approval and real video generation.
+- Live Agnes API key validity via the new read-only test, account-specific $0 eligibility, terms approval and real video generation.
 - Real MP4 download and local assembly on Android and Windows.
 
 A green CI run proves source-level checks only. It does not prove the live app works on a user's device or that Agnes can generate a video.
