@@ -159,7 +159,7 @@ Deno.serve(async (req: Request) => {
       let parsed: URL;
       try { parsed = new URL(rawUrl); } catch { return reply(422, { error: "INVALID_PROVIDER_URL" }); }
       const host = parsed.hostname.toLowerCase();
-      if (parsed.protocol !== "https:" || !host.endsWith(".agnes-ai.space") || parsed.username || parsed.password || (parsed.port && parsed.port !== "443") || !parsed.pathname.toLowerCase().endsWith(".mp4")) return reply(422, { error: "PROVIDER_URL_NOT_ALLOWED" });
+      if (parsed.protocol !== "https:" || !(host.endsWith(".agnes-ai.space") || host.endsWith(".agnes-ai.cn")) || parsed.username || parsed.password || (parsed.port && parsed.port !== "443") || !parsed.pathname.toLowerCase().endsWith(".mp4")) return reply(422, { error: "PROVIDER_URL_NOT_ALLOWED" });
       const upstream = await fetch(parsed.toString(), { headers: { Accept: "video/mp4" }, redirect: "manual" });
       if (!upstream.ok || !upstream.body) return reply(502, { error: "PROVIDER_DOWNLOAD_FAILED" });
       const ct = (upstream.headers.get("content-type") ?? "").toLowerCase();
