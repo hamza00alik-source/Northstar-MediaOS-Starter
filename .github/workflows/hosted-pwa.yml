@@ -59,9 +59,14 @@ jobs:
           assert 'const APP_ORIGIN = "https://northstar-mediaos.pages.dev";' in app, "Password reset must return to the canonical hosted app"
           edge = Path("supabase/functions/northstar-agnes-video/index.ts").read_text()
           assert 'if (action === "status")' in edge, "Missing read-only Agnes status action"
+          assert 'if (action === "test_connection")' in edge, "Missing read-only Agnes connection test"
+          assert 'fetch(getAgnesBase() + "/models"' in edge, "Connection test must use a read-only model-list request"
+          assert 'AGNES_ZERO_COST_CONFIRMED' in edge, "Generation must be locked until zero-cost use is confirmed"
+          assert 'if (env("AGNES_ZERO_COST_CONFIRMED") !== "true")' in edge, "Generation must reject unconfirmed or paid use"
           assert 'if (input.confirm_external_generation !== true)' in edge, "Video creation must require explicit consent"
           assert 'new URL("/agnesapi", origin)' in edge, "Agnes poll endpoint must use a normalized absolute URL"
+          assert 'url.searchParams.set("model_name", modelName)' in edge, "Agnes Video 2.5 Flash polling must include model_name"
           worker = (root / "sw.js").read_text()
-          assert "/app.js?v=20261205-workspace-error-handling" in worker, "Service worker must cache the versioned app bundle"
+          assert "/app.js?v=20261205-free-only-provider-check" in worker, "Service worker must cache the versioned app bundle"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
           PY
