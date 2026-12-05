@@ -229,14 +229,16 @@ Deno.serve(async (req: Request) => {
       assertAgnesEnabled();
       const polled = await agnesPoll(job.provider_job_id, "agnes-video-2.5-flash");
       const status = String(polled.status ?? "processing").toLowerCase();
-      const normalized = status === "success" || status === "finished" || status === "completed" ? "completed" :
-        status === "failed" || status === "error" ? "failed" :
-        status === "queued" ? "queued" : "processing";
       const metadata = polled.metadata && typeof polled.metadata === "object"
         ? polled.metadata as Record<string, unknown>
         : {};
       const resultUrl = polled.url ?? polled.video_url ?? metadata.url ?? null;
       const providerError = typeof polled.error === "string" ? polled.error.slice(0, 500) : null;
+      const providerCompleted = status === "success" || status === "finished" || status === "completed";
+      const missingResultUrl = providerCompleted && (typeof resultUrl !== "string" || !resultUrl);
+      const normalized = missingResultUrl || status === "failed" || status === "error" ? "failed" :
+        providerCompleted ? "completed" :
+        status === "queued" ? "queued" : "processing";
       const result = {
         provider_status: status,
         progress: polled.progress ?? null,
@@ -246,7 +248,8 @@ Deno.serve(async (req: Request) => {
       const { error: updateError } = await supabase.from("generation_jobs").update({
         status: normalized,
         result_data: result,
-        error_code: normalized === "failed" ? "AGNES_GENERATION_FAILED" : null,
+        error_code: missingResultUrl ? "AGNES_COMPLETED_WITHOUT_VIDEO_URL" :
+          normalized === "failed" ? "AGNES_GENERATION_FAILED" : null,
       }).eq("id", job.id).eq("owner_id", userId);
       if (updateError) return reply(500, { error: "JOB_UPDATE_FAILED" });
       return reply(200, { job_id: job.id, status: normalized, result });
