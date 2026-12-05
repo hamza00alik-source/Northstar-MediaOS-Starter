@@ -515,14 +515,15 @@ $("save").onclick = async () => {
   try { projectData = JSON.parse($("projectdata").value || "{}"); }
   catch { return notice("Project data must be valid JSON.", true); }
   if (!projectData || Array.isArray(projectData) || typeof projectData !== "object") return notice("Project data must be a JSON object.", true);
+  const projectId = currentProject.id;
   const { data, error } = await supabase.from("projects").update({
     title: projectTitle,
     description: $("description").value,
     project_data: projectData,
     updated_at: new Date().toISOString()
-  }).eq("id", currentProject.id).select("id,title,description,project_data,updated_at").single();
+  }).eq("id", projectId).select("id,title,description,project_data,updated_at").single();
   if (error) return notice(error.message, true);
-  currentProject = data;
+  if (currentProject?.id === projectId) currentProject = data;
   await loadProjects();
   notice("Project saved and synced.");
 };
@@ -537,6 +538,8 @@ $("save-character").onclick = async () => {
   if (files.some((file) => !allowed.has(file.type) || file.size > 10 * 1024 * 1024)) {
     return notice("Use JPG, PNG or WebP images no larger than 10 MB each.", true);
   }
+  const ownerId = currentUser.id;
+  const projectId = currentProject.id;
   const button = $("save-character");
   button.disabled = true;
   const uploadedPaths = [];
@@ -544,16 +547,19 @@ $("save-character").onclick = async () => {
   try {
     for (const file of files) {
       const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
-      const path = currentUser.id + "/" + currentProject.id + "/" + crypto.randomUUID() + "." + ext;
+      const path = ownerId + "/" + projectId + "/" + crypto.randomUUID() + "." + ext;
       const { error: uploadError } = await supabase.storage.from("northstar-references").upload(path, file, {
         contentType: file.type, upsert: false
       });
       if (uploadError) throw uploadError;
       uploadedPaths.push(path);
     }
+    if (currentUser?.id !== ownerId || currentProject?.id !== projectId) {
+      throw new Error("The selected project changed during upload. The temporary uploads will be cleaned up; please retry.");
+    }
     const { error } = await supabase.from("characters").insert({
-      owner_id: currentUser.id,
-      project_id: currentProject.id,
+      owner_id: ownerId,
+      project_id: projectId,
       name,
       profile: { description },
       reference_asset_paths: uploadedPaths
@@ -581,11 +587,16 @@ $("add-shot").onclick = async () => {
   const title = $("shot-title").value.trim();
   const prompt = $("shot-prompt").value.trim();
   if (!title || !prompt) return notice("Enter both a shot title and shot prompt.", true);
+  const ownerId = currentUser.id;
+  const projectId = currentProject.id;
   const characterId = $("shot-character").value || null;
+  if (characterId && !charactersCache.some((character) => character.id === characterId)) {
+    return notice("Choose a character from the selected project.", true);
+  }
   const order = shotsCache.length ? Math.max(...shotsCache.map((shot) => shot.shot_order)) + 1 : 0;
   const { error } = await supabase.from("shots").insert({
-    owner_id: currentUser.id,
-    project_id: currentProject.id,
+    owner_id: ownerId,
+    project_id: projectId,
     character_id: characterId,
     shot_order: order,
     prompt,
@@ -601,7 +612,9 @@ $("add-shot").onclick = async () => {
 $("generate-all-shots").onclick = async () => {
   if (!currentProject) return notice("Create or select a project first.", true);
   if (!shotsCache.length) return notice("Add at least one planned shot first.", true);
+  const projectId = currentProject.id;
   const ready = shotsCache.filter((shot) => (shot.prompt || "").trim().length > 0);
+  const characterSnapshot = [...charactersCache];
   if (!ready.length) return notice("No planned shots have prompts.", true);
   const accepted = window.confirm(
     "Submit " + ready.length + " separate video generations to Agnes Video 2.5 Flash? Each shot is a separate provider task and may consume quota or incur charges. Compatible completed clips can later be assembled locally on this device."
@@ -613,7 +626,7 @@ $("generate-all-shots").onclick = async () => {
   const failures = [];
   try {
     for (const shot of ready) {
-      const character = charactersCache.find((item) => item.id === shot.character_id);
+      const character = characterSnapshot.find((item) => item.id === shot.character_id);
       const paths = character
         ? (character.reference_asset_paths || (character.reference_asset_path ? [character.reference_asset_path] : []))
         : [];
@@ -623,7 +636,7 @@ $("generate-all-shots").onclick = async () => {
         body: {
           action: "create",
           confirm_external_generation: true,
-          project_id: currentProject.id,
+          project_id: projectId,
           shot_id: shot.id,
           prompt: shot.prompt,
           seconds: 8,
@@ -695,6 +708,8 @@ $("generate").onclick = async () => {
 
 function clearPrivateWorkspace() {
   authGeneration += 1;
+  if (statusController) statusController.abort();
+  statusController = null;
   loadedUserId = null;
   workspaceLoadFor = null;
   workspaceLoadPromise = null;
@@ -716,6 +731,9 @@ function clearPrivateWorkspace() {
   $("shot-title").value = "";
   $("shot-prompt").value = "";
   $("prompt").value = "";
+  $("shot-character").value = "";
+  $("generation-character").value = "";
+  $("generation-shot").value = "";
   $("projects").replaceChildren();
   $("characters").textContent = "Sign in to view private characters.";
   $("shots").textContent = "Sign in to view private shots.";
