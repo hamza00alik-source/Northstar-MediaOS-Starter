@@ -148,6 +148,40 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (action === "download") {
+      const jobId = String(input.job_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(jobId)) return reply(400, { error: "INVALID_JOB_ID" });
+      const { data: job, error: jobError } = await supabase.from("generation_jobs")
+        .select("id, status, result_data").eq("id", jobId).eq("owner_id", userId).single();
+      if (jobError || !job || job.status !== "completed") return reply(404, { error: "COMPLETED_JOB_NOT_FOUND" });
+      const rawUrl = (job.result_data as Record<string, unknown> | null)?.url;
+      if (typeof rawUrl !== "string" || rawUrl.length > 4096) return reply(422, { error: "VIDEO_URL_UNAVAILABLE" });
+      let parsed: URL;
+      try { parsed = new URL(rawUrl); } catch { return reply(422, { error: "INVALID_PROVIDER_URL" }); }
+      const host = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== "https:" || !host.endsWith(".agnes-ai.space") || parsed.username || parsed.password || (parsed.port && parsed.port !== "443") || !parsed.pathname.toLowerCase().endsWith(".mp4")) return reply(422, { error: "PROVIDER_URL_NOT_ALLOWED" });
+      const upstream = await fetch(parsed.toString(), { headers: { Accept: "video/mp4" }, redirect: "manual" });
+      if (!upstream.ok || !upstream.body) return reply(502, { error: "PROVIDER_DOWNLOAD_FAILED" });
+      const ct = (upstream.headers.get("content-type") ?? "").toLowerCase();
+      const length = Number(upstream.headers.get("content-length") ?? "0");
+      if ((ct && !ct.includes("video/mp4") && !ct.includes("application/octet-stream")) || length > 500 * 1024 * 1024) { await upstream.body.cancel(); return reply(413, { error: "INVALID_OR_OVERSIZED_VIDEO" }); }
+      let seen = 0; let prefix = new Uint8Array(0); let verified = false;
+      const limited = upstream.body.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          seen += chunk.byteLength;
+          if (seen > 500 * 1024 * 1024) throw new Error("VIDEO_TOO_LARGE");
+          if (!verified) {
+            const combined = new Uint8Array(prefix.length + chunk.length); combined.set(prefix); combined.set(chunk, prefix.length); prefix = combined;
+            if (prefix.length >= 8) {
+              if (String.fromCharCode(...prefix.slice(4, 8)) !== "ftyp") throw new Error("INVALID_MP4_SIGNATURE");
+              verified = true; controller.enqueue(prefix); prefix = new Uint8Array(0);
+            }
+          } else controller.enqueue(chunk);
+        },
+        flush() { if (!verified) throw new Error("INVALID_MP4_SIGNATURE"); }
+      }));
+      return new Response(limited, { status: 200, headers: { "Content-Type": "video/mp4", "Content-Disposition": "attachment; filename=northstar-" + jobId + ".mp4", "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+    }
     if (action === "poll") {
       const jobId = String(input.job_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(jobId)) return reply(400, { error: "INVALID_JOB_ID" });
