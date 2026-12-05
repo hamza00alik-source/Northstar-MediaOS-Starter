@@ -8,6 +8,10 @@ An independent AI-native media and technology venture with two separated divisio
 
 MediaOS uses replaceable model providers and does not claim to own a video foundation model. Hosted inference, publishing, contracts and external commitments remain disabled until their terms, rights and explicit per-run approval gates pass.
 
+## Browser web app
+
+The MediaOS dashboard is an installable Progressive Web App for Android and Windows browsers. It caches only the application shell; production data and video outputs remain online. See [docs/WEB_APP.md](docs/WEB_APP.md) for browser installation, container deployment and security requirements. The current API is not safe for public exposure until authentication and persistent hosted storage are configured.
+
 ## System-first architecture
 
 Northstar is being built as a runtime-independent production and research system. The Android Termux backend path is now documented as experimental; it is not a one-tap app and has not been verified on the user's phone. See [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md), [docs/SYSTEM_FIRST_ARCHITECTURE.md](docs/SYSTEM_FIRST_ARCHITECTURE.md), and [docs/NORTHSTAR_SEVEN_COMPLETION_PLAN.md](docs/NORTHSTAR_SEVEN_COMPLETION_PLAN.md).
