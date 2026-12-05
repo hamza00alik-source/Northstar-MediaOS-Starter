@@ -22,12 +22,15 @@ function assertAgnesEnabled() {
   if (env("AGNES_COMMERCIAL_USE_ALLOWED") !== "true") throw new Error("AGNES_COMMERCIAL_USE_NOT_CONFIRMED");
 }
 
-async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
+function getAgnesBase() {
   const base = (env("AGNES_BASE_URL") || "https://apihub.agnes-ai.com/v1").replace(/\/$/, "");
   if (!["https://apihub.agnes-ai.com/v1", "https://apihub.agnes-ai.cn/v1"].includes(base)) {
     throw new Error("AGNES_BASE_URL_INVALID");
   }
-  const response = await fetch(base + path, {
+  return base;
+}
+async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
+  const response = await fetch(getAgnesBase() + path, {
     method,
     headers: {
       "Authorization": "Bearer " + env("AGNES_API_KEY"),
@@ -35,6 +38,21 @@ async function agnesRequest(path: string, method = "GET", payload?: Record<strin
       ...(payload ? { "Content-Type": "application/json" } : {}),
     },
     body: payload ? JSON.stringify(payload) : undefined,
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("AGNES_HTTP_" + response.status);
+  const data = await response.json();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
+  return data as Record<string, unknown>;
+}
+async function agnesPoll(videoId: string, modelName: string) {
+  const origin = new URL(getAgnesBase()).origin;
+  const url = new URL("/agnesapi", origin);
+  url.searchParams.set("video_id", videoId);
+  url.searchParams.set("model_name", modelName);
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { "Authorization": "Bearer " + env("AGNES_API_KEY"), "Accept": "application/json" },
     redirect: "error",
   });
   if (!response.ok) throw new Error("AGNES_HTTP_" + response.status);
@@ -208,8 +226,8 @@ Deno.serve(async (req: Request) => {
         .eq("id", jobId).eq("owner_id", userId).single();
       if (jobError || !job || !job.provider_job_id) return reply(404, { error: "JOB_NOT_FOUND" });
       if (job.status === "completed") return reply(200, { job_id: job.id, status: "completed", result: job.result_data });
-      const query = new URLSearchParams({ video_id: job.provider_job_id, model_name: "agnes-video-2.5-flash" });
-      const polled = await agnesRequest("/../agnesapi?" + query.toString());
+      assertAgnesEnabled();
+      const polled = await agnesPoll(job.provider_job_id, "agnes-video-2.5-flash");
       const status = String(polled.status ?? "processing").toLowerCase();
       const normalized = status === "success" || status === "finished" || status === "completed" ? "completed" :
         status === "failed" || status === "error" ? "failed" :
@@ -218,10 +236,12 @@ Deno.serve(async (req: Request) => {
         ? polled.metadata as Record<string, unknown>
         : {};
       const resultUrl = polled.url ?? polled.video_url ?? metadata.url ?? null;
+      const providerError = typeof polled.error === "string" ? polled.error.slice(0, 500) : null;
       const result = {
         provider_status: status,
         progress: polled.progress ?? null,
         url: typeof resultUrl === "string" ? resultUrl : null,
+        ...(providerError ? { provider_error: providerError } : {}),
       };
       const { error: updateError } = await supabase.from("generation_jobs").update({
         status: normalized,
