@@ -163,7 +163,7 @@ async function loadJobs() {
   if (!data?.length) root.textContent = "No generation jobs yet.";
   const assembleButton = $("assemble-film");
   if (assembleButton) {
-    assembleButton.disabled = selectedAssemblyJobs.size < 2;
+    assembleButton.disabled = selectedAssemblyJobs.size < 2 || selectedAssemblyJobs.size > 5;
     assembleButton.onclick = assembleSelectedFilm;
   }
   (data || []).forEach((job) => {
