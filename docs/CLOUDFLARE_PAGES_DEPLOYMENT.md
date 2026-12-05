@@ -21,8 +21,12 @@ Cloudflare Pages is not connected by this repository change; the user must autho
 
 - Email/password sign-up and sign-in through Supabase Auth.
 - Create, edit, list and sync project metadata across signed-in devices.
-- Persist job metadata and poll Agnes Flash jobs through the authenticated Supabase Edge Function.
-- Offer a basic installable PWA shell.
+- Persist project metadata and generation-job records across signed-in devices.
+- Create character profiles and upload up to five private reference images per character.
+- Plan ordered shots and associate each shot with a character.
+- Submit one selected shot or explicitly submit all planned shots as separate Agnes Flash jobs.
+- Poll job status through the authenticated Supabase Edge Function.
+- Offer an installable PWA shell.
 
 The app uses the Supabase publishable key in browser code. This key is designed to be public; Row Level Security protects user data. Never replace it with a secret or service-role key.
 
@@ -54,8 +58,8 @@ Only set the final three switches after reviewing the current Agnes account quot
 - The original local Python/SQLite/FFmpeg dashboard remains separate and unchanged.
 - This hosted preview stores project metadata and job state, not finished MP4 files.
 - Video result URLs are shown as links; browser download/CORS behavior has not been verified with a live Agnes task.
-- Hosted long-form multi-shot orchestration and FFmpeg assembly are not connected to this preview.
-- Character image upload UI is not implemented yet; reference mode accepts publicly reachable HTTPS image URLs only.
+- The hosted multi-shot action submits one provider task per planned shot, sequentially, after a cost/quota warning and explicit confirmation. It does not assemble those clips into a final long-form MP4.
+- Character reference images are stored in the private Supabase bucket. The Edge Function creates short-lived signed URLs for Agnes; arbitrary external image URLs are not accepted by this function.
 - Keyframe mode is disabled in the hosted Edge Function.
 - The app has not yet been browser-tested on the user's Android device or on Windows.
 - No Cloudflare Pages project or live URL has been created from this environment.
