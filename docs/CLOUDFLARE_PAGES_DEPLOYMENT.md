@@ -1,0 +1,72 @@
+# Deploy the Northstar hosted PWA on Cloudflare Pages
+
+This is a static PWA deployment guide. It does not deploy the Python/FFmpeg backend, does not make a public video archive, and does not enable Agnes until its private secret and current terms have been configured.
+
+## Create the Pages project
+
+1. Sign in to Cloudflare Dashboard.
+2. Open **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+3. Select repository `hamza00alik-source/Northstar-MediaOS-Starter`.
+4. Select branch `feature/northstar-web-app`.
+5. Use these build settings:
+   - Framework preset: **None**
+   - Root directory: **/**
+   - Build command: leave empty
+   - Build output directory: **cloudflare-pages**
+6. Save and deploy.
+
+Cloudflare Pages is not connected by this repository change; the user must authorize the Cloudflare GitHub connection and create the Pages project in their own Cloudflare account. No deployment URL exists until Cloudflare completes the first successful build.
+
+## What the hosted PWA does
+
+- Email/password sign-up and sign-in through Supabase Auth.
+- Create, edit, list and sync project metadata across signed-in devices.
+- Persist job metadata and poll Agnes Flash jobs through the authenticated Supabase Edge Function.
+- Offer a basic installable PWA shell.
+
+The app uses the Supabase publishable key in browser code. This key is designed to be public; Row Level Security protects user data. Never replace it with a secret or service-role key.
+
+## Supabase setup
+
+Project: `Northstar-MediaOS`  
+Project ref: `myqznpyissltfkbhinzr`
+
+The database schema, ownership policies, private reference-image bucket and authenticated Edge Function have already been provisioned. The function is:
+
+`https://myqznpyissltfkbhinzr.supabase.co/functions/v1/northstar-agnes-video`
+
+Before sign-up works, check Supabase Dashboard → Authentication → URL Configuration and add the eventual Cloudflare Pages hostname to the allowed redirect/site URL list. Configure email confirmation and SMTP according to the account's desired security and delivery setup. The browser app does not bypass email confirmation.
+
+## Agnes secrets — not configured yet
+
+The function deliberately refuses generation until all required values exist in Supabase Dashboard → Edge Functions → Secrets:
+
+- `AGNES_API_KEY`
+- `NORTHSTAR_AGNES_ENABLED=true`
+- `AGNES_TERMS_REVIEWED=true`
+- `AGNES_COMMERCIAL_USE_ALLOWED=true`
+- Optional `AGNES_BASE_URL=https://apihub.agnes-ai.com/v1`
+
+Only set the final three switches after reviewing the current Agnes account quota, terms and intended commercial-use rights. Do not place the API key in GitHub or browser settings. The connected Supabase tool in this session does not provide a secret-setting action, so this final step must be completed in the Supabase Dashboard by the account owner.
+
+## Current limitations
+
+- The original local Python/SQLite/FFmpeg dashboard remains separate and unchanged.
+- This hosted preview stores project metadata and job state, not finished MP4 files.
+- Video result URLs are shown as links; browser download/CORS behavior has not been verified with a live Agnes task.
+- Hosted long-form multi-shot orchestration and FFmpeg assembly are not connected to this preview.
+- Character image upload UI is not implemented yet; reference mode accepts publicly reachable HTTPS image URLs only.
+- Keyframe mode is disabled in the hosted Edge Function.
+- The app has not yet been browser-tested on the user's Android device or on Windows.
+- No Cloudflare Pages project or live URL has been created from this environment.
+
+## First verification checklist
+
+After creating Pages and configuring Supabase Auth:
+1. Open the Pages URL and create an account.
+2. Confirm email if enabled, then sign in.
+3. Create a project, edit it, save, refresh, and sign in on a second device to verify metadata sync.
+4. Verify another account cannot see the first account's project.
+5. Do not enable Agnes until the account owner has reviewed current terms and added secrets.
+6. After secrets are configured, run one low-cost test clip only after checking the current provider price/quota; then poll and inspect the returned video URL.
+7. Keep all finished MP4s downloaded locally and backed up separately.
