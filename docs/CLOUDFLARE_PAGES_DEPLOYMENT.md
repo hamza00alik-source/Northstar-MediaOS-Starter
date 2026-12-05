@@ -17,6 +17,17 @@ This is a static PWA deployment guide. It does not deploy the Python/FFmpeg back
 
 A Cloudflare Pages project named `northstar-mediaos` has been created. Its reserved subdomain is `northstar-mediaos.pages.dev`, but no deployment exists yet, so that URL is not live. Connecting GitHub through the Cloudflare API returned an internal Git installation error (401). A later attempt to attach GitHub to the existing Direct Upload project was rejected by Cloudflare (source cannot be changed on a Direct Upload project). The project therefore needs to be recreated as a Git-integrated Pages project after the GitHub App is authorized, or deployed through the Direct Upload asset workflow.
 
+## Enable automatic Direct Upload
+
+In GitHub repository Settings → Secrets and variables → Actions → New repository secret, add:
+
+- `CLOUDFLARE_API_TOKEN`: an account API token with Cloudflare Pages **Edit** permission
+- `CLOUDFLARE_ACCOUNT_ID`: the account ID for the Cloudflare account containing the Pages project
+
+The workflow does not print either secret. Once both are configured, push a change under `cloudflare-pages/` or manually run **Deploy Northstar Pages** from GitHub Actions. It uses Wrangler to deploy the existing Direct Upload project. If the secrets are absent, the workflow skips deployment rather than failing or exposing credentials.
+
+Do not use a Global API Key. Do not commit the token to the repository.
+
 ## What the hosted PWA does
 
 - Email/password sign-up and sign-in through Supabase Auth.
@@ -70,7 +81,7 @@ GitHub Actions workflow `Northstar hosted PWA checks` completed successfully for
 
 ## First verification checklist
 
-After creating Pages and configuring Supabase Auth:
+After adding the two GitHub deployment secrets and configuring Supabase Auth:
 1. Open the Pages URL and create an account.
 2. Confirm email if enabled, then sign in.
 3. Create a project, edit it, save, refresh, and sign in on a second device to verify metadata sync.
