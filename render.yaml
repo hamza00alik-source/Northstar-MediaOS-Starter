@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: northstar-mediaos
+    runtime: docker
+    plan: starter
+    region: singapore
+    branch: feature/northstar-web-app
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    disk:
+      name: northstar-mediaos-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: MEDIAOS_PUBLIC_DEPLOYMENT
+        value: "true"
+      - key: MEDIAOS_AUTH_USERNAME
+        sync: false
+      - key: MEDIAOS_AUTH_PASSWORD
+        sync: false
+      - key: AGNES_API_KEY
+        sync: false
+      - key: MEDIAOS_AGNES_CLOUD_ENABLED
+        value: "true"
+      - key: MEDIAOS_AGNES_TERMS_REVIEWED
+        value: "false"
+      - key: MEDIAOS_AGNES_COMMERCIAL_USE_ALLOWED
+        value: "false"
