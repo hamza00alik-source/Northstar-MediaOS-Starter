@@ -33,7 +33,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <h2>Sign in to Northstar</h2><p class="muted">Create an account or sign in to sync project notes and job records. Finished video files remain on your device.</p>
 <label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
 <label>Password</label><input id="password" type="password" autocomplete="current-password" minlength="8">
-<button id="signin">Sign in</button><button id="signup" class="secondary">Create account</button>
+<button id="signin">Sign in</button><button id="reset-password" class="secondary" type="button">Forgot password?</button><p class="muted">Private workspace: accounts are created by invitation. Ask the workspace administrator to add a user.</p>
 </section>
 <section id="workspace" class="hidden">
 <div class="row" style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 14px"><span id="account" class="muted"></span><button id="signout" class="secondary">Sign out</button></div>
@@ -68,7 +68,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <label>Character reference</label><select id="generation-character"><option value="">No character reference</option></select>
 <label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Selected character reference</option></select>
 <p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
-<div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button">Refresh API status</button></div>
+<div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button" onclick="window.northstarRefreshAgnesStatus && window.northstarRefreshAgnesStatus()">Refresh API status</button></div>
 <button id="generate">Generate with Agnes Flash</button><p class="muted">External generation sends your prompt and references to Agnes. Check your account quota and current terms. A provider charge may apply if a free promotion does not cover your use. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
 </section>
 <section class="card"><h2>Generation jobs</h2><p class="muted">Select completed shots to assemble one MP4 locally in this browser. Assembly uses your device CPU and memory; clips are fetched temporarily and are not stored permanently in cloud storage.</p><div id="jobs" class="muted">Select a project to view its jobs.</div><button id="assemble-film" class="secondary" disabled>Assemble selected shots into MP4</button><p id="assembly-status" class="muted"></p></section>
@@ -76,5 +76,5 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 </section>
 <footer>Northstar MediaOS · hosted preview · no publishing or training is automatic</footer>
 </main>
-<script type="module" src="/app.js?v=20261205-status-timeout"></script>
+<script type="module" src="/app.js?v=20261205-secure-refresh-2"></script>
 </body></html>
