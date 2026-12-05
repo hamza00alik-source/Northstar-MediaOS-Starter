@@ -51,7 +51,7 @@ jobs:
           parser.feed(html)
           app = (root / "app.js").read_text()
           import re
-          referenced_ids = set(re.findall(r'\\$\\("([^"]+)"\\)', app))
+          referenced_ids = set(re.findall(r'\$\("([^"]+)"\)', app))
           missing = sorted(referenced_ids - parser.ids)
           assert not missing, f"app.js references missing HTML ids: {missing}"
           assert "onAuthStateChange(async" not in app, "Auth callback must not await Supabase work while the auth lock is held"
