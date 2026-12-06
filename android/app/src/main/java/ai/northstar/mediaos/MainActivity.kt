@@ -74,6 +74,7 @@ private fun NorthstarApp() {
     var status by remember { mutableStateOf("Offline workspace ready") }
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
     var rankerStatus by remember { mutableStateOf("No Northstar text preference model trained yet") }
+    var motionModelStatus by remember { mutableStateOf("Northstar motion bootstrap not trained yet") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
 
@@ -328,6 +329,26 @@ private fun NorthstarApp() {
                     MetricCard("Training-eligible positive examples", learningStore.eligibleCount().toString())
                     Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
                     MetricCard("Northstar text preference model", rankerStatus)
+                    MetricCard("Northstar motion model", motionModelStatus)
+                    Button(onClick = {
+                        motionModelStatus = "Training tiny motion classifier on device CPU…"
+                        CompletableFuture.supplyAsync { NativeBridge.trainMotionModel() }
+                            .whenComplete { report, error ->
+                                mainHandler.post {
+                                    if (error != null) {
+                                        motionModelStatus = "Motion training failed: ${error.cause?.message ?: error.message}"
+                                    } else {
+                                        runCatching {
+                                            val json = org.json.JSONObject(report)
+                                            require(!json.has("error")) { json.optString("error") }
+                                            val folder = java.io.File(context.filesDir, "models").apply { mkdirs() }
+                                            java.io.File(folder, "northstar-motion-bootstrap.json").writeText(report)
+                                            motionModelStatus = "Trained ${json.getString("model_id")} · ${json.getInt("training_examples")} synthetic samples · validation ${(json.getDouble("validation_accuracy") * 100).toInt()}% · ${json.getInt("parameter_count")} parameters. Replace synthetic data with reviewed video features before production."
+                                        }.onFailure { motionModelStatus = "Motion model report invalid: ${it.message}" }
+                                    }
+                                }
+                            }
+                    }) { Text("Train motion model on phone (CPU)") }
                     Button(onClick = {
                         rankerStatus = "Training small local preference model…"
                         CompletableFuture.supplyAsync {
