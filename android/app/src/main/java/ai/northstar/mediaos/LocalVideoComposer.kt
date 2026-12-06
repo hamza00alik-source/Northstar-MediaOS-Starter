@@ -34,6 +34,7 @@ class LocalVideoComposer(private val context: Context) {
         val visualAssets = assets.filter { it.mediaType == "image" || it.mediaType == "video" }
         val audioAsset = assets.firstOrNull { it.mediaType == "audio" }
         require(visualAssets.isNotEmpty()) { "Import at least one image or video before exporting" }
+        require(visualAssets.size <= 50) { "Export is limited to 50 visual assets per first-pass timeline" }
         require(stillDurationMs in 1_000L..30_000L) { "Still duration must be 1–30 seconds" }
         require(!output.exists()) { "Output already exists" }
 
@@ -87,6 +88,8 @@ class LocalVideoComposer(private val context: Context) {
                 exportResult: ExportResult,
                 exportException: ExportException,
             ) {
+                output.delete()
+                File(output.parentFile, output.name + ".receipt.json").delete()
                 future.completeExceptionally(exportException)
             }
         }
@@ -98,6 +101,8 @@ class LocalVideoComposer(private val context: Context) {
                 .build()
             transformer.start(composition, output.absolutePath)
         } catch (failure: Throwable) {
+            output.delete()
+            File(output.parentFile, output.name + ".receipt.json").delete()
             future.completeExceptionally(failure)
         }
         return future
