@@ -8,4 +8,5 @@ object NativeBridge {
 
     external fun coreVersion(): String
     external fun mobileRoutingAvailable(): String
+    external fun trainMotionModel(): String
 }
