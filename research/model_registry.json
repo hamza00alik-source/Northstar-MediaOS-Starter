@@ -9,7 +9,9 @@
     "unknown_cost_requires_explicit_approval": true,
     "unknown_or_unreviewed_license_blocks_commercial_use": true,
     "model_license_and_code_license_are_separate": true,
-    "hosted_service_terms_are_separate_from_weight_license": true
+    "hosted_service_terms_are_separate_from_weight_license": true,
+    "no_cloud_or_hosted_inference": true,
+    "remote_execution_allowed": false
   },
   "models": [
     {
@@ -239,26 +241,5 @@
       "review_status": "android_jni_training_entry_point_added_synthetic_bootstrap_only"
     }
   ],
-  "execution_engines": [
-    {
-      "id": "comfyui",
-      "name": "ComfyUI",
-      "repository": "https://github.com/Comfy-Org/ComfyUI",
-      "software_license": "GPL-3.0",
-      "role": "local_workflow_execution_engine_not_a_model",
-      "api_notes": "POST /prompt validates and queues a workflow; inspect queue/history endpoints for job state.",
-      "enabled": false,
-      "review_status": "architecture_candidate_not_installed"
-    },
-    {
-      "id": "agnes",
-      "name": "Agnes Video Generator",
-      "repository": "https://github.com/lcy362/agnes-video-generator",
-      "software_license": "MIT",
-      "role": "external_application_and_provider_adapter_not_a_foundation_model",
-      "api_notes": "Northstar adapter exists; upstream hosted model/service terms and actual live runtime remain unverified.",
-      "enabled": false,
-      "review_status": "adapter_exists_live_generation_not_tested"
-    }
-  ]
+  "execution_engines": []
 }
