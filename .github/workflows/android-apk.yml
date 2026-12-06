@@ -18,6 +18,7 @@ on:
       - "android/**"
       - "rust/**"
       - ".github/workflows/android-apk.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 permissions:
