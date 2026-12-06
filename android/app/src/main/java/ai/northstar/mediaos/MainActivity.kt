@@ -90,15 +90,20 @@ private fun NorthstarApp() {
     // Every reviewed result triggers a bounded local learning attempt.
     // The ranker only promotes a candidate after source-disjoint validation beats baseline.
     val attemptTextLearning = {
-        rankerStatus = "Checking reviewed local results for a trainable batch…"
+        rankerStatus = "Building a local snapshot and checking for a trainable batch…"
         CompletableFuture.supplyAsync {
-            textRanker.train(learningStore.trainingExamples())
-        }.whenComplete { report, error ->
+            val snapshot = learningStore.exportTrainingSnapshot(java.io.File(context.filesDir, "training/snapshot"))
+            val report = textRanker.train(learningStore.trainingExamples())
+            snapshot to report
+        }.whenComplete { result, error ->
             mainHandler.post {
                 rankerStatus = if (error != null) {
                     "Learning attempt failed: ${error.cause?.message ?: error.message}"
                 } else {
-                    "${report.message} Samples ${report.samples}; validation ${(report.validationAccuracy * 100).toInt()}%; baseline ${(report.majorityBaseline * 100).toInt()}%."
+                    val (snapshot, report) = result
+                    "Auto snapshot: ${snapshot.train}/${snapshot.validation}/${snapshot.test} train/validation/test. " +
+                        "${report.message} Samples ${report.samples}; validation ${(report.validationAccuracy * 100).toInt()}%; " +
+                        "baseline ${(report.majorityBaseline * 100).toInt()}%."
                 }
             }
         }
