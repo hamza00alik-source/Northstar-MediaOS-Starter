@@ -23,7 +23,8 @@ tested on the user's handset, or approved for commercial use.
 | Multimodal language + vision | Qwen3.5-0.8B | Next compact multimodal candidate | Verify exact checkpoint, tokenizer, vision encoder, runtime export and memory. |
 | Text-only fallback | Qwen3-0.6B | Lightweight language baseline | Less capable than larger models; benchmark story/script quality. |
 | Image generation/editing | DreamLite 0.39B | Research candidate | Upstream reports on-device performance; verify exact weights license and Android execution. |
-| Video generation | Wan2.1 VACE-1.3B | Teacher/reference candidate | Not designated as an Android runtime. Use to research/distill smaller Northstar temporal models only if rights permit. |
+| Image-to-video | MobileI2V 0.27B | Highest-priority mobile research candidate | Upstream reports a mobile demo, but the published inference path uses CUDA/PyTorch and depends on a video VAE plus Qwen2-0.5B; Android ARM64 runtime, exact weights license and target-device performance remain unverified. |
+| Video generation / reference | Wan2.1 VACE-1.3B | Teacher/reference candidate | Not designated as an Android runtime. Use to research/distill smaller Northstar temporal models only if rights permit. |
 | Speech recognition | Whisper tiny | Offline ASR baseline | Measure target languages, accents and subtitle timing. |
 | Text-to-speech | Kokoro-82M LiteRT-LM | First Android TTS candidate | Listed locales include English, Spanish, French, Italian, Portuguese, Hindi, Mandarin and Japanese; Urdu is not listed. |
 | Motion analysis | MediaPipe Pose Landmarker | Compact pose/continuity component | Motion analysis, not a generative motion model. |
@@ -50,9 +51,14 @@ Official runtime documentation:
 
 ## Video strategy
 
-No currently selected video checkpoint is assumed to run on every Android
-phone. Wan2.1 VACE-1.3B is a research teacher/reference candidate, not the
-mobile default. Northstar's own video family should start with compact temporal
+No currently selected video checkpoint is approved for Android generation.
+MobileI2V 0.27B is the first image-to-video candidate to preflight because its
+upstream project reports a mobile demo, but the released inference instructions
+still show a CUDA/PyTorch path and auxiliary VAE/text-encoder dependencies. It
+must pass the Android port, license, RAM, thermal and output-quality gates in
+[the MobileI2V Android preflight](MOBILEI2V_ANDROID_PREFLIGHT.md) before any
+APK integration. Wan2.1 VACE-1.3B remains a research teacher/reference candidate,
+not the mobile default. Northstar's own video family should start with compact temporal
 modules: keyframe conditioning, motion/pose extraction, frame interpolation,
 short latent clips and temporal consistency. A small student target is
 0.1–0.5B parameters, but this is a research target, not a guaranteed quality or
