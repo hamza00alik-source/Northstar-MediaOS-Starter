@@ -19,7 +19,8 @@ tested on the user's handset, or approved for commercial use.
 
 | Capability | Candidate | Northstar decision | Important caveat |
 |---|---|---|---|
-| Language + basic multimodal vision | Qwen3.5-0.8B | First compact assistant candidate | Verify exact checkpoint, tokenizer, vision encoder, runtime export and memory. |
+| Language / production assistant | Qwen3-0.6B LiteRT-LM | **First Android inference integration** | Google AI Edge lists a 0.6 GB `.litertlm` package for CPU/GPU. Import locally; test speed, memory and script quality on the handset. |
+| Multimodal language + vision | Qwen3.5-0.8B | Next compact multimodal candidate | Verify exact checkpoint, tokenizer, vision encoder, runtime export and memory. |
 | Text-only fallback | Qwen3-0.6B | Lightweight language baseline | Less capable than larger models; benchmark story/script quality. |
 | Image generation/editing | DreamLite 0.39B | Research candidate | Upstream reports on-device performance; verify exact weights license and Android execution. |
 | Video generation | Wan2.1 VACE-1.3B | Teacher/reference candidate | Not designated as an Android runtime. Use to research/distill smaller Northstar temporal models only if rights permit. |
