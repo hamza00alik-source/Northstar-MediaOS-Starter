@@ -69,7 +69,7 @@ jobs:
           assert 'signal: AbortSignal.timeout(20000)' in edge and 'const retryable = providerError?.status === 503;' in edge, "Provider request must be bounded and ambiguous responses must not replay"
           assert 'const waits = [30000, 60000, 120000];' in app and 'Math.min(120000, Math.max(waits[attempt], providerDelay))' in app, "Browser retries must use 30s/60s/120s waits capped at two minutes"
           assert 'AGNES_RETRY_LIMIT_REACHED' in app, "Retry exhaustion must be reported clearly"
-          assert 'Agnes video service is temporarily unavailable (503)' in app, "Provider outages must have actionable UI errors"
+          assert "Agnes's free video queue remained full after four submissions" in app, "Provider outages must have actionable UI errors"
           assert 'const ready = Object.values(checks).every(Boolean);' in edge, "Owner confirmation and Agnes model availability must be required for readiness"
           assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
           assert '<button id="generate" disabled>' in html, "Generation must start disabled before provider checks"
