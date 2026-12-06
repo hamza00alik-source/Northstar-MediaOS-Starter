@@ -15,12 +15,17 @@ function env(name: string): string {
   return Deno.env.get(name) ?? "";
 }
 
+// Supabase secret values are text; normalize common boolean spellings and whitespace.
+function enabled(name: string): boolean {
+  return ["true", "1", "yes", "on"].includes(env(name).trim().toLowerCase());
+}
+
 function assertAgnesEnabled() {
   if (!env("AGNES_API_KEY")) throw new Error("AGNES_NOT_CONFIGURED");
-  if (env("NORTHSTAR_AGNES_ENABLED") !== "true") throw new Error("AGNES_DISABLED");
-  if (env("AGNES_TERMS_REVIEWED") !== "true") throw new Error("AGNES_TERMS_NOT_REVIEWED");
-  if (env("AGNES_ZERO_COST_CONFIRMED") !== "true") throw new Error("AGNES_ZERO_COST_NOT_CONFIRMED");
-  if (env("AGNES_COMMERCIAL_USE_ALLOWED") !== "true") throw new Error("AGNES_COMMERCIAL_USE_NOT_CONFIRMED");
+  if (!enabled("NORTHSTAR_AGNES_ENABLED")) throw new Error("AGNES_DISABLED");
+  if (!enabled("AGNES_TERMS_REVIEWED")) throw new Error("AGNES_TERMS_NOT_REVIEWED");
+  if (!enabled("AGNES_ZERO_COST_CONFIRMED")) throw new Error("AGNES_ZERO_COST_NOT_CONFIRMED");
+  if (!enabled("AGNES_COMMERCIAL_USE_ALLOWED")) throw new Error("AGNES_COMMERCIAL_USE_NOT_CONFIRMED");
 }
 
 function getAgnesBase() {
@@ -96,10 +101,10 @@ Deno.serve(async (req: Request) => {
     if (action === "status") {
       const checks = {
         api_key_configured: Boolean(env("AGNES_API_KEY")),
-        generation_enabled: env("NORTHSTAR_AGNES_ENABLED") === "true",
-        terms_reviewed: env("AGNES_TERMS_REVIEWED") === "true",
-        commercial_use_confirmed: env("AGNES_COMMERCIAL_USE_ALLOWED") === "true",
-        zero_cost_confirmed: env("AGNES_ZERO_COST_CONFIRMED") === "true",
+        generation_enabled: enabled("NORTHSTAR_AGNES_ENABLED"),
+        terms_reviewed: enabled("AGNES_TERMS_REVIEWED"),
+        commercial_use_confirmed: enabled("AGNES_COMMERCIAL_USE_ALLOWED"),
+        zero_cost_confirmed: enabled("AGNES_ZERO_COST_CONFIRMED"),
       };
       const ready = Object.values(checks).every(Boolean);
       return reply(200, {
@@ -116,10 +121,10 @@ Deno.serve(async (req: Request) => {
       const configured = Boolean(env("AGNES_API_KEY"));
       const checks = {
         api_key_configured: configured,
-        generation_enabled: env("NORTHSTAR_AGNES_ENABLED") === "true",
-        terms_reviewed: env("AGNES_TERMS_REVIEWED") === "true",
-        zero_cost_confirmed: env("AGNES_ZERO_COST_CONFIRMED") === "true",
-        commercial_use_confirmed: env("AGNES_COMMERCIAL_USE_ALLOWED") === "true",
+        generation_enabled: enabled("NORTHSTAR_AGNES_ENABLED"),
+        terms_reviewed: enabled("AGNES_TERMS_REVIEWED"),
+        zero_cost_confirmed: enabled("AGNES_ZERO_COST_CONFIRMED"),
+        commercial_use_confirmed: enabled("AGNES_COMMERCIAL_USE_ALLOWED"),
       };
       if (!configured) {
         return reply(200, { ready: false, checks, provider_connection: "not_configured",
