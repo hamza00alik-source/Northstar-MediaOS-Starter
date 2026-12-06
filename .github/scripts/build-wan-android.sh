@@ -76,6 +76,7 @@ cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$WORK/spirv-headers-install" \
+  -DSPIRV-Headers_DIR="$WORK/spirv-headers-install/share/cmake/SPIRV-Headers" \
   -DGGML_VULKAN_SPIRV_INCLUDE_DIR="$WORK/spirv-headers-install/include" \
   -DSD_VULKAN=ON \
   -DSD_BUILD_EXAMPLES=ON \
