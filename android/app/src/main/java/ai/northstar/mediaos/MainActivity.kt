@@ -49,7 +49,7 @@ private fun NorthstarApp() {
     val device = remember { DeviceProfile.detect(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            runCatching { modelStore.import(uri) }
+            runCatching { modelStore.importModel(uri) }
                 .onSuccess { status = "Imported ${it.fileName} · SHA-256 verified"; models = modelStore.list() }
                 .onFailure { status = "Import failed: ${it.message}" }
         }
