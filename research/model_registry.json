@@ -137,31 +137,6 @@
       "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
-      "id": "cogvideox-2b",
-      "name": "CogVideoX-2B",
-      "modality": [
-        "text_to_video"
-      ],
-      "organization": "zai-org",
-      "repository": "https://github.com/zai-org/CogVideo",
-      "model_card": "https://huggingface.co/zai-org/CogVideoX-2b",
-      "checkpoint": "CogVideoX-2B",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "approved",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Official CogVideoX-2B model card: 6 seconds, 8 fps, 720x480, English prompts. The model repository reports Diffusers INT8 starting from 3.6GB and FP16 from 4GB with optimizations, but those memory figures are qualified as tested on A100/H100 and are not guaranteed on a T4. T4/Colab-style quantized inference is described as possible; treat Kaggle/T4 execution as an unverified experiment. Model card download is about 13.8GB.",
-      "evaluation_priority": 3,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "integrated_but_not_hardware_verified_preferred_alternative_under_evaluation",
-      "runtime_adapter": "mediaos.cogvideox",
-      "runtime_status": "integrated_not_hardware_verified"
-    },
-    {
       "id": "ltx-2-5",
       "name": "LTX-2.5",
       "modality": [
