@@ -34,6 +34,11 @@ data class LocalMediaAsset(
 class ProjectStore(private val context: Context) :
     SQLiteOpenHelper(context, "northstar-projects.db", null, 2) {
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE projects (
