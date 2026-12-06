@@ -65,6 +65,8 @@ private fun NorthstarApp() {
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val datasetStore = remember { LocalDatasetStore(context) }
     val videoComposer = remember { LocalVideoComposer(context) }
+    val wanModelManager = remember { WanVideoModelManager(context) }
+    val wanVideoRuntime = remember { WanVideoRuntime(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val device = remember { DeviceProfile.detect(context) }
     val nativeCoreVersion = remember { NativeBridge.coreVersion() }
@@ -107,6 +109,14 @@ private fun NorthstarApp() {
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
     var pendingTrainingArchive by remember { mutableStateOf<java.io.File?>(null) }
     var pendingVideoExport by remember { mutableStateOf<java.io.File?>(null) }
+    var pendingWanVideoExport by remember { mutableStateOf<java.io.File?>(null) }
+    var wanPackReady by remember { mutableStateOf(wanModelManager.installed()) }
+    var wanDownloading by remember { mutableStateOf(false) }
+    var wanGenerating by remember { mutableStateOf(false) }
+    var wanDownloadLabel by remember { mutableStateOf("Not downloaded") }
+    var wanDownloadProgress by remember { mutableFloatStateOf(0f) }
+    var wanPrompt by remember { mutableStateOf("") }
+    var wanStatus by remember { mutableStateOf("Wan2.1 text-to-video is ready to set up") }
 
     // Every reviewed result triggers a bounded local learning attempt.
     // The ranker only promotes a candidate after source-disjoint validation beats baseline.
@@ -132,6 +142,10 @@ private fun NorthstarApp() {
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
+    }
+
+    DisposableEffect(wanVideoRuntime) {
+        onDispose { wanVideoRuntime.close(); wanModelManager.cancelDownload() }
     }
 
     DisposableEffect(modelDownloader) {
@@ -230,6 +244,20 @@ private fun NorthstarApp() {
                 .onFailure { status = "Video export failed: ${it.message}" }
         }
         pendingVideoExport = null
+    }
+
+    val wanVideoExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/webm")) { uri: Uri? ->
+        val video = pendingWanVideoExport
+        if (uri != null && video != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri).use { stream ->
+                    requireNotNull(stream) { "Cannot open Wan video export destination" }
+                    video.inputStream().buffered().use { it.copyTo(stream) }
+                }
+            }.onSuccess { status = "Exported locally generated Wan2.1 WebM video" }
+                .onFailure { status = "Wan video export failed: ${it.message}" }
+        }
+        pendingWanVideoExport = null
     }
 
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -455,6 +483,60 @@ private fun NorthstarApp() {
                         }
                     }
 
+                    Text("WAN 2.1 · Neural text-to-video", style = MaterialTheme.typography.titleMedium)
+                    Text("Generates real video frames with the local Wan2.1 diffusion model. No cloud inference. Download the model pack from Models first.")
+                    OutlinedTextField(
+                        value = wanPrompt,
+                        onValueChange = { wanPrompt = it },
+                        label = { Text("Describe the video to generate") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                    MetricCard("Wan engine", wanStatus)
+                    Button(
+                        onClick = {
+                            runCatching { wanModelManager.installedDirectory() }
+                                .onFailure { wanStatus = "Wan model pack is not installed. Open Models to download it." }
+                                .onSuccess { pack ->
+                                    wanGenerating = true
+                                    wanStatus = "Starting local Wan2.1 inference…"
+                                    wanVideoRuntime.generate(pack, wanPrompt) { line ->
+                                        mainHandler.post { wanStatus = line }
+                                    }.whenComplete { file, error ->
+                                        mainHandler.post {
+                                            wanGenerating = false
+                                            if (error != null) {
+                                                wanStatus = "Wan generation failed: ${error.cause?.message ?: error.message}"
+                                            } else {
+                                                val projectId = selectedProjectId
+                                                if (projectId != null) {
+                                                    runCatching {
+                                                        projectStore.importGeneratedAsset(projectId, file, "video", "video/webm")
+                                                        projectAssets = projectStore.listAssets(projectId)
+                                                    }.onFailure { wanStatus = "Generated video, but project import failed: ${it.message}" }
+                                                }
+                                                pendingWanVideoExport = file
+                                                wanVideoExportPicker.launch(file.name)
+                                                wanStatus = "WAN generated a real local video · ${file.length() / (1024 * 1024)} MB"
+                                            }
+                                        }
+                                    }
+                                }
+                        },
+                        enabled = wanPackReady && !wanGenerating && !wanDownloading &&
+                            wanPrompt.isNotBlank() && device.totalRamMb >= 12_288L &&
+                            device.supportedAbis.any { it == "arm64-v8a" }
+                    ) { Text(if (wanGenerating) "Generating locally…" else "Generate video with Wan2.1") }
+                    if (wanGenerating) {
+                        OutlinedButton(onClick = {
+                            wanVideoRuntime.cancel()
+                            wanGenerating = false
+                            wanStatus = "Wan generation cancellation requested"
+                        }) { Text("Cancel generation") }
+                    }
+                    Text("Initial mobile profile: 416×240, 17 frames, 8 fps. High-end ARM64 Android devices with Vulkan and at least 12 GB RAM are required. Longer videos can be assembled from generated shots.")
+                    Spacer(Modifier.height(12.dp))
+
                     MetricCard("Native Rust engine", nativeCoreVersion)
                     MetricCard("Rust mobile routing module", nativeRouting)
                     if (selectedProjectId != null) {
@@ -632,6 +714,63 @@ private fun NorthstarApp() {
                                 .onFailure { status = "Cannot open model licence: " + it.message }
                         }) { Text("Review model licence") }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text("WAN 2.1 · Local neural video generation", style = MaterialTheme.typography.titleMedium)
+                    MetricCard(
+                        "Wan2.1 T2V 1.3B · Q4",
+                        "Text-to-video diffusion model · 4.73 GB download · Apache-2.0 model weights · stable-diffusion.cpp Vulkan runtime"
+                    )
+                    Text("Requires ARM64, Android 9+, Vulkan GPU, at least 12 GB RAM and about 6 GB free storage. The model is downloaded separately and never bundled into the APK.")
+                    if (device.totalRamMb < 12_288L) {
+                        Text("This device reports ${device.totalRamMb} MB RAM. It is below the 12 GB minimum for this Wan mobile profile; generation is disabled on this device.", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (wanPackReady) {
+                        Text("Wan model pack installed · all three model files passed SHA-256 verification", color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text(wanDownloadLabel)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { wanDownloadProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(onClick = {
+                            wanDownloading = true
+                            wanDownloadProgress = 0f
+                            wanDownloadLabel = "Preparing Wan2.1 model files…"
+                            CompletableFuture.supplyAsync {
+                                wanModelManager.download { fileName, downloaded, total ->
+                                    mainHandler.post {
+                                        wanDownloadLabel = "$fileName · ${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                                        wanDownloadProgress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                    }
+                                }
+                            }.whenComplete { _, error ->
+                                mainHandler.post {
+                                    wanDownloading = false
+                                    if (error != null) {
+                                        wanDownloadLabel = "Wan download failed: ${error.cause?.message ?: error.message}"
+                                    } else {
+                                        wanPackReady = wanModelManager.installed()
+                                        wanDownloadProgress = 1f
+                                        wanDownloadLabel = "Wan2.1 model pack downloaded and verified"
+                                        wanStatus = "Wan2.1 is installed and ready for local generation"
+                                    }
+                                }
+                            }
+                        }, enabled = !wanDownloading && !wanPackReady && device.totalRamMb >= 12_288L &&
+                            device.availableStorageGb >= 6.0 && device.supportedAbis.any { it == "arm64-v8a" }) {
+                            Text(if (wanDownloading) "Downloading Wan2.1…" else "Download Wan2.1 · 4.73 GB")
+                        }
+                        if (wanDownloading) {
+                            OutlinedButton(onClick = {
+                                wanModelManager.cancelDownload()
+                                wanDownloadLabel = "Cancellation requested; verified partial files are kept for resume"
+                            }) { Text("Cancel Wan download") }
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF"))) }
+                            .onFailure { status = "Cannot open Wan model card: ${it.message}" }
+                    }) { Text("Open Wan model card and license") }
                     Text("Optional manual import", style = MaterialTheme.typography.titleMedium)
                     if (models.isEmpty()) Text("No models installed yet. Download a compatible starter pack or import one from storage.")
                     models.forEach { model ->
