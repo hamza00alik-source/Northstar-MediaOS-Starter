@@ -206,6 +206,16 @@ private fun NorthstarApp() {
         }
     }
 
+    fun loadBestLocalModel(model: LocalModel) {
+        runtimeStatus = "Selecting the fastest safe on-device accelerator…"
+        textRuntime.loadBestAvailable(model.path).whenComplete { result, error ->
+            mainHandler.post {
+                if (error == null) activeTextModel = model
+                runtimeStatus = error?.cause?.message ?: result ?: "Model load failed"
+            }
+        }
+    }
+
     projectPendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { projectPendingDelete = null },
@@ -408,9 +418,10 @@ private fun NorthstarApp() {
                         MetricCard(model.fileName, "${model.format.uppercase()} · ${model.bytes / (1024 * 1024)} MB · ${model.sha256.take(12)}…")
                         if (model.format == "litertlm") {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.CPU) }) { Text("Load CPU") }
-                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.GPU) }) { Text("Load GPU") }
-                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.NPU) }) { Text("Load NPU") }
+                                Button(onClick = { loadBestLocalModel(model) }) { Text("Auto best") }
+                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.CPU) }) { Text("CPU") }
+                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.GPU) }) { Text("GPU") }
+                                OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.NPU) }) { Text("NPU") }
                             }
                         }
                     }
