@@ -1,6 +1,8 @@
 package ai.northstar.mediaos
 
+import android.app.ActivityManager
 import android.content.Context
+import java.io.File
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
@@ -26,6 +28,15 @@ class LocalTextRuntime(context: Context) : Closeable {
         CompletableFuture.supplyAsync({
             require(modelPath.endsWith(".litertlm", ignoreCase = true)) {
                 "This runtime accepts .litertlm text-model packages only"
+            }
+            val modelFile = File(modelPath)
+            require(modelFile.isFile && modelFile.length() > 0L) { "Local model file is missing or empty" }
+            val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            val estimatedRequired = (modelFile.length() * 1.5).toLong() + 384L * 1024L * 1024L
+            require(memory.availMem >= estimatedRequired) {
+                "Not enough free RAM for a safe load. Model file: ${modelFile.length() / (1024 * 1024)} MB; " +
+                    "free RAM: ${memory.availMem / (1024 * 1024)} MB. Close other apps or import a smaller quantized model."
             }
             releaseCurrent()
             val backend = when (accelerator) {
