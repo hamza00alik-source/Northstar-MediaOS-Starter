@@ -279,6 +279,21 @@ private fun NorthstarApp() {
                             }
                         }
                     }
+                    Button(
+                        onClick = {
+                            val id = selectedProjectId
+                            if (id != null) {
+                                runCatching { projectStore.updateProject(id, projectTitle, projectBrand, projectBrief, projectAspect) }
+                                    .onSuccess {
+                                        projects = projectStore.list()
+                                        status = "Project details updated locally"
+                                    }
+                                    .onFailure { status = "Project update failed: ${it.message}" }
+                            }
+                        },
+                        enabled = selectedProjectId != null && projectTitle.isNotBlank()
+                    ) { Text("Save changes to selected project") }
+
                     Button(onClick = {
                         runCatching { projectStore.create(projectTitle, projectBrand, projectBrief, projectAspect) }
                             .onSuccess {
@@ -300,8 +315,13 @@ private fun NorthstarApp() {
                             selectedProjectId = project.id
                             projectAssets = projectStore.listAssets(project.id)
                             projectDeliverables = projectStore.listDeliverables(project.id)
+                            projectTitle = project.title
+                            projectBrand = project.brand
+                            projectBrief = project.brief
+                            projectAspect = project.aspectRatio
+                            status = "Loaded project details for editing"
                         }) {
-                            Text(if (selectedProjectId == project.id) "Selected project" else "Use this project")
+                            Text(if (selectedProjectId == project.id) "Selected / editing" else "Select to edit")
                         }
                         OutlinedButton(onClick = { projectPendingDelete = project }) {
                             Text("Delete project")
