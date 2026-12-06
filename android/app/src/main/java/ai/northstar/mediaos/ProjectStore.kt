@@ -157,6 +157,26 @@ class ProjectStore(private val context: Context) :
         return project
     }
 
+    fun updateProject(
+        projectId: String,
+        title: String,
+        brand: String,
+        brief: String,
+        aspectRatio: String,
+    ) {
+        require(title.isNotBlank()) { "Project title is required" }
+        require(aspectRatio in setOf("16:9", "9:16", "1:1", "4:3", "3:4")) { "Unsupported aspect ratio" }
+        val values = ContentValues().apply {
+            put("title", title.trim())
+            put("brand", brand.trim())
+            put("brief", brief.trim())
+            put("aspect_ratio", aspectRatio)
+        }
+        check(writableDatabase.update("projects", values, "id=?", arrayOf(projectId)) == 1) {
+            "Project not found"
+        }
+    }
+
     fun deleteProject(projectId: String) {
         val exists = list().any { it.id == projectId }
         require(exists) { "Project not found" }
