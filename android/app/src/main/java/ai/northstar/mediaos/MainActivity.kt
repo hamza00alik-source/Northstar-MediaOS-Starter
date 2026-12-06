@@ -71,6 +71,7 @@ private fun NorthstarApp() {
     val nativeRouting = remember { NativeBridge.mobileRoutingAvailable() }
 
     var models by remember { mutableStateOf(modelStore.list()) }
+    var trackedDownloads by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     var catalogueModels by remember { mutableStateOf(modelDownloader.catalogue()) }
     var trendRegion by remember { mutableStateOf("US") }
     var trendSnapshot by remember { mutableStateOf(trendRepository.cached()) }
@@ -132,6 +133,7 @@ private fun NorthstarApp() {
                 if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
                 val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
                 if (downloadId < 0L) return
+                trackedDownloads = trackedDownloads - downloadId
                 status = "Download complete; verifying model size and SHA-256…"
                 CompletableFuture.supplyAsync { modelDownloader.finishDownload(downloadId) }
                     .whenComplete { model, error ->
@@ -293,8 +295,9 @@ private fun NorthstarApp() {
                         status = "No starter model is available in the catalogue"
                     } else {
                         runCatching {
-                            modelDownloader.startDownload(item, device)
-                            status = "Starter model queued. Android will download it over Wi-Fi."
+                            val id = modelDownloader.startDownload(item, device)
+                            trackedDownloads = trackedDownloads + (id to item.name)
+                            status = "Starter model queued. Open Models to monitor live progress."
                         }.onFailure { status = "Starter model not available on this device: " + it.message }
                     }
                     context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
@@ -542,7 +545,46 @@ private fun NorthstarApp() {
                         Text("Local model library", style = MaterialTheme.typography.titleLarge)
                         Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import") }
                     }
-                    Text("Models download over HTTPS and run locally. Downloads use Wi-Fi and verify size plus SHA-256 before installation.")
+                    Text("Models download over HTTPS and run locally. Live progress, downloaded size, verification and cancellation are shown below.")
+                    if (trackedDownloads.isNotEmpty()) {
+                        Text("Active downloads", style = MaterialTheme.typography.titleMedium)
+                        trackedDownloads.forEach { (downloadId, modelName) ->
+                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId))
+                            var progressText = "Checking download status…"
+                            var progressValue = 0f
+                            var canCancel = true
+                            cursor?.use { row ->
+                                if (row.moveToFirst()) {
+                                    val downloaded = row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                                    val total = row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                                    val downloadStatus = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                    val reason = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                                    progressValue = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                    progressText = when (downloadStatus) {
+                                        DownloadManager.STATUS_PENDING -> "Queued · waiting for Wi-Fi"
+                                        DownloadManager.STATUS_RUNNING -> "Downloading · ${(progressValue * 100).toInt()}% · ${downloaded / (1024 * 1024)} / ${if (total > 0) total / (1024 * 1024) else "—"} MB"
+                                        DownloadManager.STATUS_PAUSED -> "Paused · ${downloaded / (1024 * 1024)} MB downloaded · reason $reason"
+                                        DownloadManager.STATUS_SUCCESSFUL -> "Downloaded · verifying SHA-256…"
+                                        DownloadManager.STATUS_FAILED -> "Download failed · Android error $reason"
+                                        else -> "Download status unavailable"
+                                    }
+                                    canCancel = downloadStatus != DownloadManager.STATUS_SUCCESSFUL
+                                } else {
+                                    progressText = "Download record no longer available"
+                                }
+                            }
+                            MetricCard(modelName, progressText)
+                            androidx.compose.material3.LinearProgressIndicator(progress = { progressValue }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = {
+                                manager.remove(downloadId)
+                                trackedDownloads = trackedDownloads - downloadId
+                                status = "Cancelled $modelName download"
+                            }, enabled = canCancel) { Text("Cancel download") }
+                        }
+                    } else {
+                        Text("No downloads currently tracked. Tap Download on a compatible model to begin.")
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Northstar model catalogue", style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick = {
@@ -569,11 +611,12 @@ private fun NorthstarApp() {
                             if (incompatibility != null) Text(incompatibility, color = MaterialTheme.colorScheme.error)
                             Button(onClick = {
                                 runCatching {
-                                    modelDownloader.startDownload(item, device)
-                                    status = "Queued " + item.name + ". Android will download over Wi-Fi."
+                                    val id = modelDownloader.startDownload(item, device)
+                                    trackedDownloads = trackedDownloads + (id to item.name)
+                                    status = "Queued " + item.name + ". Live progress is shown above."
                                 }.onFailure { status = "Cannot download model: " + it.message }
                             }, enabled = incompatibility == null) {
-                                Text("Download starter model · Wi-Fi only")
+                                Text("Download · Wi-Fi only")
                             }
                         }
                         OutlinedButton(onClick = {
