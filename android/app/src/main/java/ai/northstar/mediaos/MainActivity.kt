@@ -72,6 +72,13 @@ private fun NorthstarApp() {
 
     var models by remember { mutableStateOf(modelStore.list()) }
     var trackedDownloads by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var downloadRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(trackedDownloads) {
+        while (trackedDownloads.isNotEmpty()) {
+            kotlinx.coroutines.delay(1000)
+            downloadRefresh++
+        }
+    }
     var catalogueModels by remember { mutableStateOf(modelDownloader.catalogue()) }
     var trendRegion by remember { mutableStateOf("US") }
     var trendSnapshot by remember { mutableStateOf(trendRepository.cached()) }
@@ -546,6 +553,7 @@ private fun NorthstarApp() {
                         Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import") }
                     }
                     Text("Models download over HTTPS and run locally. Live progress, downloaded size, verification and cancellation are shown below.")
+                    val currentDownloadRefresh = downloadRefresh
                     if (trackedDownloads.isNotEmpty()) {
                         Text("Active downloads", style = MaterialTheme.typography.titleMedium)
                         trackedDownloads.forEach { (downloadId, modelName) ->
