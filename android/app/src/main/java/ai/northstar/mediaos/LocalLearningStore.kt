@@ -13,6 +13,7 @@ data class CapturedResult(
     val task: String,
     val modelId: String,
     val rating: Int?,
+    val trainingRightsGranted: Boolean,
     val trainingEligible: Boolean,
 )
 
@@ -66,6 +67,13 @@ class LocalLearningStore(context: Context) :
             put("created_at", System.currentTimeMillis())
         }
         return writableDatabase.insertOrThrow("results", null, values)
+    }
+
+    fun setTrainingRights(id: Long, granted: Boolean) {
+        val values = ContentValues().apply { put("training_rights", if (granted) 1 else 0) }
+        check(writableDatabase.update("results", values, "id=?", arrayOf(id.toString())) == 1) {
+            "Result not found"
+        }
     }
 
     /** A sample is trainable only after positive human review AND explicit rights. */
@@ -161,23 +169,17 @@ class LocalLearningStore(context: Context) :
     fun recent(limit: Int = 20): List<CapturedResult> {
         val result = mutableListOf<CapturedResult>()
         readableDatabase.rawQuery(
-            "SELECT id,task,model_id,rating FROM results ORDER BY created_at DESC LIMIT ?",
+            "SELECT id,task,model_id,rating,training_rights FROM results ORDER BY created_at DESC LIMIT ?",
             arrayOf(limit.coerceIn(1, 100).toString())
         ).use {
             while (it.moveToNext()) {
                 val rating = if (it.isNull(3)) null else it.getInt(3)
-                result += CapturedResult(it.getLong(0), it.getString(1), it.getString(2), rating,
-                    rating != null && rating >= 4 && eligibleRights(it.getLong(0)))
+                val rights = it.getInt(4) == 1
+                result += CapturedResult(it.getLong(0), it.getString(1), it.getString(2),
+                    rating, rights, rating != null && rating >= 4 && rights)
             }
         }
         return result
-    }
-
-    private fun eligibleRights(id: Long): Boolean {
-        readableDatabase.rawQuery(
-            "SELECT training_rights=1 AND human_reviewed=1 AND rating>=4 FROM results WHERE id=?",
-            arrayOf(id.toString())
-        ).use { return it.moveToFirst() && it.getInt(0) == 1 }
     }
 
     private fun sha256(file: File): String {
