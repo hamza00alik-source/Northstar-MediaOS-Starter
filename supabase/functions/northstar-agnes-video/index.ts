@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
         return reply(200, { ready, checks, provider_connection: "authenticated",
           video_model_listed: videoModelListed,
           message: videoModelListed
-            ? "Agnes accepted the API key and listed a video model. Free quota, terms, and real video generation are still unverified."
+            ? "Agnes accepted the API key and listed the video model. The workspace owner confirmed the $0 allowance, provider terms, and commercial-use permission. The first live video test has not yet run."
             : "Agnes accepted the API key, but the expected video model was not confirmed in the returned model list. Free quota and generation remain unverified." });
       } catch (error) {
         return reply(200, { ready: false, checks, provider_connection: "unreachable",
