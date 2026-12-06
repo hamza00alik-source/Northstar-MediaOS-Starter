@@ -233,4 +233,15 @@ mod tests {
         assert_eq!(model.train(&toy_data(), &TrainingConfig { epochs: 0, ..Default::default() }), Err(MiniLabError::InvalidConfig));
         assert_eq!(model.predict(&[1.0]), Err(MiniLabError::InvalidFeatureCount));
     }
+    #[test]
+    fn motion_bootstrap_trains_and_serializes_a_small_model() {
+        let json = train_motion_bootstrap_json().unwrap();
+        let report: MotionBootstrapReport = serde_json::from_str(&json).unwrap();
+        assert_eq!(report.model_id, "northstar-motion-bootstrap-v1");
+        assert_eq!(report.training_examples, 120);
+        assert_eq!(report.validation_examples, 36);
+        assert_eq!(report.parameter_count, 21);
+        assert!(report.validation_accuracy >= 0.90);
+    }
+
 }
