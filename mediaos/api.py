@@ -235,14 +235,9 @@ def download_run_video(run_id: UUID):
     return FileResponse(path, media_type="video/mp4", filename=f"northstar-{run_id}.mp4")
 
 
-@app.get("/dashboard", include_in_schema=False)
-def dashboard():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
-
-
 @app.get("/")
 def root():
-    return {"service": "MediaOS", "dashboard": "/dashboard", "api_docs": "/docs"}
+    return {"service": "Northstar MediaOS local legacy engine", "mode": "local-only", "api_docs": "/docs"}
 
 
 @app.get("/health")
