@@ -61,6 +61,7 @@ private fun NorthstarApp() {
     var models by remember { mutableStateOf(modelStore.list()) }
     var projects by remember { mutableStateOf(projectStore.list()) }
     var projectAssets by remember { mutableStateOf(emptyList<LocalMediaAsset>()) }
+    var projectDeliverables by remember { mutableStateOf(emptyList<LocalTextDeliverable>()) }
     var learningResults by remember { mutableStateOf(learningStore.recent()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
@@ -148,6 +149,7 @@ private fun NorthstarApp() {
                             .onSuccess {
                                 selectedProjectId = it.id
                                 projectAssets = emptyList()
+                                projectDeliverables = emptyList()
                                 projectTitle = ""; projectBrand = ""; projectBrief = ""
                                 projects = projectStore.list()
                                 status = "Project created locally"
@@ -162,6 +164,7 @@ private fun NorthstarApp() {
                         OutlinedButton(onClick = {
                             selectedProjectId = project.id
                             projectAssets = projectStore.listAssets(project.id)
+                            projectDeliverables = projectStore.listDeliverables(project.id)
                         }) {
                             Text(if (selectedProjectId == project.id) "Selected project" else "Use this project")
                         }
@@ -180,6 +183,14 @@ private fun NorthstarApp() {
 
                     MetricCard("Native Rust engine", nativeCoreVersion)
                     MetricCard("Rust mobile routing module", nativeRouting)
+                    if (selectedProjectId != null) {
+                        Text("Project scripts and drafts", style = MaterialTheme.typography.titleMedium)
+                        if (projectDeliverables.isEmpty()) Text("No generated scripts or drafts saved yet.")
+                        projectDeliverables.forEach { item ->
+                            MetricCard(item.title, "TEXT · ${item.bytes} bytes · SHA-256 ${item.sha256.take(12)}…")
+                        }
+                    }
+
                     MetricCard("Device", device.device)
                     MetricCard("Compute", "${device.cpuCores} CPU cores · ${device.totalRamMb} MB RAM")
                     MetricCard("Available storage", String.format(Locale.US, "%.1f GB", device.availableStorageGb))
@@ -222,6 +233,12 @@ private fun NorthstarApp() {
                                         val output = java.io.File(context.filesDir, "outputs/text-$stamp.txt")
                                         output.parentFile?.mkdirs()
                                         output.writeText(aiOutput)
+                                        selectedProjectId?.let { projectId ->
+                                            runCatching {
+                                                projectStore.saveTextDeliverable(projectId, "Draft $stamp", aiOutput)
+                                                projectDeliverables = projectStore.listDeliverables(projectId)
+                                            }.onFailure { status = "Draft saved to outputs but project save failed: ${it.message}" }
+                                        }
                                         runCatching {
                                             learningStore.captureGeneratedResult(
                                                 task = "text_generation",
