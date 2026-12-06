@@ -58,6 +58,7 @@ private fun NorthstarApp() {
 
     var models by remember { mutableStateOf(modelStore.list()) }
     var projects by remember { mutableStateOf(projectStore.list()) }
+    var projectAssets by remember { mutableStateOf(emptyList<LocalMediaAsset>()) }
     var learningResults by remember { mutableStateOf(learningStore.recent()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
@@ -74,6 +75,18 @@ private fun NorthstarApp() {
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
+    }
+
+    val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val projectId = selectedProjectId
+        if (uri != null && projectId != null) {
+            runCatching { projectStore.importAsset(projectId, uri) }
+                .onSuccess {
+                    projectAssets = projectStore.listAssets(projectId)
+                    status = "Imported local ${it.mediaType}: ${it.fileName}"
+                }
+                .onFailure { status = "Asset import failed: ${it.message}" }
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -132,6 +145,7 @@ private fun NorthstarApp() {
                         runCatching { projectStore.create(projectTitle, projectBrand, projectBrief, projectAspect) }
                             .onSuccess {
                                 selectedProjectId = it.id
+                                projectAssets = emptyList()
                                 projectTitle = ""; projectBrand = ""; projectBrief = ""
                                 projects = projectStore.list()
                                 status = "Project created locally"
@@ -143,8 +157,22 @@ private fun NorthstarApp() {
                     if (projects.isEmpty()) Text("No projects yet. Create the first media project above.")
                     projects.forEach { project ->
                         MetricCard(project.title, "${project.brand} · ${project.aspectRatio}\n${project.brief}")
-                        OutlinedButton(onClick = { selectedProjectId = project.id }) {
+                        OutlinedButton(onClick = {
+                            selectedProjectId = project.id
+                            projectAssets = projectStore.listAssets(project.id)
+                        }) {
                             Text(if (selectedProjectId == project.id) "Selected project" else "Use this project")
+                        }
+                    }
+
+                    if (selectedProjectId != null) {
+                        Text("Project media assets", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = { assetPicker.launch(arrayOf("image/*", "video/*", "audio/*")) }) {
+                            Text("Import image / video / audio")
+                        }
+                        if (projectAssets.isEmpty()) Text("No reference or source media imported for this project.")
+                        projectAssets.forEach { asset ->
+                            MetricCard(asset.fileName, "${asset.mediaType.uppercase()} · ${asset.bytes / (1024 * 1024)} MB · ${asset.sha256.take(12)}…")
                         }
                     }
 
