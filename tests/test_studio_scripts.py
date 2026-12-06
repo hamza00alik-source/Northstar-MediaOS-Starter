@@ -9,8 +9,6 @@ from pathlib import Path
 
 import pytest
 
-import pytest
-
 
 class InlineScripts(HTMLParser):
     def __init__(self) -> None:
