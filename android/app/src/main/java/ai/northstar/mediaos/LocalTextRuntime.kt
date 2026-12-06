@@ -25,37 +25,57 @@ class LocalTextRuntime(context: Context) : Closeable {
     private var engine: Engine? = null
 
     fun load(modelPath: String, accelerator: LocalAccelerator): CompletableFuture<String> =
+        CompletableFuture.supplyAsync({ loadNow(modelPath, accelerator) }, executor)
+
+    /** Prefer the fastest supported local accelerator, falling back safely. */
+    fun loadBestAvailable(modelPath: String): CompletableFuture<String> =
         CompletableFuture.supplyAsync({
-            require(modelPath.endsWith(".litertlm", ignoreCase = true)) {
-                "This runtime accepts .litertlm text-model packages only"
+            val failures = mutableListOf<String>()
+            for (accelerator in listOf(LocalAccelerator.NPU, LocalAccelerator.GPU, LocalAccelerator.CPU)) {
+                try {
+                    return@supplyAsync loadNow(modelPath, accelerator)
+                } catch (failure: Throwable) {
+                    failures += "$accelerator: ${failure.cause?.message ?: failure.message}"
+                }
             }
-            val modelFile = File(modelPath)
-            require(modelFile.isFile && modelFile.length() > 0L) { "Local model file is missing or empty" }
-            val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-            val estimatedRequired = (modelFile.length() * 1.5).toLong() + 384L * 1024L * 1024L
-            require(memory.availMem >= estimatedRequired) {
-                "Not enough free RAM for a safe load. Model file: ${modelFile.length() / (1024 * 1024)} MB; " +
-                    "free RAM: ${memory.availMem / (1024 * 1024)} MB. Close other apps or import a smaller quantized model."
-            }
-            releaseCurrent()
-            val backend = when (accelerator) {
-                LocalAccelerator.CPU -> Backend.CPU()
-                LocalAccelerator.GPU -> Backend.GPU()
-                LocalAccelerator.NPU -> Backend.NPU(
-                    nativeLibraryDir = appContext.applicationInfo.nativeLibraryDir
-                )
-            }
-            val candidate = Engine(EngineConfig(
-                modelPath = modelPath,
-                backend = backend,
-                cacheDir = appContext.cacheDir.absolutePath,
-            ))
-            // If initialize fails, do not publish a half-initialized engine.
+            error("No local accelerator could load this model. " + failures.joinToString(" | "))
+        }, executor)
+
+    private fun loadNow(modelPath: String, accelerator: LocalAccelerator): String {
+        require(modelPath.endsWith(".litertlm", ignoreCase = true)) {
+            "This runtime accepts .litertlm text-model packages only"
+        }
+        val modelFile = File(modelPath)
+        require(modelFile.isFile && modelFile.length() > 0L) { "Local model file is missing or empty" }
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        val estimatedRequired = (modelFile.length() * 1.5).toLong() + 384L * 1024L * 1024L
+        require(memory.availMem >= estimatedRequired) {
+            "Not enough free RAM for a safe load. Model file: ${modelFile.length() / (1024 * 1024)} MB; " +
+                "free RAM: ${memory.availMem / (1024 * 1024)} MB. Close other apps or import a smaller quantized model."
+        }
+        releaseCurrent()
+        val backend = when (accelerator) {
+            LocalAccelerator.CPU -> Backend.CPU()
+            LocalAccelerator.GPU -> Backend.GPU()
+            LocalAccelerator.NPU -> Backend.NPU(
+                nativeLibraryDir = appContext.applicationInfo.nativeLibraryDir
+            )
+        }
+        val candidate = Engine(EngineConfig(
+            modelPath = modelPath,
+            backend = backend,
+            cacheDir = appContext.cacheDir.absolutePath,
+        ))
+        try {
             candidate.initialize()
             engine = candidate
-            "Loaded local model using $accelerator"
-        }, executor)
+            return "Loaded local model using $accelerator"
+        } catch (failure: Throwable) {
+            runCatching { candidate.close() }
+            throw failure
+        }
+    }
 
     fun generate(prompt: String): CompletableFuture<String> =
         CompletableFuture.supplyAsync({
