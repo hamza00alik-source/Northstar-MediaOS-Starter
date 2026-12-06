@@ -39,7 +39,8 @@ The current Android foundation includes:
 - Local model import for GGUF, LiteRT-LM, TFLite, ExecuTorch and ONNX files.
 - App-private model storage and SHA-256 verification.
 - LiteRT-LM text inference with selectable CPU, GPU or NPU backend.
-- Local project creation and persistence.
+- Local project create/edit/delete and persistence.
+- Local Media3 video assembly from imported stills and footage, with optional background audio and MP4 export.
 - SQLite capture of actual model outputs, model revision, prompt, hashes and source group.
 - Human ratings, explicit training-rights review, source-disjoint dataset snapshots and preference pairs.
 - A small on-device text preference ranker trained from reviewed real outputs.
