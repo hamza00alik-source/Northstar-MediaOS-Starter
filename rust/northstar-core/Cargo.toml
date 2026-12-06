@@ -7,7 +7,7 @@ license = "MIT"
 
 [lib]
 path = "src/lib.rs"
-crate-type = ["cdylib"]
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"] }
