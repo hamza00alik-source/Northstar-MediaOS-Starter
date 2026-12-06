@@ -309,7 +309,7 @@ private fun NorthstarApp() {
                                                 prompt = effectivePrompt,
                                                 inputSha256 = sha256Hex(effectivePrompt.toByteArray()),
                                                 outputPath = output.absolutePath,
-                                                sourceGroupId = selectedProjectId?.plus(":${sha256Hex(effectivePrompt.toByteArray()).take(16)}") ?: "standalone-$stamp",
+                                                sourceGroupId = selectedProjectId ?: "standalone-$stamp",
                                                 licenseId = "pending-license-review:${model.id}",
                                             )
                                         }.onSuccess {
