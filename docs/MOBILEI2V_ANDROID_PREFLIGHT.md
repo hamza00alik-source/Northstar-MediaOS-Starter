@@ -11,25 +11,51 @@ candidate than assuming a desktop-first 1.3B+ diffusion pipeline can run on a
 phone.
 
 Primary sources:
-- Code and inference instructions: https://github.com/bil-ash/mi2v
+- Official code and deployment notes: https://github.com/hustvl/MobileI2V
 - Paper: https://arxiv.org/abs/2511.21475
 - Checkpoint collection: https://huggingface.co/hustvl/MobileI2V
 
 ## Important limitations
 
-The upstream repository's documented inference command is a CUDA/PyTorch
-workflow. It also asks users to download a video VAE from LTX-Video and a
-Qwen2-0.5B text encoder. The reported 0.27B parameter count is therefore not
-the complete runtime footprint.
+The official repository documents Core ML exporters and an iOS app project
+requiring macOS/Xcode. Its general inference example is a CUDA/PyTorch workflow.
+It also depends on a video VAE and a Qwen2-0.5B text encoder. The reported 0.27B
+parameter count is therefore not the complete runtime footprint.
 
 The mobile demo is evidence worth investigating, not proof that the published
 checkpoint can be installed and run in Northstar on arbitrary Android phones.
-The exact Android application/runtime source, deployable checkpoint format,
+The exact mobile deployment implementation, deployable checkpoint format,
 weights license, auxiliary component licenses, memory requirements and
 sustained thermal behavior must be independently verified.
 
 MobileI2V is image-to-video, not pure text-to-video. Northstar must first create
 or import a still image, then condition video generation on that image.
+
+## Third-party Android port audit
+
+A public repository named MobileI2VConsole claims to port this model to Android
+through ONNX Runtime. It is not an official HUST Vision Lab Android release and
+is not approved for reuse in Northstar.
+
+A source review found material correctness gaps between its README and code:
+
+- The README describes 4-channel 64x64 VAE latents, but the UNet converter
+  exports a 128-channel video tensor at 17x32x32 and says the text embedding
+  input is unused/pruned from the graph.
+- Its app constructs prompt token IDs from UTF-8 bytes rather than using the
+  Qwen tokenizer, so the prompt encoding is not a valid Qwen2 tokenization.
+- Its inference coordinator repeats/tiles a single image latent across 17
+  frames and 128 channels. That is not evidence of the trained MobileI2V
+  temporal-conditioning pipeline being reproduced.
+- The README's model shapes, text-conditioning description and output
+  assumptions do not consistently match the converter and app implementation.
+- The repository has no visible LICENSE file at its root, so its own code reuse
+  terms are not established by the README badge.
+
+These issues mean the Android port's claims, model-size estimates and reported
+runtime behavior must not be treated as verified. Do not copy its source,
+download its generated ONNX assets, or represent it as a working Android
+implementation without a reproducible end-to-end test and rights review.
 
 ## Northstar decision
 
