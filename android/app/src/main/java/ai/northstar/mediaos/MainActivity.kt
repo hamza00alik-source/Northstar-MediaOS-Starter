@@ -329,7 +329,7 @@ private fun NorthstarApp() {
                                 }
                             }
                         }
-                    }) { Text("Train Northstar text model") }
+                    }) { Text("Train text preference model") }
 
                     learningResults.forEach { result ->
                         MetricCard("Result #${result.id} · ${result.task}", "${result.modelId} · rating: ${result.rating ?: "not reviewed"}")
