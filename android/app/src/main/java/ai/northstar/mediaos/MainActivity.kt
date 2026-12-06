@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +54,7 @@ private fun NorthstarApp() {
     var status by remember { mutableStateOf("Offline workspace ready") }
     val projectStore = remember { ProjectStore(context) }
     var projects by remember { mutableStateOf(projectStore.list()) }
+    var selectedProjectId by remember { mutableStateOf<String?>(null) }
     var projectTitle by remember { mutableStateOf("") }
     var projectBrand by remember { mutableStateOf("") }
     var projectBrief by remember { mutableStateOf("") }
@@ -59,6 +62,8 @@ private fun NorthstarApp() {
     var aiPrompt by remember { mutableStateOf("") }
     var aiOutput by remember { mutableStateOf("") }
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
+    var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
+    var learningResults by remember { mutableStateOf(learningStore.recent()) }
     val textRuntime = remember { LocalTextRuntime(context) }
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
@@ -101,7 +106,7 @@ private fun NorthstarApp() {
                     }
                     Button(onClick = {
                         runCatching { projectStore.create(projectTitle, projectBrand, projectBrief, projectAspect) }
-                            .onSuccess { projectTitle = ""; projectBrand = ""; projectBrief = ""; projects = projectStore.list(); status = "Project created locally" }
+                            .onSuccess { selectedProjectId = it.id; projectTitle = ""; projectBrand = ""; projectBrief = ""; projects = projectStore.list(); status = "Project created locally" }
                             .onFailure { status = "Project not created: ${it.message}" }
                     }, enabled = projectTitle.isNotBlank()) { Text("Create production project") }
                     Spacer(Modifier.height(8.dp))
@@ -109,7 +114,12 @@ private fun NorthstarApp() {
                     if (projects.isEmpty()) Text("No projects yet. Create the first media project above.")
                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(projects, key = { it.id }) { project ->
-                            MetricCard(project.title, "${project.brand} · ${project.aspectRatio}\n${project.brief}")
+                            Column {
+                                MetricCard(project.title, "${project.brand} · ${project.aspectRatio}\n${project.brief}")
+                                OutlinedButton(onClick = { selectedProjectId = project.id }) {
+                                    Text(if (selectedProjectId == project.id) "Selected project" else "Use this project")
+                                }
+                            }
                         }
                     }
                     MetricCard("Device", device.device)
@@ -127,10 +137,39 @@ private fun NorthstarApp() {
                     )
                     Button(onClick = {
                         runtimeStatus = "Generating locally…"
-                        textRuntime.generate(aiPrompt).whenComplete { result, error ->
-                            mainHandler.post {
-                                if (error != null) runtimeStatus = "Generation failed: ${error.cause?.message ?: error.message}"
-                                else { aiOutput = result ?: ""; runtimeStatus = "Completed on this device" }
+                        val model = activeTextModel
+                        if (model == null) {
+                            runtimeStatus = "Load a local .litertlm model first"
+                        } else {
+                            textRuntime.generate(aiPrompt).whenComplete { result, error ->
+                                mainHandler.post {
+                                    if (error != null) {
+                                        runtimeStatus = "Generation failed: ${error.cause?.message ?: error.message}"
+                                    } else {
+                                        aiOutput = result ?: ""
+                                        val stamp = System.currentTimeMillis()
+                                        val output = java.io.File(context.filesDir, "outputs/text-$stamp.txt")
+                                        output.parentFile?.mkdirs()
+                                        output.writeText(aiOutput)
+                                        runCatching {
+                                            learningStore.captureGeneratedResult(
+                                                task = "text_generation",
+                                                modelId = model.id,
+                                                modelRevision = model.sha256,
+                                                prompt = aiPrompt,
+                                                inputSha256 = sha256Hex(aiPrompt.toByteArray()),
+                                                outputPath = output.absolutePath,
+                                                sourceGroupId = selectedProjectId ?: "standalone-$stamp",
+                                                licenseId = "pending-license-review:${model.id}",
+                                            )
+                                        }.onSuccess {
+                                            learningResults = learningStore.recent()
+                                            runtimeStatus = "Completed locally · result captured for review"
+                                        }.onFailure {
+                                            runtimeStatus = "Generated, but learning receipt failed: ${it.message}"
+                                        }
+                                    }
+                                }
                             }
                         }
                     }, enabled = aiPrompt.isNotBlank()) { Text("Generate offline") }
@@ -153,7 +192,10 @@ private fun NorthstarApp() {
                                         OutlinedButton(onClick = {
                                             runtimeStatus = "Loading CPU model…"
                                             textRuntime.load(model.path, LocalAccelerator.CPU).whenComplete { result, error ->
-                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                                mainHandler.post {
+                                                    if (error == null) activeTextModel = model
+                                                    runtimeStatus = error?.cause?.message ?: result ?: "Model load failed"
+                                                }
                                             }
                                         }) { Text("Load CPU") }
                                         OutlinedButton(onClick = {
@@ -178,9 +220,34 @@ private fun NorthstarApp() {
                     Text("Learning laboratory", style = MaterialTheme.typography.titleLarge)
                     Text("Every local model adapter will record real outputs, model revision, prompt and file hashes here.")
                     Spacer(Modifier.height(8.dp))
-                    MetricCard("Captured results", learningStore.recent().size.toString())
+                    MetricCard("Captured results", learningResults.size.toString())
                     MetricCard("Rights-cleared, reviewed", learningStore.eligibleCount().toString())
-                    Text("Training gate: human rating ≥ 4/5 AND explicit training rights. Unreviewed outputs never enter training.")
+                    Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(learningResults, key = { it.id }) { result ->
+                            Column {
+                                MetricCard("Result #${result.id} · ${result.task}", "${result.modelId} · rating: ${result.rating ?: "not reviewed"}")
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = result.trainingRightsGranted,
+                                        onCheckedChange = {
+                                            learningStore.setTrainingRights(result.id, it)
+                                            learningResults = learningStore.recent()
+                                        }
+                                    )
+                                    Text("I verified training rights for this model/output")
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    (1..5).forEach { score ->
+                                        OutlinedButton(onClick = {
+                                            learningStore.reviewResult(result.id, score, result.trainingRightsGranted)
+                                            learningResults = learningStore.recent()
+                                        }) { Text(score.toString()) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     OutlinedButton(onClick = {
                         val directory = java.io.File(context.filesDir, "training/snapshot")
                         runCatching { learningStore.exportTrainingSnapshot(directory) }
@@ -196,6 +263,9 @@ private fun NorthstarApp() {
         }
     }
 }
+
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 @Composable
 private fun MetricCard(title: String, value: String) {
