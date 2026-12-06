@@ -3,6 +3,8 @@ package ai.northstar.mediaos
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import java.io.Closeable
@@ -43,7 +45,17 @@ class LocalTextRuntime(context: Context) : Closeable {
             // If initialize fails, do not publish a half-initialized engine.
             candidate.initialize()
             try {
-                val session = candidate.createConversation()
+                val session = candidate.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(
+                            "You are Northstar MediaOS, an offline creative-production assistant. " +
+                                "Help create accurate scripts, storyboards, shot lists, campaign concepts and production plans. " +
+                                "Never invent factual claims about a product, company, certification, origin or specification. " +
+                                "Separate verified facts from assumptions, preserve the user's brief, and ask for missing critical facts. " +
+                                "Write original material and do not claim to have generated images, audio or video unless a local model actually did so."
+                        )
+                    )
+                )
                 engine = candidate
                 conversation = session
             } catch (failure: Throwable) {
