@@ -1,6 +1,8 @@
 package ai.northstar.mediaos
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InterruptedIOException
@@ -63,6 +65,12 @@ class WanVideoModelManager(context: Context) {
     fun download(onProgress: (String, Long, Long) -> Unit): File {
         cancelled.set(false)
         if (installed()) return root
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork
+        val capabilities = network?.let(connectivity::getNetworkCapabilities)
+        require(capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+            "Wan2.1 is a 4.73 GB download. Connect to Wi-Fi before downloading."
+        }
         val available = app.filesDir.usableSpace
         require(available >= totalBytes + 512L * 1024L * 1024L) {
             "Wan2.1 needs about 4.73 GB plus 512 MB free storage; only ${available / (1024 * 1024)} MB is available"
