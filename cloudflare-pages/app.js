@@ -746,20 +746,18 @@ $("generate").onclick = async () => {
   const button = $("generate");
   button.disabled = true;
   try {
-    const { data, error } = await supabase.functions.invoke("northstar-agnes-video", {
-      body: {
-        action: "create", confirm_external_generation: true,
-        project_id: currentProject.id, shot_id: shotId, prompt, seconds, mode,
-        aspect_ratio: ratio, reference_paths: mode === "reference" ? referencePaths.slice(0, 5) : []
-      }
-    });
-    if (error) throw error;
-    if (data?.error) {
+    const data = await submitAgnesWithBackoff({
+      action: "create", confirm_external_generation: true,
+      project_id: currentProject.id, shot_id: shotId, prompt, seconds, mode,
+      aspect_ratio: ratio, reference_paths: mode === "reference" ? referencePaths.slice(0, 5) : []
+    }, (message) => notice(message));
+    if (data?.status === "failed" || data?.error) {
       const messages = {
-        AGNES_HTTP_503: "Agnes video service is temporarily unavailable (503). Northstar tried up to three times with increasing waits; no video was created. Your $0 test remains available to retry later.",
-        AGNES_HTTP_502: "Agnes gateway is temporarily unavailable (502). Northstar tried up to three times; no video was created.",
-        AGNES_HTTP_429: "Agnes is rate-limiting requests (429). Northstar made up to three controlled attempts; wait before trying again.",
-        AGNES_MISSING_VIDEO_ID: "Agnes responded without a video task ID. No completed video was created."
+        AGNES_HTTP_503: "Agnes's free video queue remained full after four submissions and waits of up to two minutes. No video task was created; the failed attempts are saved for diagnostics. You can try again later.",
+        AGNES_HTTP_502: "Agnes gateway returned 502. Northstar did not replay this ambiguous response to avoid duplicate video tasks.",
+        AGNES_HTTP_429: "Agnes returned a rate-limit response. Northstar did not automatically replay it.",
+        AGNES_MISSING_VIDEO_ID: "Agnes responded without a video task ID. No completed video was created.",
+        AGNES_RETRY_LIMIT_REACHED: "Agnes's queue remained full after the maximum retry schedule. No video was created."
       };
       const messageKey = Object.keys(messages).find((key) => data.error === key || data.error.startsWith(key + "_")) || "";
       notice((messages[messageKey] || ("Agnes could not start the video: " + data.error)) + (data.provider_attempts ? " Provider attempts: " + data.provider_attempts + "." : "") + (data.job_id ? " Failed attempt saved for diagnostics." : ""), true);
@@ -772,6 +770,27 @@ $("generate").onclick = async () => {
     notice(e.message || "Video request failed. Check the generation jobs list before retrying.", true);
   } finally { button.disabled = false; }
 };
+
+async function submitAgnesWithBackoff(payload, onWait) {
+  const waits = [30000, 60000, 120000];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const { data, error } = await supabase.functions.invoke("northstar-agnes-video", { body: payload });
+    if (error) throw error; // Transport failures are ambiguous: never submit them again automatically.
+    if (data?.status === "failed" && data.retryable === true && data.error === "AGNES_HTTP_503" && attempt < waits.length) {
+      const providerDelay = Math.max(0, Number(data.retry_after_seconds || 0)) * 1000;
+      const waitMs = Math.min(120000, Math.max(waits[attempt], providerDelay));
+      const deadline = Date.now() + waitMs;
+      while (Date.now() < deadline) {
+        const secondsLeft = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
+        onWait("Agnes queue is full. Retrying in " + secondsLeft + " seconds (attempt " + (attempt + 2) + " of 4). Keep this page open.");
+        await new Promise((resolve) => setTimeout(resolve, Math.min(1000, deadline - Date.now())));
+      }
+      continue;
+    }
+    return data;
+  }
+  return { status: "failed", error: "AGNES_RETRY_LIMIT_REACHED", retryable: false, provider_attempts: 4 };
+}
 
 function clearPrivateWorkspace() {
   authGeneration += 1;
