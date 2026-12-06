@@ -530,15 +530,10 @@ private fun NorthstarApp() {
                         val directory = java.io.File(context.filesDir, "training/snapshot")
                         runCatching {
                             val report = learningStore.exportTrainingSnapshot(directory)
-                            val archive = java.io.File(context.filesDir, "training/northstar-training-snapshot.zip")
-                            java.util.zip.ZipOutputStream(archive.outputStream().buffered()).use { zip ->
-                                listOf("train.jsonl", "validation.jsonl", "test.jsonl", "preference.jsonl").forEach { name ->
-                                    val file = java.io.File(directory, name)
-                                    zip.putNextEntry(java.util.zip.ZipEntry(name))
-                                    if (file.isFile) file.inputStream().buffered().use { it.copyTo(zip) }
-                                    zip.closeEntry()
-                                }
-                            }
+                            val archive = createPortableTrainingArchive(
+                                directory,
+                                java.io.File(context.filesDir, "training/northstar-training-snapshot.zip")
+                            )
                             report to archive
                         }.onSuccess { (report, archive) ->
                             status = "Snapshot: ${report.train} train / ${report.validation} validation / ${report.test} test / ${report.preference} preferences. " +
@@ -553,6 +548,54 @@ private fun NorthstarApp() {
         }
     }
 }
+
+/** Exports portable JSONL splits plus verified output files, without private absolute paths. */
+private fun createPortableTrainingArchive(directory: java.io.File, archive: java.io.File): java.io.File {
+    val splitNames = listOf("train.jsonl", "validation.jsonl", "test.jsonl", "preference.jsonl")
+    val rewritten = linkedMapOf<String, String>()
+    val outputs = linkedMapOf<String, java.io.File>()
+    splitNames.forEach { name ->
+        val source = java.io.File(directory, name)
+        val lines = if (source.isFile) source.readLines() else emptyList()
+        rewritten[name] = lines.filter { it.isNotBlank() }.joinToString("\n", postfix = if (lines.isEmpty()) "" else "\n") { line ->
+            val item = org.json.JSONObject(line)
+            val original = java.io.File(item.getString("output_path"))
+            val expectedHash = item.getString("output_sha256")
+            require(original.isFile) { "Training output missing: $expectedHash" }
+            val actualHash = MessageDigest.getInstance("SHA-256").digest(original.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            require(actualHash == expectedHash) { "Training output hash mismatch: $expectedHash" }
+            outputs[expectedHash] = original
+            item.put("output_path", "outputs/$expectedHash.txt")
+            item.toString()
+        }
+    }
+    archive.parentFile?.mkdirs()
+    java.util.zip.ZipOutputStream(archive.outputStream().buffered()).use { zip ->
+        rewritten.forEach { (name, content) ->
+            zip.putNextEntry(java.util.zip.ZipEntry(name))
+            zip.write(content.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        outputs.forEach { (hash, file) ->
+            zip.putNextEntry(java.util.zip.ZipEntry("outputs/$hash.txt"))
+            file.inputStream().buffered().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        val manifest = org.json.JSONObject().apply {
+            put("schema_version", 1)
+            put("generated_at", System.currentTimeMillis())
+            put("split_files", org.json.JSONArray(splitNames))
+            put("verified_output_files", outputs.size)
+            put("output_hash_algorithm", "SHA-256")
+        }
+        zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+        zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+    }
+    return archive
+}
+
 
 private fun sha256Hex(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
