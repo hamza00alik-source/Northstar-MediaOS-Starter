@@ -73,7 +73,6 @@ jobs:
           assert "Provider submissions attempted:" in app, "UI must label provider submission count accurately"
           html = (root / "index.html").read_text()
           assert "/app.js?v=20261206-agnes-2min-retry5" in html, "HTML must load the current retry implementation"
-          assert "/app.js?v=20261206-agnes-2min-retry5" in worker, "Service worker must precache the same current app bundle"
           assert 'const ready = Object.values(checks).every(Boolean);' in edge, "Owner confirmation and Agnes model availability must be required for readiness"
           assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
           assert '<button id="generate" disabled>' in html, "Generation must start disabled before provider checks"
@@ -85,6 +84,7 @@ jobs:
           assert 'assertAgnesEnabled(' not in poll_section, "Polling an existing job must not depend on new-generation approval flags"
           assert 'if (!env("AGNES_API_KEY")) return reply(503, { error: "AGNES_NOT_CONFIGURED" });' in poll_section, "Polling must still require provider credentials"
           worker = (root / "sw.js").read_text()
+          assert "/app.js?v=20261206-agnes-2min-retry5" in worker, "Service worker must precache the same current app bundle"
           assert "/app.js?v=20261206-agnes-2min-retry5" in worker, "Service worker must cache the versioned app bundle"
           assert '<option selected>5</option>' in html, "Initial test duration must default to five seconds"
           assert 'id="generate-all-shots" class="secondary" disabled' in html, "Bulk generation must remain disabled until the first test passes"
