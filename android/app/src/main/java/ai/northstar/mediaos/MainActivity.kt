@@ -195,8 +195,20 @@ private fun NorthstarApp() {
                         if (model == null) {
                             runtimeStatus = "Load a local .litertlm model first"
                         } else {
+                            val project = projects.firstOrNull { it.id == selectedProjectId }
+                            val effectivePrompt = buildString {
+                                if (project != null) {
+                                    append("PROJECT TITLE: ${project.title}\nBRAND/PRODUCT: ${project.brand}\n")
+                                    append("CREATIVE BRIEF: ${project.brief}\nASPECT RATIO: ${project.aspectRatio}\n")
+                                    append("LOCAL REFERENCE ASSETS: ")
+                                    append(projectAssets.joinToString { "${it.mediaType}:${it.fileName}" })
+                                    append("\n\n")
+                                }
+                                append("USER REQUEST:\n")
+                                append(aiPrompt)
+                            }
                             runtimeStatus = "Generating locally…"
-                            textRuntime.generate(aiPrompt).whenComplete { result, error ->
+                            textRuntime.generate(effectivePrompt).whenComplete { result, error ->
                                 mainHandler.post {
                                     if (error != null) {
                                         runtimeStatus = "Generation failed: ${error.cause?.message ?: error.message}"
@@ -211,15 +223,15 @@ private fun NorthstarApp() {
                                                 task = "text_generation",
                                                 modelId = model.id,
                                                 modelRevision = model.sha256,
-                                                prompt = aiPrompt,
-                                                inputSha256 = sha256Hex(aiPrompt.toByteArray()),
+                                                prompt = effectivePrompt,
+                                                inputSha256 = sha256Hex(effectivePrompt.toByteArray()),
                                                 outputPath = output.absolutePath,
-                                                sourceGroupId = selectedProjectId?.plus(":${sha256Hex(aiPrompt.toByteArray()).take(16)}") ?: "standalone-$stamp",
+                                                sourceGroupId = selectedProjectId?.plus(":${sha256Hex(effectivePrompt.toByteArray()).take(16)}") ?: "standalone-$stamp",
                                                 licenseId = "pending-license-review:${model.id}",
                                             )
                                         }.onSuccess {
                                             learningResults = learningStore.recent()
-                                            val predicted = textRanker.score(aiPrompt, aiOutput)
+                                            val predicted = textRanker.score(effectivePrompt, aiOutput)
                                             runtimeStatus = if (predicted == null) {
                                                 "Completed locally · result captured for review"
                                             } else {
