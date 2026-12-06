@@ -215,6 +215,16 @@ impl DatasetStore {
         rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
     }
 
+    /// Returns both preferred and rejected reviewed examples for preference
+    /// learning. Rights are still mandatory; low scores are useful negatives.
+    pub fn preference_examples(&self, modality: Modality) -> Result<Vec<DatasetExample>, DatasetError> {
+        Ok(self.examples(modality)?.into_iter()
+            .filter(|example| example.training_rights_granted
+                && example.human_reviewed
+                && example.quality_score.is_some())
+            .collect())
+    }
+
     /// Builds a source-disjoint snapshot. No unreviewed or rights-uncleared
     /// output can leak into a trainer's input manifest.
     pub fn training_snapshot(
@@ -298,6 +308,17 @@ mod tests {
             store.training_snapshot(Modality::Video, 80),
             Err(DatasetError::SplitLeakage(_))
         ));
+    }
+
+    #[test]
+    fn preference_dataset_keeps_reviewed_negative_examples() {
+        let store = DatasetStore::open_in_memory().unwrap();
+        let mut rejected = sample("project-rejected", DatasetSplit::Train);
+        rejected.quality_score = Some(25);
+        store.record(&rejected).unwrap();
+        let preference = store.preference_examples(Modality::Video).unwrap();
+        assert_eq!(preference.len(), 1);
+        assert!(!preference[0].eligible_for_training(80));
     }
 
     #[test]
