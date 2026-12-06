@@ -101,6 +101,7 @@ class LocalVideoComposer(private val context: Context) {
             future.completeExceptionally(failure)
         }
         return future
+    }
 
     private fun writeExportReceipt(output: File, assets: List<LocalMediaAsset>, stillDurationMs: Long) {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -135,6 +136,5 @@ class LocalVideoComposer(private val context: Context) {
             put("remote_execution", false)
         }
         File(output.parentFile, output.name + ".receipt.json").writeText(receipt.toString(2))
-    }
     }
 }
