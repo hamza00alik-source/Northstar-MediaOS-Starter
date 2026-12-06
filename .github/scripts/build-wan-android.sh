@@ -61,7 +61,10 @@ PY
 NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 TOOLCHAIN="$NDK_ROOT/build/cmake/android.toolchain.cmake"
 SYSROOT="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-VULKAN_LIB="$(find "$SYSROOT/usr/lib/aarch64-linux-android" -name libvulkan.so -type f | sort -V | tail -n 1)"
+VULKAN_LIB="$SYSROOT/usr/lib/aarch64-linux-android/24/libvulkan.so"
+if [[ ! -f "$VULKAN_LIB" ]]; then
+  VULKAN_LIB="$(find "$SYSROOT/usr/lib/aarch64-linux-android" -name libvulkan.so -type f | sort -V | head -n 1)"
+fi
 test -f "$TOOLCHAIN"
 test -f "$VULKAN_LIB"
 test -x "$(command -v glslc)"
