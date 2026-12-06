@@ -24,12 +24,3 @@ pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_mobileRoutingAvail
         .into_raw()
 }
 
-#[no_mangle]
-pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_trainMotionModel(
-    mut env: JNIEnv<'_>,
-    _this: JObject<'_>,
-) -> jstring {
-    let report = crate::minilab::train_motion_bootstrap_json()
-        .unwrap_or_else(|error| serde_json::json!({"error": error}).to_string());
-    env.new_string(report).expect("JNI string allocation failed").into_raw()
-}
