@@ -79,7 +79,6 @@ private fun NorthstarApp() {
     var status by remember { mutableStateOf("Offline workspace ready") }
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
     var rankerStatus by remember { mutableStateOf("No Northstar text preference model trained yet") }
-    var motionModelStatus by remember { mutableStateOf("Northstar motion bootstrap not trained yet") }
     var datasetModality by remember { mutableStateOf("text") }
     var datasetSourceName by remember { mutableStateOf("") }
     var datasetLicenseId by remember { mutableStateOf("") }
@@ -481,7 +480,7 @@ private fun NorthstarApp() {
                     Spacer(Modifier.height(12.dp))
                     Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
                     MetricCard("Northstar text preference model", rankerStatus)
-                    MetricCard("Northstar motion model", motionModelStatus)
+                    MetricCard("Motion model training", "Waiting for real, reviewed video-derived motion features")
                     Text(
                         "Motion model training is not enabled yet: the current Rust motion bootstrap uses synthetic test vectors. " +
                             "Northstar will train this category only after real reviewed motion features are extracted from local video outputs.",
