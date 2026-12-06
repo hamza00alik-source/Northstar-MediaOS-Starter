@@ -170,11 +170,13 @@ a false improvement from a handful of outputs.
   storage or memory pressure. Prefer charging/idle periods for longer jobs.
 - A model update is not promoted solely because training loss decreases.
 
-The first native implementation includes a local model importer, device profile,
-SQLite feedback capture, rights-aware dataset builder and a Rust multimodal
-dataset store. Category-specific neural trainers and accelerator kernels are
-subsequent implementation slices; the app must show these as not yet installed
-rather than pretending that a manifest export has trained a generative model.
+The first native implementation now includes a local model importer, device profile,
+SQLite feedback capture, rights-aware dataset builder, Rust multimodal dataset
+store, LiteRT-LM text inference and a small on-device text preference ranker.
+The ranker learns from reviewed, rights-cleared production outputs and is promoted
+only when it beats a held-out majority baseline. It ranks text quality; it does
+not update Qwen's generative weights. Image/video/audio generative trainers and
+accelerator-specific training kernels remain subsequent implementation slices.
 
 ## 7. APK and security boundaries
 
@@ -196,8 +198,8 @@ rather than pretending that a manifest export has trained a generative model.
    import, device profile and learning capture.
 2. **Rust bridge:** package `northstar-core` for Android ARM64 through JNI;
    move the existing project, timeline, queue and dataset stores into the APK.
-3. **Text runtime:** integrate one small quantized Qwen candidate and benchmark
-   scripts, shot planning and tool calls.
+3. **Text runtime:** benchmark the integrated Qwen3-0.6B LiteRT-LM package on
+   the target handset; improve script, shot-planning and tool-use workflows.
 4. **Vision runtime:** integrate frame/reference inspection and multimodal QC.
 5. **Image runtime:** integrate a compact image generator and editing pipeline.
 6. **Speech runtime:** integrate offline ASR and Kokoro/Piper-compatible TTS.
@@ -222,15 +224,18 @@ Already present in the repository:
 
 Added on `mobile-first-offline-ai`:
 - Native Android Gradle/Compose project foundation.
-- No-INTERNET manifest.
+- No-INTERNET manifest and optional GPU native-library declarations.
 - Local model file import with SHA-256.
-- Device profile and local SQLite result-feedback capture.
-- Rights-aware multimodal dataset store in Rust.
+- Local project database and device profile.
+- LiteRT-LM local text inference with CPU/GPU/NPU selection.
+- SQLite result capture, human rating, training-rights review and JSONL splits.
+- On-device text preference ranker trained from real reviewed outputs.
+- Rights-aware multimodal dataset store and mobile compute router in Rust.
 
 Not yet complete or verified:
 - Android APK build on CI or the user's handset.
-- Rust JNI packaging and native inference.
-- Working Qwen, vision, image, audio or video inference in the APK.
+- Rust JNI packaging and native production/timeline integration.
+- Vision, image, audio or video inference in the APK.
 - Neural video generation on the user's exact phone.
 - Category-specific neural fine-tuning on Android.
 
