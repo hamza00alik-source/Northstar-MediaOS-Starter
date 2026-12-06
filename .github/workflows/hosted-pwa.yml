@@ -69,6 +69,10 @@ jobs:
           assert 'if (input.confirm_external_generation !== true)' in edge, "Video creation must require explicit consent"
           assert 'new URL("/agnesapi", origin)' in edge, "Agnes poll endpoint must use a normalized absolute URL"
           assert 'url.searchParams.set("model_name", modelName)' in edge, "Agnes Video 2.5 Flash polling must include model_name"
+          assert '.from("northstar-references").createSignedUrl(path, 7200)' in edge, "Reference image URLs must remain valid long enough for queued video jobs"
+          poll_section = edge.split('if (action === "poll")', 1)[1]
+          assert 'assertAgnesEnabled();' not in poll_section, "Polling an existing job must not depend on new-generation approval flags"
+          assert 'if (!env("AGNES_API_KEY")) return reply(503, { error: "AGNES_NOT_CONFIGURED" });' in poll_section, "Polling must still require provider credentials"
           worker = (root / "sw.js").read_text()
           assert "/app.js?v=20261205-free-only-provider-check2" in worker, "Service worker must cache the versioned app bundle"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
