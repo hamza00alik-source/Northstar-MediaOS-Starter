@@ -18,6 +18,7 @@ pub mod longform;
 pub mod longform_assembly;
 pub mod learning;
 pub mod dataset;
+pub mod mobile;
 pub mod engine_registry;
 pub mod shot_pipeline;
 pub mod shot_store;
