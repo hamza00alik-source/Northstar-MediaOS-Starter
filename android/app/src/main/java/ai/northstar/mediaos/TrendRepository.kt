@@ -53,7 +53,7 @@ class TrendRepository(context: Context) {
                         if (parser.name == "item") {
                             insideItem = true
                             title = ""; traffic = ""; published = ""; link = ""
-                        } else if (insideItem) field = parser.name
+                        } else if (insideItem) field = parser.name.substringAfter(":")
                     }
                     XmlPullParser.TEXT -> if (insideItem) {
                         when (field) {
