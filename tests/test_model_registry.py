@@ -33,7 +33,7 @@ def test_model_lookup_returns_none_for_unknown_model():
 
 
 def test_other_disabled_model_cannot_run_even_with_confirmation():
-    model = get_model("wan2-2-ti2v-5b")
+    model = get_model("wan2-1-vace-1-3b")
     with pytest.raises(ModelRegistryError, match="disabled"):
         assert_model_generation_allowed(model, confirm=True)
 
