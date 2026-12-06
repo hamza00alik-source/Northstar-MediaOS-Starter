@@ -1,8 +1,9 @@
 # Northstar Mobile-First Offline AI Architecture
 
 Status: active implementation blueprint for branch `mobile-first-offline-ai`.
-Policy: no cloud inference, no hosted AI APIs, no mandatory internet connection,
-no paid services, and no silent remote fallback.
+Policy: no cloud AI inference, no external generative-AI APIs, no paid AI services,
+and no silent remote inference fallback. Internet is allowed for model distribution,
+trend research, official social-platform APIs, account authorization and app updates.
 
 ## 1. Product decision
 
@@ -188,34 +189,32 @@ accelerator-specific training kernels remain subsequent implementation slices.
 - Rust core is packaged as an Android ARM64 JNI shared library; initial JNI
   calls expose core version and mobile-routing module availability. Full project,
   timeline and dataset operations are still being connected.
-- Model packages are imported from local storage using Android's document
-  picker; no automatic remote model download.
-- Model files are stored in app-private storage and SHA-256 verified.
-- SQLite is local and authoritative on the device.
-- The manifest deliberately contains no INTERNET permission.
-- No Cloudflare, Supabase, Agnes, hosted ComfyUI, hosted LLM or remote inference
-  adapter is part of the mobile application.
-- Optional future file transfer is explicit user-initiated local export/import,
-  not cloud sync.
+- Model packages can be imported locally or downloaded over HTTPS from a versioned catalogue.
+- Downloads use Android DownloadManager, default to unmetered Wi-Fi, and are installed only after exact size and SHA-256 verification.
+- Model files are stored in app-private storage; the catalogue includes format, source, license, runtime, minimum API/RAM/storage and checksum.
+- SQLite remains local and authoritative for projects, model inventory, learning records and trend cache.
+- INTERNET and ACCESS_NETWORK_STATE permissions support distribution and online integrations; cleartext HTTP remains disabled.
+- No hosted LLM, remote model execution or cloud AI inference adapter is part of the mobile application.
+- Trend research and platform publishing use public feeds and official platform APIs, not AI inference services.
 
 ## 8. Implementation sequence
 
-1. **Mobile foundation:** native APK project, offline manifest, local model
-   import, device profile and learning capture.
-2. **Rust bridge:** package `northstar-core` for Android ARM64 through JNI;
+1. **Mobile foundation:** native APK project, secure internet boundary, local model import, device profile and learning capture.
+2. **Model distribution:** versioned catalogue, compatibility preflight, Wi-Fi-only background downloads, integrity verification and updates.
+3. **Rust bridge:** package `northstar-core` for Android ARM64 through JNI;
    move the existing project, timeline, queue and dataset stores into the APK.
-3. **Text runtime:** benchmark the integrated Qwen3-0.6B LiteRT-LM package on
+4. **Text runtime:** benchmark the integrated Qwen3-0.6B LiteRT-LM package on
    the target handset; improve script, shot-planning and tool-use workflows.
-4. **Vision runtime:** integrate frame/reference inspection and multimodal QC.
-5. **Image runtime:** integrate a compact image generator and editing pipeline.
-6. **Speech runtime:** integrate offline ASR and Kokoro/Piper-compatible TTS.
-7. **Video runtime:** implement a device-adaptive short-clip pipeline; start
+5. **Vision runtime:** integrate frame/reference inspection and multimodal QC.
+6. **Image runtime:** integrate a compact image generator and editing pipeline.
+7. **Speech runtime:** integrate offline ASR and Kokoro/Piper-compatible TTS.
+8. **Video runtime:** implement a device-adaptive short-clip pipeline; start
    with keyframe animation, motion/temporal modules and distilled small models.
-8. **Training workers:** category-specific on-device trainers, snapshot gates,
+9. **Training workers:** category-specific on-device trainers, snapshot gates,
    checkpoints, evaluation, promotion and rollback.
-9. **Complete Studio:** multi-shot editor, continuity tools, audio mixer,
+10. **Complete Studio:** multi-shot editor, continuity tools, audio mixer,
    subtitles, render/export and project templates.
-10. **Windows:** reuse Rust core, model registry, dataset format and project
+11. **Windows:** reuse Rust core, model registry, dataset format and project
     interchange.
 
 ## 9. Current implementation truth
@@ -249,3 +248,9 @@ Not yet complete or verified:
 - Category-specific neural fine-tuning on Android.
 
 Do not label any unverified capability as complete.
+
+
+### Online model distribution and trends
+The first catalogue contains the verified 614 MB Qwen3-0.6B LiteRT-LM INT8 artifact. The Android downloader is Wi-Fi-only by default, checks device API/ABI/RAM/storage before enqueueing, and verifies the exact file size and SHA-256 before registering it. This is a starter pack, not a claim that every phone can run every model. Additional packs must be separately tested, licensed and added with immutable checksums.
+
+Trend discovery uses the Google Trends public RSS feed by country code and caches the timestamped snapshot locally. Offline mode can read cached trends but cannot discover new ones. Publishing integrations must use each platform's official APIs and user-authorized account tokens; direct posting is not complete until each provider adapter and authorization flow is implemented and tested.
