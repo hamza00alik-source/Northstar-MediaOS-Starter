@@ -35,20 +35,40 @@ function getAgnesBase() {
   return base;
 }
 async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
-  const response = await fetch(getAgnesBase() + path, {
-    method,
-    headers: {
-      "Authorization": "Bearer " + env("AGNES_API_KEY"),
-      "Accept": "application/json",
-      ...(payload ? { "Content-Type": "application/json" } : {}),
-    },
-    body: payload ? JSON.stringify(payload) : undefined,
-    redirect: "error",
-  });
-  if (!response.ok) throw new Error("AGNES_HTTP_" + response.status);
-  const data = await response.json();
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
-  return data as Record<string, unknown>;
+  // Retry only explicit transient HTTP responses. Never retry network timeouts or
+  // ambiguous transport failures, because the provider may have accepted a task.
+  const retryable = new Set([429, 502, 503]);
+  const waits = [2000, 5000];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const response = await fetch(getAgnesBase() + path, {
+      method,
+      headers: {
+        "Authorization": "Bearer " + env("AGNES_API_KEY"),
+        "Accept": "application/json",
+        ...(payload ? { "Content-Type": "application/json" } : {}),
+      },
+      body: payload ? JSON.stringify(payload) : undefined,
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
+      return { ...data as Record<string, unknown>, northstar_attempts: attempt };
+    }
+    const status = response.status;
+    const retryAfter = Number(response.headers.get("retry-after") ?? "");
+    await response.body?.cancel();
+    if (!retryable.has(status) || attempt === 3) {
+      throw new Error("AGNES_HTTP_" + status + "_AFTER_" + attempt + "_ATTEMPT" + (attempt === 1 ? "" : "S"));
+    }
+    const defaultWait = waits[attempt - 1];
+    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(10000, Math.max(defaultWait, retryAfter * 1000))
+      : defaultWait;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  throw new Error("AGNES_REQUEST_FAILED");
 }
 async function agnesPoll(videoId: string, modelName: string) {
   const origin = new URL(getAgnesBase()).origin;
@@ -239,11 +259,14 @@ Deno.serve(async (req: Request) => {
           result_data: { provider_status: created.status ?? "submitted" },
         }).eq("id", job.id).eq("owner_id", userId);
         if (updateError) return reply(500, { error: "JOB_PERSISTENCE_FAILED", job_id: job.id });
-        return reply(200, { job_id: job.id, video_id: videoId, status: "submitted", model: "agnes-video-2.5-flash" });
+        return reply(200, { job_id: job.id, video_id: videoId, status: "submitted", model: "agnes-video-2.5-flash", provider_attempts: Number(created.northstar_attempts ?? 1) });
       } catch (error) {
         const code = error instanceof Error ? error.message : "AGNES_REQUEST_FAILED";
         await supabase.from("generation_jobs").update({ status: "failed", error_code: code }).eq("id", job.id).eq("owner_id", userId);
-        return reply(200, { status: "failed", error: code, retryable: code === "AGNES_HTTP_503" || code === "AGNES_HTTP_502" || code === "AGNES_HTTP_429", job_id: job.id });
+        const attemptMatch = code.match(/_AFTER_(\\d+)_ATTEMPT/);
+        const attempts = attemptMatch ? Number(attemptMatch[1]) : 1;
+        const retryable = /AGNES_HTTP_(503|502|429)/.test(code);
+        return reply(200, { status: "failed", error: code, retryable, provider_attempts: attempts, job_id: job.id });
       }
     }
 
