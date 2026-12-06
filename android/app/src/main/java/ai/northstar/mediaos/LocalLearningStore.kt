@@ -145,7 +145,7 @@ class LocalLearningStore(context: Context) :
                         put("license_id", it.getString(9)); put("rating", rating)
                         put("preferred", preferred)
                     }
-                    preferenceWriter.append(base.toString()).append('\\n')
+                    preferenceWriter.append(base.toString()).append('\n')
                     preferenceCount++
                     if (!preferred) continue
 
@@ -158,7 +158,7 @@ class LocalLearningStore(context: Context) :
                         else -> "test"
                     }
                     base.put("split", split)
-                    writers.getValue(split).append(base.toString()).append('\\n')
+                    writers.getValue(split).append(base.toString()).append('\n')
                     counts[split] = counts.getValue(split) + 1
                 }
             }
