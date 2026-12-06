@@ -214,7 +214,7 @@ Deno.serve(async (req: Request) => {
           const signedImages: string[] = [];
           for (const path of referencePaths) {
             const { data: signed, error: signError } = await supabase.storage
-              .from("northstar-references").createSignedUrl(path, 900);
+              .from("northstar-references").createSignedUrl(path, 7200);
             if (signError || !signed?.signedUrl) throw new Error("REFERENCE_SIGNING_FAILED");
             signedImages.push(signed.signedUrl);
           }
@@ -280,7 +280,9 @@ Deno.serve(async (req: Request) => {
         .eq("id", jobId).eq("owner_id", userId).single();
       if (jobError || !job || !job.provider_job_id) return reply(404, { error: "JOB_NOT_FOUND" });
       if (job.status === "completed") return reply(200, { job_id: job.id, status: "completed", result: job.result_data });
-      assertAgnesEnabled();
+      if (!env("AGNES_API_KEY")) return reply(503, { error: "AGNES_NOT_CONFIGURED" });
+      // Polling an already-submitted job is not a new generation request; do not
+      // block it if the free-trial or generation safety switches later change.
       const polled = await agnesPoll(job.provider_job_id, "agnes-video-2.5-flash");
       const status = String(polled.status ?? "processing").toLowerCase();
       const metadata = polled.metadata && typeof polled.metadata === "object"
