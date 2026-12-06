@@ -84,6 +84,23 @@ private fun NorthstarApp() {
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
     var pendingTrainingArchive by remember { mutableStateOf<java.io.File?>(null) }
 
+    // Every reviewed result triggers a bounded local learning attempt.
+    // The ranker only promotes a candidate after source-disjoint validation beats baseline.
+    val attemptTextLearning = {
+        rankerStatus = "Checking reviewed local results for a trainable batch…"
+        CompletableFuture.supplyAsync {
+            textRanker.train(learningStore.trainingExamples())
+        }.whenComplete { report, error ->
+            mainHandler.post {
+                rankerStatus = if (error != null) {
+                    "Learning attempt failed: ${error.cause?.message ?: error.message}"
+                } else {
+                    "${report.message} Samples ${report.samples}; validation ${(report.validationAccuracy * 100).toInt()}%; baseline ${(report.majorityBaseline * 100).toInt()}%."
+                }
+            }
+        }
+    }
+
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
     }
@@ -438,6 +455,7 @@ private fun NorthstarApp() {
                                 onCheckedChange = {
                                     learningStore.setTrainingRights(result.id, it)
                                     learningResults = learningStore.recent()
+                                    if (it && result.rating != null) attemptTextLearning()
                                 }
                             )
                             Text("I verified training rights for this model/output")
@@ -447,6 +465,7 @@ private fun NorthstarApp() {
                                 OutlinedButton(onClick = {
                                     learningStore.reviewResult(result.id, score, result.trainingRightsGranted)
                                     learningResults = learningStore.recent()
+                                    if (result.trainingRightsGranted) attemptTextLearning()
                                 }) { Text(score.toString()) }
                             }
                         }
