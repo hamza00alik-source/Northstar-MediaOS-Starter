@@ -103,7 +103,7 @@ pub fn route_local_model(
             Accelerator::Gpu => 1,
             Accelerator::Cpu => 2,
         };
-        (accelerator_rank, runtime.priority, runtime.id.as_str())
+        (accelerator_rank, runtime.priority)
     });
     let selected = eligible.first();
     RuntimeRoute {
