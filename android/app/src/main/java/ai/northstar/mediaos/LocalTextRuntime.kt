@@ -2,7 +2,6 @@ package ai.northstar.mediaos
 
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
@@ -22,7 +21,6 @@ class LocalTextRuntime(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var engine: Engine? = null
-    private var conversation: Conversation? = null
 
     fun load(modelPath: String, accelerator: LocalAccelerator): CompletableFuture<String> =
         CompletableFuture.supplyAsync({
@@ -44,37 +42,31 @@ class LocalTextRuntime(context: Context) : Closeable {
             ))
             // If initialize fails, do not publish a half-initialized engine.
             candidate.initialize()
-            try {
-                val session = candidate.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(
-                            "You are Northstar MediaOS, an offline creative-production assistant. " +
-                                "Help create accurate scripts, storyboards, shot lists, campaign concepts and production plans. " +
-                                "Never invent factual claims about a product, company, certification, origin or specification. " +
-                                "Separate verified facts from assumptions, preserve the user's brief, and ask for missing critical facts. " +
-                                "Write original material and do not claim to have generated images, audio or video unless a local model actually did so."
-                        )
-                    )
-                )
-                engine = candidate
-                conversation = session
-            } catch (failure: Throwable) {
-                candidate.close()
-                throw failure
-            }
+            candidate.initialize()
+            engine = candidate
             "Loaded local model using $accelerator"
         }, executor)
 
     fun generate(prompt: String): CompletableFuture<String> =
         CompletableFuture.supplyAsync({
             require(prompt.isNotBlank()) { "Prompt is empty" }
-            val active = conversation ?: error("Load a .litertlm model first")
-            active.sendMessage(prompt).toString()
+            val active = engine ?: error("Load a .litertlm model first")
+            active.createConversation(conversationConfig()).use { session ->
+                session.sendMessage(prompt).toString()
+            }
         }, executor)
 
+    private fun conversationConfig() = ConversationConfig(
+        systemInstruction = Contents.of(
+            "You are Northstar MediaOS, an offline creative-production assistant. " +
+                "Help create accurate scripts, storyboards, shot lists, campaign concepts and production plans. " +
+                "Never invent factual claims about a product, company, certification, origin or specification. " +
+                "Separate verified facts from assumptions, preserve the user's brief, and ask for missing critical facts. " +
+                "Write original material and do not claim to have generated images, audio or video unless a local model actually did so."
+        )
+    )
+
     private fun releaseCurrent() {
-        conversation?.close()
-        conversation = null
         engine?.close()
         engine = null
     }
