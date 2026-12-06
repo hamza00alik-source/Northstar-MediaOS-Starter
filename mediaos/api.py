@@ -2,7 +2,7 @@ import hashlib
 import os
 from pathlib import Path
 from uuid import UUID
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, now_utc
@@ -16,7 +16,6 @@ from mediaos.image_quality import ImageQualityError, inspect_image_file
 from mediaos.worker import TaskWorker
 from mediaos.production_worker import register_production_handlers
 from mediaos.recovery import build_recovery_report
-from mediaos.cogvideox import CogVideoXBlocked, CogVideoXConfig, CogVideoXError, generate_video
 
 app = FastAPI(title="MediaOS", version="1.8.0",
               description="Independent AI media production control plane")
@@ -56,52 +55,6 @@ class ProductionRunRequest(BaseModel):
     campaign_id: UUID | None = None
     duration_seconds: int = Field(default=25, ge=5, le=180)
     visual_style: str = Field(default="Premium documentary product cinematography, photorealistic, natural materials, credible geography, restrained color grading, soft directional light, high detail, no text, no logos, no watermark.", min_length=1, max_length=1000)
-
-
-class CogVideoXGenerateRequest(BaseModel):
-    prompt: str = Field(min_length=1, max_length=10000)
-    confirm_local_generation: bool = False
-    device: str = Field(default="auto", pattern="^(auto|cuda|cpu)$")
-    allow_download: bool = False
-    allow_slow_cpu: bool = False
-    seed: int = Field(default=42, ge=0, le=4294967295)
-    steps: int = Field(default=50, ge=1, le=100)
-
-
-@app.post("/local-models/cogvideox/generate")
-def generate_local_cogvideox(request: CogVideoXGenerateRequest, http_request: Request):
-    """Run the open CogVideoX checkpoint on loopback only; no hosted inference."""
-    if not http_request.client or http_request.client.host not in {"127.0.0.1", "::1", "localhost"}:
-        raise HTTPException(status_code=403, detail="Local neural generation endpoint accepts loopback requests only")
-    if not request.confirm_local_generation:
-        raise HTTPException(status_code=409, detail="Explicit confirmation of local neural generation is required")
-    model = get_model("cogvideox-2b")
-    if not model:
-        raise HTTPException(status_code=503, detail="CogVideoX-2B is missing from the Northstar model registry")
-    try:
-        assert_model_generation_allowed(
-            model, confirm=True, territory="Pakistan",
-            publication=False, training=False,
-        )
-    except ModelRegistryError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    config = CogVideoXConfig(
-        output_dir=os.getenv("MEDIAOS_NEURAL_OUTPUT_DIR", "outputs/neural"),
-        device=request.device,
-        local_files_only=not request.allow_download,
-        allow_download=request.allow_download,
-        allow_slow_cpu=request.allow_slow_cpu,
-        seed=request.seed,
-        steps=request.steps,
-    )
-    try:
-        return generate_video(request.prompt, config=config)
-    except CogVideoXBlocked as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except CogVideoXError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/orchestration/runs", response_model=ProductionRun)
