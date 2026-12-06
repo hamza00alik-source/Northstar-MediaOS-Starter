@@ -172,16 +172,22 @@ a false improvement from a handful of outputs.
 
 The first native implementation now includes a local model importer, device profile,
 SQLite feedback capture, rights-aware dataset builder, Rust multimodal dataset
-store, LiteRT-LM text inference and a small on-device text preference ranker.
+store, LiteRT-LM text inference, automatic NPU→GPU→CPU fallback, and a small
+on-device text preference ranker. Rating a real output or granting training rights
+automatically triggers a bounded learning attempt.
 The ranker learns from reviewed, rights-cleared production outputs and is promoted
-only when it beats a held-out majority baseline. It ranks text quality; it does
+only when it beats a held-out majority baseline. The app captures all text outputs
+from the first generation; training waits until enough independent project groups
+and both positive and negative ratings exist. It ranks text quality; it does
 not update Qwen's generative weights. Image/video/audio generative trainers and
 accelerator-specific training kernels remain subsequent implementation slices.
 
 ## 7. APK and security boundaries
 
 - Native Kotlin + Jetpack Compose application.
-- Rust core integrated through JNI/NDK in the next runtime slice.
+- Rust core is packaged as an Android ARM64 JNI shared library; initial JNI
+  calls expose core version and mobile-routing module availability. Full project,
+  timeline and dataset operations are still being connected.
 - Model packages are imported from local storage using Android's document
   picker; no automatic remote model download.
 - Model files are stored in app-private storage and SHA-256 verified.
@@ -227,14 +233,14 @@ Added on `mobile-first-offline-ai`:
 - No-INTERNET manifest and optional GPU native-library declarations.
 - Local model file import with SHA-256.
 - Local project database and device profile.
-- LiteRT-LM local text inference with CPU/GPU/NPU selection.
+- LiteRT-LM local text inference with automatic NPU→GPU→CPU fallback and manual accelerator selection.
 - SQLite result capture, human rating, training-rights review and JSONL splits.
 - Local external dataset import for text/image/video/audio/motion with source/license manifest and SHA-256 provenance.
-- On-device text preference ranker trained from real reviewed outputs.
+- On-device text preference ranker with automatic training attempts after real-output review and rights approval.
 - Rights-aware multimodal dataset store and mobile compute router in Rust.
 
 Not yet complete or verified:
-- Android APK build on CI or the user's handset.
+- Android APK build and artifact publication are still being verified by CI; handset installation and performance are not yet verified.
 - Expanded JNI calls for native production/timeline integration.
 - Vision, image, audio or video inference in the APK.
 - Neural video generation on the user's exact phone.
