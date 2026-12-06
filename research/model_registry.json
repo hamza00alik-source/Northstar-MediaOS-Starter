@@ -38,6 +38,32 @@
       "review_status": "selected_for_adapter_and_hardware_evaluation_not_runtime_integrated"
     },
     {
+      "id": "qwen3-5-0-8b",
+      "name": "Qwen3.5-0.8B",
+      "modality": [
+        "text_generation",
+        "image_understanding"
+      ],
+      "organization": "Qwen",
+      "repository": "https://github.com/QwenLM",
+      "model_card": "https://huggingface.co/Qwen",
+      "checkpoint": "Qwen3.5-0.8B",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Compact multimodal language/vision candidate. Verify exact GGUF or LiteRT export, tokenizer, image encoder, RAM and device speed before selecting as the mobile core.",
+      "evaluation_priority": 1,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "runtime_adapter": "llama.cpp_or_litert",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
+    },
+    {
       "id": "wan2-2-ti2v-5b",
       "name": "Wan2.2-TI2V-5B",
       "modality": [
@@ -83,6 +109,32 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "desk_researched_not_runtime_tested"
+    },
+    {
+      "id": "dreamlite-0-39b",
+      "name": "DreamLite 0.39B",
+      "modality": [
+        "text_to_image",
+        "image_editing"
+      ],
+      "organization": "ByteVisionLab",
+      "repository": "https://github.com/ByteVisionLab/DreamLite",
+      "model_card": "https://github.com/ByteVisionLab/DreamLite",
+      "checkpoint": "DreamLite Mobile 0.39B",
+      "code_license": "license_review_required",
+      "weights_license": "license_review_required",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Research candidate for on-device text-to-image and image editing. Reported mobile results are upstream claims; Android compatibility, checkpoint license, model package and thermals require Northstar verification.",
+      "evaluation_priority": 2,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "runtime_adapter": "litert_or_vendor_runtime",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
       "id": "cogvideox-2b",
@@ -133,6 +185,31 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "desk_researched_license_review_required"
+    },
+    {
+      "id": "whisper-tiny",
+      "name": "Whisper tiny",
+      "modality": [
+        "speech_to_text"
+      ],
+      "organization": "OpenAI",
+      "repository": "https://github.com/openai/whisper",
+      "model_card": "https://huggingface.co/openai/whisper-tiny",
+      "checkpoint": "whisper-tiny",
+      "code_license": "MIT",
+      "weights_license": "MIT",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Small offline transcription baseline. Validate local runtime, language accuracy, subtitle timing and target accents.",
+      "evaluation_priority": 3,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "runtime_adapter": "whisper_cpp_or_litert",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
       "id": "flux-1-schnell",
@@ -206,6 +283,32 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "candidate_license_and_exact_i2v_workflow_review_required"
+    },
+    {
+      "id": "mediapipe-pose-landmarker",
+      "name": "MediaPipe Pose Landmarker",
+      "modality": [
+        "pose_estimation",
+        "motion_analysis"
+      ],
+      "organization": "Google",
+      "repository": "https://github.com/google-ai-edge/mediapipe",
+      "model_card": "https://developers.google.com/mediapipe/solutions/vision/pose_landmarker",
+      "checkpoint": "Pose Landmarker",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Compact pose extraction component for motion analysis and continuity. This is not a generative motion model.",
+      "evaluation_priority": 4,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "runtime_adapter": "mediapipe_tasks",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
       "id": "qwen-image",
@@ -373,33 +476,6 @@
       "publication_allowed": false,
       "training_allowed": false,
       "review_status": "blocked_for_global_commercial_pipeline"
-    },
-    {
-      "id": "agnes-video-2-5-flash",
-      "name": "Agnes Video 2.5 Flash",
-      "modality": [
-        "text_to_video",
-        "reference_to_video",
-        "keyframe_video"
-      ],
-      "organization": "Agnes AI",
-      "repository": "https://github.com/AgnesAI-Labs/skills",
-      "model_card": "https://agnes-ai.com/en/docs/agnes-video-25-flash",
-      "checkpoint": "Hosted API model; no weights downloaded by Northstar",
-      "code_license": "not_applicable_hosted_api",
-      "weights_license": "not_applicable_hosted_api",
-      "commercial_use": "requires_current_service_terms_and_account_quota_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "service_terms_and_account_eligibility_must_be_checked",
-      "hardware_notes": "Hosted inference; no local GPU or model weights required. Flash is documented as 720P, 4–12 seconds per clip, text/keyframe/image-reference modes, up to five reference images, and no reference-video input. Public Agnes materials describe a limited-time free promotion; verify account quota and pricing before use.",
-      "evaluation_priority": 1,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "runtime_adapter": "mediaos.agnes_cloud_video",
-      "runtime_status": "adapter_integrated_mock_tested_live_account_not_verified",
-      "review_status": "requires_api_key_current_terms_and_explicit_per_request_consent"
     }
   ],
   "execution_engines": [
