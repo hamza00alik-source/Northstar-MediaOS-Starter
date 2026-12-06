@@ -10,14 +10,17 @@ PIN="e31a86ce9110b11a98bd5990c329093244c2d1e3"
 sudo apt-get update
 sudo apt-get install -y ninja-build glslc
 
-# ggml's Vulkan backend requires the SPIRV-Headers CMake package, not only
-# the distro header files. Build and install the header-only package for CI.
+# ggml's Vulkan backend requires a SPIRV-Headers CMake target. Create a
+# small imported-target package that points at the official Khronos headers.
 git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git "$WORK/SPIRV-Headers"
-cmake -S "$WORK/SPIRV-Headers" -B "$WORK/spirv-headers-build" \
-  -DCMAKE_INSTALL_PREFIX="$WORK/spirv-headers-install" \
-  -DSPIRV_HEADERS_ENABLE_TESTS=OFF \
-  -DSPIRV_HEADERS_ENABLE_INSTALL=ON
-cmake --install "$WORK/spirv-headers-build"
+mkdir -p "$WORK/spirv-headers-cmake"
+cat > "$WORK/spirv-headers-cmake/SPIRV-HeadersConfig.cmake" <<EOF
+if(NOT TARGET SPIRV-Headers::SPIRV-Headers)
+  add_library(SPIRV-Headers::SPIRV-Headers INTERFACE IMPORTED)
+  set_target_properties(SPIRV-Headers::SPIRV-Headers PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "$WORK/SPIRV-Headers/include")
+endif()
+EOF
 
 git clone --recursive https://github.com/leejet/stable-diffusion.cpp.git "$SOURCE"
 git -C "$SOURCE" checkout "$PIN"
