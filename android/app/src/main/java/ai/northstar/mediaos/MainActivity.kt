@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -27,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +69,7 @@ private fun NorthstarApp() {
     var datasets by remember { mutableStateOf(datasetStore.list()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
+    var projectPendingDelete by remember { mutableStateOf<MediaProject?>(null) }
     var projectTitle by remember { mutableStateOf("") }
     var projectBrand by remember { mutableStateOf("") }
     var projectBrief by remember { mutableStateOf("") }
@@ -203,6 +206,33 @@ private fun NorthstarApp() {
         }
     }
 
+    projectPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { projectPendingDelete = null },
+            title = { Text("Delete ${target.title}?") },
+            text = { Text("This removes the project, its imported media and its saved drafts from this device. Captured learning records are retained.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { projectStore.deleteProject(target.id) }
+                        .onSuccess {
+                            if (selectedProjectId == target.id) {
+                                selectedProjectId = null
+                                projectAssets = emptyList()
+                                projectDeliverables = emptyList()
+                            }
+                            projects = projectStore.list()
+                            status = "Project and its local files deleted"
+                        }
+                        .onFailure { status = "Project deletion failed: ${it.message}" }
+                    projectPendingDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectPendingDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     Scaffold { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(18.dp).verticalScroll(rememberScrollState())
@@ -257,6 +287,9 @@ private fun NorthstarApp() {
                             projectDeliverables = projectStore.listDeliverables(project.id)
                         }) {
                             Text(if (selectedProjectId == project.id) "Selected project" else "Use this project")
+                        }
+                        OutlinedButton(onClick = { projectPendingDelete = project }) {
+                            Text("Delete project")
                         }
                     }
 
