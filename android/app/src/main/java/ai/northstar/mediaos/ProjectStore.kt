@@ -123,11 +123,11 @@ class ProjectStore(private val context: Context) :
         val digest = MessageDigest.getInstance("SHA-256")
         var byteCount = 0L
         context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Cannot open selected asset" }
+            val source = requireNotNull(input) { "Cannot open selected asset" }
             target.outputStream().buffered().use { output ->
                 val buffer = ByteArray(1024 * 1024)
                 while (true) {
-                    val read = input.read(buffer)
+                    val read = source.read(buffer)
                     if (read < 0) break
                     output.write(buffer, 0, read)
                     digest.update(buffer, 0, read)
