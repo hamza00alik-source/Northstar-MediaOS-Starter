@@ -11,3 +11,10 @@ datasets/raw/
 mediaos.db
 mediaos.db-shm
 mediaos.db-wal
+
+# Android local build products
+android/.gradle/
+android/local.properties
+android/app/build/
+android/app/src/main/jniLibs/
+rust/northstar-core/target/
