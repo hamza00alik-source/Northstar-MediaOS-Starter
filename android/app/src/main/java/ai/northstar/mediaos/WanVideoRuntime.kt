@@ -50,6 +50,7 @@ class WanVideoRuntime(context: Context) : AutoCloseable {
             "-W", "416",
             "-H", "240",
             "--video-frames", "17",
+            "--fps", "8",
             "--flow-shift", "8.0",
             "--seed", (System.nanoTime() and 0x7fffffff).toString(),
             "--threads", threads.toString(),
