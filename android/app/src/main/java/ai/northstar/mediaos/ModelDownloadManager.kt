@@ -123,6 +123,7 @@ class ModelDownloadManager(
         require(model.sha256.matches(Regex("^[a-fA-F0-9]{64}$"))) { "Catalogue SHA-256 is invalid" }
         require(model.sizeBytes > 0) { "Catalogue model size is invalid" }
 
+        val destinationName = model.id + "-" + System.currentTimeMillis() + "-" + model.fileName
         val request = DownloadManager.Request(Uri.parse(model.downloadUrl))
             .setTitle("Northstar · ${model.name}")
             .setDescription(model.id)
@@ -130,7 +131,7 @@ class ModelDownloadManager(
             .setAllowedOverMetered(false)
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, model.fileName)
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, destinationName)
         return downloads.enqueue(request)
     }
 
