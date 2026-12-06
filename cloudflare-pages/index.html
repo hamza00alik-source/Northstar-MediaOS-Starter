@@ -57,24 +57,24 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:24px}
 <label>Shot prompt</label><textarea id="shot-prompt" placeholder="Describe this shot, action, camera movement, lighting and continuity"></textarea>
 <label>Character for this shot</label><select id="shot-character"><option value="">No character linked</option></select>
 <button id="add-shot">Add shot to project</button>
-<button id="generate-all-shots" class="secondary">Generate all planned shots</button>
+<button id="generate-all-shots" class="secondary" disabled title="Bulk generation is disabled until the first $0 test passes.">Generate all planned shots</button>
 <div id="shots" class="muted">Select a project to plan shots.</div>
 </section>
 <section class="card"><h2>Generate a video clip</h2>
 <label>Prompt</label><textarea id="prompt" maxlength="10000" placeholder="Describe the scene, character, action, camera and lighting"></textarea>
-<div style="display:flex;gap:8px"><div style="flex:1"><label>Duration</label><select id="seconds"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></div>
+<div style="display:flex;gap:8px"><div style="flex:1"><label>Duration</label><select id="seconds"><option selected>5</option></select></div>
 <div style="flex:1"><label>Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></div></div>
 <label>Planned shot</label><select id="generation-shot"><option value="">Standalone clip</option></select>
 <label>Character reference</label><select id="generation-character"><option value="">No character reference</option></select>
 <label>Mode</label><select id="mode"><option value="text">Text to video</option><option value="reference">Selected character reference</option></select>
 <p class="muted">Reference mode uses the selected character's private uploaded images. Images are sent to Agnes through short-lived signed URLs; the storage bucket remains private.</p>
 <div class="item"><h3>Agnes API status</h3><div id="agnes-status" class="muted">Sign in to check private API configuration.</div><button id="refresh-agnes-status" class="secondary" type="button" >Test API connection</button></div>
-<button id="generate" disabled>Generate with Agnes Flash</button><p class="muted">Generation stays locked until the account's zero-cost quota, provider terms, and commercial permissions are confirmed. The connection test is read-only and does not generate a video. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
+<button id="generate" disabled>Generate with Agnes Flash</button><p class="muted">The workspace owner confirmed the account's $0 allowance, provider terms, and commercial-use permission. The first live test is limited to one 5-second, 720p clip. No paid generation is authorized. Keyframe mode and MP4 cloud storage are not enabled in this preview.</p>
 </section>
 <section class="card"><h2>Generation jobs</h2><p class="muted">Select completed shots to assemble one MP4 locally in this browser. Assembly uses your device CPU and memory; clips are fetched temporarily and are not stored permanently in cloud storage.</p><div id="jobs" class="muted">Select a project to view its jobs.</div><button id="assemble-film" class="secondary" disabled>Assemble selected shots into MP4</button><p id="assembly-status" class="muted"></p></section>
 </div>
 </section>
 <footer>Northstar MediaOS · hosted preview · no publishing or training is automatic</footer>
 </main>
-<script type="module" src="/app.js?v=20261205-free-only-provider-check2"></script>
+<script type="module" src="/app.js?v=20261206-owner-confirmed-test1"></script>
 </body></html>
