@@ -6,7 +6,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mediaos.models import ApprovalState, AssetRecord, Campaign, JobEvent, ModelBenchmark, Product, ProductionJob, ProductionRun, RightsStatus, StoryDraft, StoryIdea, TaskRecord, now_utc
-from mediaos.providers import CostClass, ProviderBlocked, ProviderPolicy, ProviderDescriptor, assert_provider_allowed
 from mediaos.repository import Repository
 from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
@@ -37,13 +36,6 @@ def _asset_integrity_matches(asset: AssetRecord) -> bool:
         and report["height"] == asset.image_height
         and report["byte_size"] == asset.byte_size
     )
-
-
-class ProviderCheck(BaseModel):
-    cost: CostClass
-    terms_reviewed: bool = False
-    commercial_use_allowed: bool = False
-    user_approved: bool = False
 
 
 class VisualPlanRequest(BaseModel):
@@ -399,16 +391,6 @@ def create_job(job: ProductionJob):
 @app.get("/jobs", response_model=list[ProductionJob])
 def list_jobs():
     return store.list("jobs")
-
-
-@app.post("/providers/{provider_id}/check")
-def check_provider(provider_id: str, policy: ProviderCheck):
-    try:
-        assert_provider_allowed(ProviderPolicy(**policy.model_dump()))
-    except ProviderBlocked as exc:
-        raise HTTPException(status_code=403, detail=str(exc))
-    return {"provider_id": provider_id, "allowed": True,
-            "message": "Policy checks passed; provider integration still requires implementation and testing."}
 
 
 # Human approval and production-preparation workflow.
