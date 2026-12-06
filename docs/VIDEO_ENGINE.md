@@ -1,69 +1,77 @@
-# Northstar Video Engine — current implementation
+# Northstar Video Engine — mobile-first offline direction
 
-## Product priority
+Northstar is a video-first media studio. The native Android app is the product;
+all model inference, project state, training data and rendering must remain on
+the device. No hosted video provider, cloud API or remote fallback is part of
+the production path.
 
-Northstar is a video-first media company. Video production is the core product;
-business administration and model research are supporting systems. The engine
-must turn an approved brief into a coherent, technically valid, reviewable
-finished video while preserving source provenance and approval gates.
+## Existing foundations
 
-## Implemented production path
+- Rust core contains production domain types, queue primitives, story/shot
+  planning, long-form timeline compilation, continuity checks, asset metadata,
+  CPU rendering research and the multimodal dataset store.
+- The legacy Python control plane includes local FFmpeg assembly and FFprobe
+  validation. It is retained during migration, not a cloud dependency.
+- The Android app now supports local projects, local image/video/audio asset
+  import, local Qwen-compatible text inference through LiteRT-LM, and capture
+  of real AI outputs for reviewed learning.
+- The Rust core has an Android ARM64 JNI packaging path. The APK build must
+  pass CI and be installed on the owner's phone before we claim device support.
 
-1. A product brief and verified facts create a deterministic story draft.
-2. A human approves the story before production advances.
-3. MediaOS creates a visual plan and can submit either scene-level clips or a
-   narrated manuscript through the separately gated Agnes local adapter.
-4. Provider task identifiers and scene state are persisted so polling can resume.
-5. Scene-level completed clips are normalized to one output profile and
-   concatenated by FFmpeg; timed script captions can be burned in and retained
-   as an SRT sidecar.
-6. FFprobe checks the final container, video stream, duration, dimensions,
-   frame rate, codec and expected audio presence when available.
-7. The resulting asset remains pending creative and rights review. Technical
-   validation does not grant publication or training permission.
+## Actual production pipeline target
 
-## Timeline normalizer
+1. Create a local project and store the creative brief and verified product facts.
+2. Import source footage, reference images, audio and brand assets locally.
+3. Use the local language model for script, storyboard, shot list and production
+   planning.
+4. Use a compact local vision model for reference understanding and frame QA.
+5. Generate keyframes/product images with a compact local image model.
+6. Generate short motion/video clips with a small device-adaptive model.
+7. Generate narration and subtitles with offline speech models.
+8. Assemble clips, transitions, audio and captions with the local timeline engine.
+9. Run technical and visual QA, preserve provenance and export locally.
+10. Capture every result, feedback signal and rights state for the learning loop.
 
-mediaos/video_assembly.py no longer relies on the concat demuxer receiving
-identical source formats. It builds an FFmpeg filter graph that normalizes every
-clip to the same output dimensions, frame rate, sample aspect ratio and pixel
-format before concatenation.
+## Honest current status
 
-Defaults are portrait 1080x1920 at 30 fps. The contain fit mode preserves the
-whole source image and pads the canvas; cover fills the canvas and center
-crops. Width and height must be positive even numbers, and frame rate is
-restricted to 1–60 fps. Scene-clip assembly can now attach one operator-approved,
-rights-approved audio asset (for example, a final narration/music mix). The
-pipeline verifies its registered SHA-256 and byte size before use, pads the
-audio to the video duration, and encodes AAC. It refuses ambiguous selection
-when multiple approved audio assets are attached. Generated clip audio is
-still not automatically retained or mixed.
+- Local project and asset management: implemented in the APK source.
+- Local text inference: LiteRT-LM integration is in the APK source; model and
+  target-device performance still require CI and handset verification.
+- Learning capture, rights review, preference data and a small text preference
+  ranker: implemented in the APK source.
+- Rust timeline and production foundations: present in the repository; Android
+  JNI calls beyond the initial bridge are still being integrated.
+- Local image generation, neural video generation, speech generation,
+  transcription, full editor UI and final APK/device validation: not complete.
 
-## What this does not mean
+A procedural renderer or FFmpeg slideshow is not described as neural video
+generation. A real video model must be identified in its generation receipt,
+run locally, and be inspected for temporal quality.
 
-- The normalizer edits supplied footage; it is not an AI video model.
-- The local contract tests use synthetic MP4-shaped bytes and do not prove
-  genuine video generation or visual quality.
-- No live Agnes task, TTS request, paid inference or hosted-provider call is
-  enabled by this code change.
-- FFprobe is technical QA only. It cannot judge story quality, scene continuity,
-  factual accuracy, narration quality, rights or suitability for publication.
-- Human creative and rights review remain mandatory.
+## Video model strategy
 
-## Verification
+Do not start by trying to run a large 5B–30B model on a phone. Build the Northstar
+video family around compact temporal students, with short, low-resolution
+image-to-video and motion-conditioned clips first. Use a pretrained teacher
+only when its exact license permits the intended distillation/training use.
+Target sizes in the architecture document are research targets, not a promise
+of production quality or speed.
 
-The automated test suite covers subtitle timing, missing inputs, output profile
-normalization, mixed source dimensions/frame rates in the generated filter graph,
-invalid output profiles and subtitle burn-in command construction. CI is the
-source of truth for whether the latest code commit passes those tests.
+## Required quality gates
 
-## Next video-engine work
+- Frame dimensions, frame rate, duration, codec and audio stream validation.
+- Scene-to-scene character, wardrobe, product and location consistency.
+- Motion smoothness, temporal flicker and image integrity.
+- Narration/subtitle synchronization and audio loudness.
+- Product facts and on-screen text verified against the approved brief.
+- Separate creative, publication and training-rights review.
 
-1. Real media fixture tests using short, locally generated clips when FFmpeg is
-   available in CI.
-2. Audio loudness normalization, narration/music ducking, and fade controls.
-3. Scene-level transition and pacing controls, followed by visual continuity QA.
-4. A provider-independent generation interface and model adapters, each with
-   separate rights, cost and explicit-approval gates.
-5. A complete real 20–30 second portfolio video, only after a provider is
-   approved and its output is inspected by a human.
+## Next integration sequence
+
+1. Complete Android ARM64 Rust library build and verify JNI loading.
+2. Connect Rust project, asset, shot and timeline stores to the APK.
+3. Integrate compact vision and image-generation runtimes.
+4. Integrate offline ASR and TTS.
+5. Build the first small video student and a measured local inference path.
+6. Complete timeline editor, audio mixer, render/export and quality-control UI.
+7. Test on the owner's phone and add a device-specific model profile.
