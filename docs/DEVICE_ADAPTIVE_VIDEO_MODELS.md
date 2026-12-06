@@ -1,103 +1,75 @@
-# Northstar device-adaptive video model strategy
+# Northstar device-adaptive local model strategy
 
-Snapshot: 2026-12-04. This is a hardware-aware selection plan, not a claim that
-all listed models are already integrated or run on every device.
+Status: mobile-first update, 2026-12-06.
 
-## Important reality: no current open neural video model runs on every device
+Northstar treats the modern phone SoC as a heterogeneous AI computer, not as a
+small CPU-only laptop. The runtime must measure the actual device and use CPU,
+GPU, NPU/AI accelerator, ISP and media codecs where compatible.
 
-A phone with limited RAM/storage, a CPU-only laptop, and a desktop GPU have
-different compute budgets. Quantization and offloading reduce requirements but
-do not make a multi-billion-parameter diffusion transformer universally
-compatible. Northstar must detect hardware and select a supported mode rather
-than promise that every model runs everywhere.
+## Device capability profile
 
-## Selected first candidate: Wan2.1-VACE-1.3B
+Collect at runtime:
+- Android version and ABI;
+- total/available RAM and app heap limit;
+- available app storage;
+- CPU core count and supported instruction sets;
+- available Vulkan/OpenCL/NNAPI or vendor runtime support;
+- model-specific delegate/operator compatibility;
+- thermal state, battery state and free memory before each job.
 
-Why it is the first candidate for Northstar evaluation:
+Do not infer NPU compatibility from the phone brand or chipset family alone.
+A model may use CPU for some operators and GPU/NPU for others. Always benchmark
+real execution and report the selected backend.
 
-- It is a smaller 1.3B-parameter Wan video model.
-- VACE supports reference-to-video using reference images, which better matches
-  Northstar's character-continuity requirement than a text-only generator.
-- The official Wan repository documents a 480p VACE-1.3B inference path and
-  accepts \`src_ref_images\`.
-- The checkpoint is listed as Apache-2.0 on its model card.
+## Model routing
 
-Sources:
-- https://github.com/Wan-Video/Wan2.1
-- https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers
-
-**Status:** selected for adapter implementation and hardware evaluation only.
-It is not yet connected to the Northstar generation endpoint, downloaded,
-benchmarked, or hardware-verified. The official project does not establish
-Android CPU support. We must not claim it runs on every device.
-
-## Secondary candidate: Wan2.1-T2V-1.3B
-
-This is a smaller text-to-video model. The official model card reports 8.19GB
-of GPU VRAM for a 480p generation profile. This is a GPU memory figure, not a
-promise about system RAM, and it is not an Android CPU requirement. It also
-does not take a character reference image, so it is less suitable for
-consistent recurring characters.
-
-Source: https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B
-
-## Secondary candidate: LTX-Video 2B distilled
-
-Lightricks lists a 2B distilled model as a smaller, faster, lower-VRAM member
-of its video family. The exact checkpoint's license and image-to-video workflow
-must be checked before commercial enablement. Official local setup uses
-PyTorch and CUDA, with Apple MPS support documented for the codebase; no
-universal Android/CPU support is established.
-
-Sources:
-- https://github.com/Lightricks/LTX-Video
-- https://huggingface.co/Lightricks/LTX-Video
-
-## Not selected: Agnes Video 2.0 MoE
-
-The currently published Agnes checkpoint is not a lightweight option: the
-uploaded sparse MoE checkpoint is reported as 28.721B stored parameters and
-15.299B active parameters. It also needs separate components including
-T5Gemma, OmniVAE and Wan2.2-TI2V-5B. The reported pruning/speedup claims must
-not be attributed to the uploaded unpruned checkpoint. It is unsuitable for
-the current low-cost, no-GPU target.
-
-Sources:
-- https://github.com/AgnesAI-Labs/Agnes-Video-2.0-MoE
-- https://huggingface.co/Agnes-AI/Agnes-Video-2.0-MoE
-
-## Device profiles
-
-| Device capability | Northstar behavior |
+| Workload | Runtime |
 |---|---|
-| Android phone, limited RAM, no supported accelerator | Studio, project memory, reference management, shot planning, lightweight image/frame tools, and final assembly. No claim of local diffusion video generation. |
-| CPU-only laptop/desktop | Planning, encoding, inspection and assembly. Neural video inference remains opt-in experimental only if a model's actual CPU path is proven and memory is sufficient. |
-| GPU with enough VRAM for selected checkpoint | Run the matching local neural worker after preflight checks, model download consent, and a measured smoke test. |
-| Unsupported hardware | Explain why the model is blocked; do not silently send media to hosted services. |
+| Small LLM | llama.cpp ARM64 / GGUF |
+| Compact vision and image models | LiteRT CPU/GPU/NPU |
+| Custom exported neural models | ExecuTorch XNNPACK/Vulkan |
+| Northstar logic and dataset pipeline | Rust |
+| Video encode/decode | Android MediaCodec; FFmpeg for advanced mux/render |
 
-## Adapter and benchmark acceptance gates
+Official references:
+- https://developer.android.com/ai/custom
+- https://developers.google.com/edge/litert/next/npu
+- https://docs.pytorch.org/executorch/stable/backends/vulkan/vulkan-overview.html
+- https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENCL.md
 
-Before enabling Wan VACE or any other candidate:
+## Initial model families
 
-1. Pin the exact repository revision and checkpoint file hashes.
-2. Review model, code, tokenizer, VAE, text encoder and auxiliary component
-   licenses independently.
-3. Implement a provider adapter with no remote inference calls.
-4. Add preflight checks for accelerator, free VRAM/RAM, disk space and runtime
-   dependencies. Fail before downloading if requirements are not met.
-5. Require explicit approval before downloading multi-gigabyte weights.
-6. Generate a real reference-conditioned MP4 on a supported device.
-7. Validate the MP4 with FFprobe and Northstar visual inspection.
-8. Measure peak VRAM/RAM, generation time, thermal behavior and output quality.
-9. Test identity consistency across multiple shots with a fixed character
-   reference set.
-10. Keep publication/training permissions disabled until exact component terms
-    and dataset rights have been reviewed.
+1. Qwen3.5-0.8B / Qwen3-0.6B: language and compact multimodal understanding.
+2. DreamLite 0.39B: image generation/editing research candidate.
+3. Wan2.1 VACE-1.3B: teacher/reference candidate only; not promised to run on
+   Android.
+4. Whisper tiny: local transcription.
+5. Kokoro-82M LiteRT-LM: local TTS.
+6. MediaPipe Pose: motion/continuity analysis.
+7. Northstar's own small temporal-video student: research target 0.1–0.5B
+   parameters, beginning with short low-resolution clips and distilled
+   supervision where rights permit.
 
-## Architecture decision
+## Training loop
 
-Northstar keeps one project format and multiple local runtime profiles. The
-same project can move between Android and Windows using the encrypted manual
-backup already implemented. Models are selected per device; project portability
-does not mean the same neural model can execute on every device. No paid APIs,
-hosted inference, or GPU cloud is introduced.
+Actual production outputs are captured with provenance. Only rights-cleared,
+human-reviewed, quality-approved results enter a modality-specific dataset.
+Dataset groups are kept source-disjoint across train/validation/test. Train
+small adapters, ranking heads and distilled students; compare against a frozen
+baseline and keep rollback checkpoints. Never train blindly on every generated
+output.
+
+## Hardware behavior
+
+- Prefer accelerator inference when the model and operators are supported.
+- Fall back to CPU only if memory and latency preflight pass.
+- Reduce batch, frame count, resolution or context before rejecting a job.
+- Pause training/generation when Android reports thermal pressure or low
+  resources.
+- Never silently send a job to a server.
+
+## Non-goal
+
+This plan does not claim that Wan, LTX, CogVideoX or a large diffusion
+transformer can run on every phone. Northstar will build smaller, device-adaptive
+models and increase capability through measured experiments.
