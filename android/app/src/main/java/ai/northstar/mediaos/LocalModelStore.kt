@@ -19,7 +19,7 @@ data class LocalModel(
 
 class LocalModelStore(private val context: Context) {
     private val root = File(context.filesDir, "models").apply { mkdirs() }
-    private val allowed = setOf("gguf", "tflite", "pte", "onnx")
+    private val allowed = setOf("gguf", "tflite", "litertlm", "pte", "onnx")
 
     fun import(uri: Uri): LocalModel {
         val name = queryName(uri) ?: "model-${System.currentTimeMillis()}.bin"
