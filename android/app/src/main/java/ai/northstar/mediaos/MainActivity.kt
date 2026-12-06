@@ -53,6 +53,7 @@ private fun NorthstarApp() {
     val projectStore = remember { ProjectStore(context) }
     val textRuntime = remember { LocalTextRuntime(context) }
     val textRanker = remember { LocalTextPreferenceRanker(context) }
+    val datasetStore = remember { LocalDatasetStore(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val device = remember { DeviceProfile.detect(context) }
     val nativeCoreVersion = remember { NativeBridge.coreVersion() }
@@ -63,6 +64,7 @@ private fun NorthstarApp() {
     var projectAssets by remember { mutableStateOf(emptyList<LocalMediaAsset>()) }
     var projectDeliverables by remember { mutableStateOf(emptyList<LocalTextDeliverable>()) }
     var learningResults by remember { mutableStateOf(learningStore.recent()) }
+    var datasets by remember { mutableStateOf(datasetStore.list()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
     var projectTitle by remember { mutableStateOf("") }
@@ -75,11 +77,35 @@ private fun NorthstarApp() {
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
     var rankerStatus by remember { mutableStateOf("No Northstar text preference model trained yet") }
     var motionModelStatus by remember { mutableStateOf("Northstar motion bootstrap not trained yet") }
+    var datasetModality by remember { mutableStateOf("text") }
+    var datasetSourceName by remember { mutableStateOf("") }
+    var datasetLicenseId by remember { mutableStateOf("") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
+    }
+
+    val datasetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            if (datasetSourceName.isBlank() || datasetLicenseId.isBlank()) {
+                status = "Enter the dataset source name and license identifier before importing"
+            } else {
+                status = "Importing licensed dataset locally…"
+                CompletableFuture.supplyAsync {
+                    datasetStore.importSource(uri, datasetModality.trim().lowercase(), datasetSourceName, datasetLicenseId)
+                }.whenComplete { source, error ->
+                    mainHandler.post {
+                        if (error != null) status = "Dataset import failed: ${error.cause?.message ?: error.message}"
+                        else {
+                            datasets = datasetStore.list()
+                            status = "Imported ${source.modality} dataset ${source.fileName}; training remains disabled until rights review"
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
@@ -327,6 +353,27 @@ private fun NorthstarApp() {
                     Spacer(Modifier.height(8.dp))
                     MetricCard("Captured results", learningResults.size.toString())
                     MetricCard("Training-eligible positive examples", learningStore.eligibleCount().toString())
+                    Text("External training data · local import", style = MaterialTheme.typography.titleMedium)
+                    Text("Import permitted Qwen/Wan-related or public datasets. Files stay on this device and are not trainable until you verify the exact license.")
+                    OutlinedTextField(datasetModality, { datasetModality = it }, label = { Text("Modality: text / image / video / audio / motion") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(datasetSourceName, { datasetSourceName = it }, label = { Text("Dataset source name") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(datasetLicenseId, { datasetLicenseId = it }, label = { Text("Dataset license identifier") }, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = { datasetPicker.launch(arrayOf("*/*")) }) { Text("Import local dataset file") }
+                    datasets.forEach { dataset ->
+                        MetricCard(dataset.fileName, "${dataset.modality.uppercase()} · ${dataset.sourceName} · ${dataset.licenseId} · ${dataset.bytes / (1024 * 1024)} MB")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = dataset.trainingRightsGranted,
+                                onCheckedChange = {
+                                    datasetStore.setTrainingRights(dataset.id, it)
+                                    datasets = datasetStore.list()
+                                }
+                            )
+                            Text("I verified this dataset license permits model training")
+                        }
+                    }
+                    Text("Imported corpora are registered with SHA-256 provenance. Category-specific trainers will consume them when their modality pipeline is implemented.")
+                    Spacer(Modifier.height(12.dp))
                     Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
                     MetricCard("Northstar text preference model", rankerStatus)
                     MetricCard("Northstar motion model", motionModelStatus)
