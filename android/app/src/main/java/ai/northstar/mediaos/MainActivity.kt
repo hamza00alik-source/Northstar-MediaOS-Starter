@@ -513,6 +513,20 @@ private fun NorthstarApp() {
                     Text("Models download over HTTPS and run locally. Downloads use Wi-Fi and verify size plus SHA-256 before installation.")
                     Spacer(Modifier.height(8.dp))
                     Text("Northstar model catalogue", style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = {
+                        status = "Refreshing model catalogue..."
+                        CompletableFuture.supplyAsync { modelDownloader.refreshCatalogue() }
+                            .whenComplete { refreshed, error ->
+                                mainHandler.post {
+                                    if (error != null) {
+                                        status = "Catalogue refresh failed; using cached catalogue: " + (error.cause?.message ?: error.message)
+                                    } else {
+                                        catalogueModels = refreshed
+                                        status = "Model catalogue updated: " + refreshed.size + " packages"
+                                    }
+                                }
+                            }
+                    }) { Text("Refresh online catalogue") }
                     catalogueModels.forEach { item ->
                         val installed = models.any { it.sha256.equals(item.sha256, ignoreCase = true) }
                         val incompatibility = modelDownloader.compatibility(item, device)
