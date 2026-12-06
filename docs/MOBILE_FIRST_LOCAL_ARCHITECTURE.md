@@ -234,7 +234,7 @@ Added on `mobile-first-offline-ai`:
 
 Not yet complete or verified:
 - Android APK build on CI or the user's handset.
-- Rust JNI packaging and native production/timeline integration.
+- Expanded JNI calls for native production/timeline integration.
 - Vision, image, audio or video inference in the APK.
 - Neural video generation on the user's exact phone.
 - Category-specific neural fine-tuning on Android.
