@@ -11,7 +11,6 @@ from mediaos.story_engine import generate_distinct_stories
 from mediaos.rendering import RenderError, render_storyboard
 from mediaos.visual_planning import build_visual_plan
 from mediaos.model_registry import ModelRegistryError, assert_model_generation_allowed, get_model, load_registry
-from mediaos.comfyui_client import ComfyUIBlocked, ComfyUIClient, ComfyUIServiceError
 from mediaos.image_quality import ImageQualityError, inspect_image_file
 from mediaos.worker import TaskWorker
 from mediaos.production_worker import register_production_handlers
@@ -682,29 +681,6 @@ def score_model_benchmark(benchmark_id: UUID, request: BenchmarkScoreRequest):
     return store.save("benchmarks", record)
 
 
-
-@app.get("/execution/comfyui/status")
-def comfyui_status():
-    """Read-only local ComfyUI connectivity probe; never starts generation."""
-    client = ComfyUIClient()
-    try:
-        return client.status()
-    except ComfyUIBlocked as exc:
-        return {
-            "connected": False,
-            "execution_enabled": False,
-            "workflow_submission_enabled": False,
-            "blocked": True,
-            "detail": str(exc),
-        }
-    except ComfyUIServiceError as exc:
-        return {
-            "connected": False,
-            "execution_enabled": False,
-            "workflow_submission_enabled": False,
-            "blocked": False,
-            "detail": str(exc),
-        }
 
 from mediaos.business import build_business_router
 
