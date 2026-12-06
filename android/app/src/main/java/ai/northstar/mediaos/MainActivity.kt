@@ -75,9 +75,24 @@ private fun NorthstarApp() {
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
     var rankerStatus by remember { mutableStateOf("No Northstar text preference model trained yet") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
+    var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
+    }
+
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        val item = pendingExport
+        if (uri != null && item != null) {
+            runCatching {
+                val bytes = java.io.File(item.path).readBytes()
+                context.contentResolver.openOutputStream(uri).use { stream ->
+                    requireNotNull(stream) { "Cannot open export destination" }.write(bytes)
+                }
+            }.onSuccess { status = "Exported ${item.title}" }
+                .onFailure { status = "Export failed: ${it.message}" }
+        }
+        pendingExport = null
     }
 
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -188,6 +203,10 @@ private fun NorthstarApp() {
                         if (projectDeliverables.isEmpty()) Text("No generated scripts or drafts saved yet.")
                         projectDeliverables.forEach { item ->
                             MetricCard(item.title, "TEXT · ${item.bytes} bytes · SHA-256 ${item.sha256.take(12)}…")
+                            OutlinedButton(onClick = {
+                                pendingExport = item
+                                exportPicker.launch("${item.title}.txt")
+                            }) { Text("Export draft") }
                         }
                     }
 
