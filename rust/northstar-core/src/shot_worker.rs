@@ -36,12 +36,6 @@ pub enum WorkerError {
     InvalidAspectRatio,
     #[error("asset bytes are missing or fail SHA-256 verification: {0}")]
     AssetDigestMismatch(String),
-    #[error("Agnes reference mode accepts at most five reference images")]
-    TooManyHostedReferences,
-    #[error("a required reference asset has no public HTTPS URL: {0}")]
-    MissingPublicReference(String),
-    #[error("reference URL is not a safe public HTTPS image URL: {0}")]
-    UnsafePublicReference(String),
 }
 
 
@@ -216,231 +210,6 @@ pub fn prepare_execution_with_verified_assets(
     Ok(plan)
 }
 
-/// Resolve every packet asset to a public HTTPS URL for the hosted provider.
-/// Local asset bytes must be independently verified before this mapping is used.
-pub fn public_reference_urls(
-    plan: &ExecutionPlan,
-    public_urls_by_asset_id: &std::collections::BTreeMap<String, String>,
-) -> Result<Vec<String>, WorkerError> {
-    if plan.packet.assets.len() > 5 { return Err(WorkerError::TooManyHostedReferences); }
-    let mut urls = Vec::with_capacity(plan.packet.assets.len());
-    for asset in &plan.packet.assets {
-        let value = public_urls_by_asset_id.get(&asset.asset_id)
-            .ok_or_else(|| WorkerError::MissingPublicReference(asset.asset_id.clone()))?;
-        let parsed = reqwest::Url::parse(value)
-            .map_err(|_| WorkerError::UnsafePublicReference(asset.asset_id.clone()))?;
-        let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
-        let blocked = [".local", ".localhost", ".internal", ".test", ".example", ".invalid", ".home.arpa"];
-        if parsed.scheme() != "https" || host.is_empty() || host == "localhost"
-            || blocked.iter().any(|suffix| host.ends_with(suffix))
-            || host.parse::<std::net::IpAddr>().is_ok()
-            || !parsed.username().is_empty() || parsed.password().is_some()
-        {
-            return Err(WorkerError::UnsafePublicReference(asset.asset_id.clone()));
-        }
-        urls.push(value.clone());
-    }
-    Ok(urls)
-}
-
-/// Errors from the end-to-end Agnes shot execution boundary.
-#[derive(Debug, Error)]
-pub enum AgnesShotExecutionError {
-    #[error(transparent)] Worker(#[from] WorkerError),
-    #[error(transparent)] Store(#[from] StoreError),
-    #[error(transparent)] Request(#[from] GenerationError),
-    #[error(transparent)] Adapter(#[from] crate::agnes_adapter::AgnesError),
-    #[error("shot job is not queued for the Agnes engine")]
-    JobNotQueued,
-    #[error("Agnes is not an installed, reviewed, reference-capable engine")]
-    EngineNotEnabled,
-    #[error("shot job approval record does not match the execution plan")]
-    ApprovalRecordMismatch,
-    #[error("shot job lifecycle transition failed: {0}")]
-    Lifecycle(String),
-}
-
-/// Execute one queued text-only Agnes shot and persist its lifecycle result.
-/// Reference assets are rejected: this route is only for prompts with no image conditioning.
-/// The registry must independently mark the exact free Agnes engine Installed and ReviewedForUse.
-pub fn execute_agnes_text_shot(
-    store: &mut ShotStore,
-    client: &crate::agnes_adapter::AgnesVideoClient,
-    plan: &ExecutionPlan,
-    registry: &EngineRegistry,
-    device: DeviceProfile,
-    local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
-    artifact_root: &std::path::Path,
-    output_relative_path: &str,
-) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
-    const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
-    const MODEL_ID: &str = "agnes-video-2.5-flash";
-    let verified_plan = prepare_execution_with_verified_assets(
-        store, &plan.job_id, registry, device, local_asset_bytes,
-    )?;
-    if verified_plan.packet != plan.packet
-        || verified_plan.engine.id != plan.engine.id
-        || verified_plan.approvals != plan.approvals
-        || verified_plan.route.selected_engine_id != plan.route.selected_engine_id
-    {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    let plan = &verified_plan;
-    if plan.engine.id != ENGINE_ID
-        || plan.engine.runtime != EngineRuntime::Hosted
-        || plan.engine.availability != crate::engine_registry::Availability::Installed
-        || plan.engine.license_review != crate::engine_registry::LicenseReview::ReviewedForUse
-        || !plan.engine.modalities.contains(&EngineModality::TextToVideo)
-        || plan.engine.external_processing == false
-        || !plan.packet.assets.is_empty()
-    {
-        return Err(AgnesShotExecutionError::EngineNotEnabled);
-    }
-    if !plan.approvals.generation || !plan.approvals.license
-        || !plan.approvals.hosted_processing || !plan.approvals.cost
-    {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    verify_packet_assets(&plan.packet, local_asset_bytes)?;
-    let (width, height) = dimensions(&plan.packet.aspect_ratio)?;
-    let request = build_text_generation_request(
-        plan, MODEL_ID, &plan.engine.revision, width, height, 24, None,
-    )?;
-    let policy = crate::generation::ExecutionPolicy {
-        runtime: crate::generation::RuntimeKind::Hosted,
-        model_enabled: true,
-        generation_allowed: plan.approvals.generation,
-        license_reviewed: plan.approvals.license
-            && plan.engine.license_review == crate::engine_registry::LicenseReview::ReviewedForUse,
-        cost_approved: plan.approvals.cost,
-        external_generation_confirmed: plan.approvals.hosted_processing,
-    };
-    policy.authorize()?;
-
-    let (job_packet, mut job) = store.load(&plan.job_id)?;
-    if job.state != ShotJobState::Queued || job.engine_id.as_deref() != Some(ENGINE_ID) {
-        return Err(AgnesShotExecutionError::JobNotQueued);
-    }
-    if job.approvals != plan.approvals || !job.hosted || job_packet != plan.packet {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    job.start().map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
-    store.save_job(&job, ShotJobState::Queued)?;
-
-    match client.generate_text_video(&request, &policy, artifact_root, output_relative_path) {
-        Ok(result) => {
-            let output_uri = result.output_path.to_string_lossy().into_owned();
-            job.succeed(output_uri, result.receipt.output_sha256.clone())
-                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
-            store.save_job(&job, ShotJobState::Running)?;
-            Ok(result)
-        }
-        Err(error) => {
-            job.fail(error.to_string())
-                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
-            store.save_job(&job, ShotJobState::Running)?;
-            Err(AgnesShotExecutionError::Adapter(error))
-        }
-    }
-}
-
-/// Execute one queued reference-conditioned shot and persist its lifecycle result.
-/// This is the first function that can make a real hosted request. Callers must
-/// invoke it only after the user approved this exact shot for hosted processing,
-/// generation, license and cost. The registry must independently mark Agnes
-/// Installed and ReviewedForUse; the default candidate catalogue intentionally fails closed.
-pub fn execute_agnes_reference_shot(
-    store: &mut ShotStore,
-    client: &crate::agnes_adapter::AgnesVideoClient,
-    plan: &ExecutionPlan,
-    registry: &EngineRegistry,
-    device: DeviceProfile,
-    local_asset_bytes: &std::collections::BTreeMap<String, Vec<u8>>,
-    public_urls_by_asset_id: &std::collections::BTreeMap<String, String>,
-    artifact_root: &std::path::Path,
-    output_relative_path: &str,
-) -> Result<crate::agnes_adapter::AgnesGenerationResult, AgnesShotExecutionError> {
-    const ENGINE_ID: &str = "agnes-video-2.5-flash-candidate";
-    const MODEL_ID: &str = "agnes-video-2.5-flash";
-    // Never trust a caller-constructed ExecutionPlan. Rebuild it from the durable
-    // queued job, live registry and device profile, and re-verify the local bytes.
-    let verified_plan = prepare_execution_with_verified_assets(
-        store, &plan.job_id, registry, device, local_asset_bytes,
-    )?;
-    if verified_plan.packet != plan.packet
-        || verified_plan.engine.id != plan.engine.id
-        || verified_plan.approvals != plan.approvals
-        || verified_plan.route.selected_engine_id != plan.route.selected_engine_id
-    {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    let plan = &verified_plan;
-    if plan.engine.id != ENGINE_ID
-        || plan.engine.runtime != EngineRuntime::Hosted
-        || plan.engine.availability != crate::engine_registry::Availability::Installed
-        || plan.engine.license_review != crate::engine_registry::LicenseReview::ReviewedForUse
-        || !plan.engine.supports_reference_images
-        || !plan.engine.modalities.contains(&EngineModality::ImageToVideo)
-        || !plan.engine.external_processing
-    {
-        return Err(AgnesShotExecutionError::EngineNotEnabled);
-    }
-    if !plan.approvals.generation || !plan.approvals.license
-        || !plan.approvals.hosted_processing || !plan.approvals.cost
-    {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    verify_packet_assets(&plan.packet, local_asset_bytes)?;
-    let image_urls = public_reference_urls(plan, public_urls_by_asset_id)?;
-    if image_urls.is_empty() || image_urls.len() > 5 {
-        return Err(WorkerError::TooManyHostedReferences.into());
-    }
-    let (width, height) = dimensions(&plan.packet.aspect_ratio)?;
-    let request = build_reference_generation_request(
-        plan, MODEL_ID, &plan.engine.revision, width, height, 24, None,
-    )?;
-    let policy = crate::generation::ExecutionPolicy {
-        runtime: crate::generation::RuntimeKind::Hosted,
-        model_enabled: true,
-        generation_allowed: plan.approvals.generation,
-        license_reviewed: plan.approvals.license
-            && plan.engine.license_review == crate::engine_registry::LicenseReview::ReviewedForUse,
-        cost_approved: plan.approvals.cost,
-        external_generation_confirmed: plan.approvals.hosted_processing,
-    };
-    policy.authorize()?;
-
-    let (job_packet, mut job) = store.load(&plan.job_id)?;
-    if job.state != ShotJobState::Queued || job.engine_id.as_deref() != Some(ENGINE_ID) {
-        return Err(AgnesShotExecutionError::JobNotQueued);
-    }
-    if job.approvals != plan.approvals || job.hosted != (plan.engine.runtime == EngineRuntime::Hosted)
-        || job_packet != plan.packet
-    {
-        return Err(AgnesShotExecutionError::ApprovalRecordMismatch);
-    }
-    job.start().map_err(|_| AgnesShotExecutionError::JobNotQueued)?;
-    store.save_job(&job, ShotJobState::Queued)?;
-
-    match client.generate_reference_video(
-        &request, &policy, artifact_root, output_relative_path, &image_urls,
-    ) {
-        Ok(result) => {
-            let output_uri = result.output_path.to_string_lossy().into_owned();
-            job.succeed(output_uri, result.receipt.output_sha256.clone())
-                .map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
-            store.save_job(&job, ShotJobState::Running)?;
-            Ok(result)
-        }
-        Err(error) => {
-            let reason = error.to_string();
-            job.fail(reason).map_err(|e| AgnesShotExecutionError::Lifecycle(e.to_string()))?;
-            store.save_job(&job, ShotJobState::Running)?;
-            Err(AgnesShotExecutionError::Adapter(error))
-        }
-    }
-}
-
 /// Verifies every packet asset against bytes supplied by the local asset store.
 /// The caller must not pass provider-downloaded or untrusted bytes as authoritative.
 pub fn verify_packet_assets(
@@ -494,7 +263,7 @@ mod tests {
                 id: "agnes-video-2.5-flash-candidate".into(),
                 name: "Agnes candidate".into(),
                 revision: "provider-managed".into(),
-                runtime: EngineRuntime::Hosted,
+                runtime: EngineRuntime::Local,
                 modalities: vec![EngineModality::TextToVideo],
                 availability: Availability::CandidateOnly,
                 license_review: LicenseReview::ReviewRequired,
@@ -507,7 +276,7 @@ mod tests {
                 max_height: Some(1280),
                 supports_reference_images: true,
                 supports_seed: false,
-                external_processing: true,
+                external_processing: false,
                 cost_may_apply: false,
             },
             route: RouteDecision {
@@ -541,54 +310,6 @@ mod tests {
         ]);
         assert!(matches!(public_reference_urls(&plan, &unsafe_urls),
             Err(WorkerError::UnsafePublicReference(id)) if id == "ref1"));
-    }
-
-    #[test]
-    fn hosted_shot_execution_refuses_unreviewed_candidate_before_network() {
-        use crate::agnes_adapter::AgnesVideoClient;
-        use crate::engine_registry::{Availability, LicenseReview, RejectedEngine};
-        use crate::shot_pipeline::{JobApprovals, ShotJob};
-        use tempfile::tempdir;
-        let dir = tempdir().unwrap();
-        let ffprobe = dir.path().join("ffprobe");
-        std::fs::write(&ffprobe, b"placeholder").unwrap();
-        let client = AgnesVideoClient::new("test-key".into(), ffprobe,
-            std::time::Duration::from_secs(5), std::time::Duration::from_secs(10)).unwrap();
-        let mut store = ShotStore::open_in_memory().unwrap();
-        let mut p = packet();
-        let bytes = b"reference image bytes".to_vec();
-        p.assets[0].sha256 = crate::shot_store::sha256_bytes(&bytes);
-        let mut job = ShotJob::new("job-candidate", "s1", true);
-        store.create(&p, &job).unwrap();
-        job.submit_for_approval().unwrap();
-        store.save_job(&job, ShotJobState::Draft).unwrap();
-        job.approve(JobApprovals { generation: true, license: true, hosted_processing: true, cost: true }).unwrap();
-        store.save_job(&job, ShotJobState::AwaitingApproval).unwrap();
-        job.queue("agnes-video-2.5-flash-candidate", true).unwrap();
-        store.save_job(&job, ShotJobState::Approved).unwrap();
-        let plan = ExecutionPlan {
-            job_id: job.job_id.clone(), packet: p, engine: EngineProfile {
-                id: "agnes-video-2.5-flash-candidate".into(), name: "Agnes candidate".into(),
-                revision: "provider-managed".into(), runtime: EngineRuntime::Hosted,
-                modalities: vec![EngineModality::ImageToVideo], availability: Availability::CandidateOnly,
-                license_review: LicenseReview::ReviewRequired, license_note: "not reviewed".into(),
-                requires_gpu: false, minimum_ram_mb: None, minimum_vram_mb: None,
-                max_clip_seconds: Some(12), max_width: Some(1280), max_height: Some(1280),
-                supports_reference_images: true, supports_seed: true, external_processing: true,
-                cost_may_apply: true,
-            },
-            route: RouteDecision { selected_engine_id: Some("agnes-video-2.5-flash-candidate".into()),
-                eligible_engine_ids: vec![], rejected: Vec::<RejectedEngine>::new() },
-            approvals: job.approvals,
-        };
-        let assets = std::collections::BTreeMap::from([("ref1".into(), bytes)]);
-        let urls = std::collections::BTreeMap::from([("ref1".into(), "https://cdn.example.org/ref1.png".into())]);
-        let registry = EngineRegistry::new(vec![plan.engine.clone()]).unwrap();
-        let device = DeviceProfile { ram_mb: Some(4096), vram_mb: None, has_gpu: false, offline_only: false };
-        assert!(matches!(execute_agnes_reference_shot(&mut store, &client, &plan, &registry, device,
-            &assets, &urls, dir.path(), "shot.mp4"),
-            Err(AgnesShotExecutionError::Worker(WorkerError::EngineMismatch))));
-        assert_eq!(store.load("job-candidate").unwrap().1.state, ShotJobState::Queued);
     }
 
     #[test]
