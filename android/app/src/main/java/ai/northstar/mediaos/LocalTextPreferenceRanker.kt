@@ -31,7 +31,7 @@ class LocalTextPreferenceRanker(context: Context) {
     fun train(examples: List<TrainingTextExample>): RankerTrainingReport {
         val usable = examples.mapNotNull { item ->
             if (item.rating == 3 || item.rating !in 1..5) return@mapNotNull null
-            val output = runCatching { File(item.outputPath).takeIf(File::isFile)?.readText() }.getOrNull()
+            val output = runCatching { File(item.outputPath).takeIf { it.isFile }?.readText() }.getOrNull()
                 ?: return@mapNotNull null
             val label = if (item.rating >= 4) 1.0 else 0.0
             Sample(item.sourceGroupId, features(item.prompt, output), label)
