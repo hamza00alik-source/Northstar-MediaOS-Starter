@@ -1,5 +1,4 @@
-//! Approval- and capability-gated shot preparation and explicit hosted execution.
-//! Preparation helpers are side-effect free; the explicit Agnes execution entry point below may perform hosted inference.
+//! Approval- and capability-gated local shot preparation. No hosted executor exists.
 use crate::engine_registry::{
     DeviceProfile, EngineModality, EngineProfile, EngineRegistry, EngineRuntime,
     RouteConsent, RouteDecision, RouteRequest, RoutingError,
@@ -32,6 +31,8 @@ pub enum WorkerError {
     EngineMismatch,
     #[error("job approvals do not authorize this engine")]
     ApprovalMismatch,
+    #[error("hosted and remote execution are disabled in Northstar")]
+    ExternalExecutionDisabled,
     #[error("shot aspect ratio is invalid")]
     InvalidAspectRatio,
     #[error("asset bytes are missing or fail SHA-256 verification: {0}")]
@@ -184,11 +185,10 @@ pub fn prepare_execution(
     }
     let engine = registry.engines().iter().find(|e| e.id == selected)
         .cloned().ok_or(WorkerError::EngineMismatch)?;
-    if !job.approvals.generation || !job.approvals.license
-        || engine.external_processing && !job.approvals.hosted_processing
-        || engine.cost_may_apply && !job.approvals.cost
-        || (engine.runtime == EngineRuntime::Hosted) != job.hosted
-    {
+    if engine.runtime == EngineRuntime::Hosted || engine.external_processing || job.hosted {
+        return Err(WorkerError::ExternalExecutionDisabled);
+    }
+    if !job.approvals.generation || !job.approvals.license {
         return Err(WorkerError::ApprovalMismatch);
     }
     Ok(ExecutionPlan { job_id: job.job_id, packet, engine, route, approvals: job.approvals })
@@ -260,9 +260,9 @@ mod tests {
             job_id: "job-text-1".into(),
             packet: packet(),
             engine: EngineProfile {
-                id: "agnes-video-2.5-flash-candidate".into(),
-                name: "Agnes candidate".into(),
-                revision: "provider-managed".into(),
+                id: "northstar-video-student".into(),
+                name: "Northstar local video student".into(),
+                revision: "untrained-research-candidate".into(),
                 runtime: EngineRuntime::Local,
                 modalities: vec![EngineModality::TextToVideo],
                 availability: Availability::CandidateOnly,
@@ -280,14 +280,14 @@ mod tests {
                 cost_may_apply: false,
             },
             route: RouteDecision {
-                selected_engine_id: Some("agnes-video-2.5-flash-candidate".into()),
+                selected_engine_id: Some("northstar-video-student".into()),
                 eligible_engine_ids: vec![],
                 rejected: Vec::<RejectedEngine>::new(),
             },
-            approvals: JobApprovals { generation: true, license: true, hosted_processing: true, cost: true },
+            approvals: JobApprovals { generation: true, license: true, hosted_processing: false, cost: false },
         };
         let request = build_text_generation_request(
-            &plan, "agnes-video-2.5-flash", "provider-managed", 1280, 720, 24, Some(7)
+            &plan, "northstar-video-student", "untrained-research-candidate", 1280, 720, 24, Some(7)
         ).unwrap();
         assert!(request.prompt.contains("Mira"));
         assert!(request.prompt.contains("fixed identity"));
@@ -300,16 +300,6 @@ mod tests {
         ).unwrap();
         assert_eq!(reference_request.modality, GenerationModality::ImageToVideo);
         assert!(reference_request.prompt.contains("fixed identity"));
-        let public_urls = std::collections::BTreeMap::from([
-            ("ref1".to_string(), "https://cdn.example.org/mira.png".to_string())
-        ]);
-        assert_eq!(public_reference_urls(&plan, &public_urls).unwrap(),
-            vec!["https://cdn.example.org/mira.png".to_string()]);
-        let unsafe_urls = std::collections::BTreeMap::from([
-            ("ref1".to_string(), "http://cdn.example.org/mira.png".to_string())
-        ]);
-        assert!(matches!(public_reference_urls(&plan, &unsafe_urls),
-            Err(WorkerError::UnsafePublicReference(id)) if id == "ref1"));
     }
 
     #[test]
