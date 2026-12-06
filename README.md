@@ -37,18 +37,23 @@ The current Android foundation includes:
 - Compose Studio / Models / Learning screens.
 - Device RAM, CPU, storage and ABI profile.
 - Local model import for GGUF, LiteRT-LM, TFLite, ExecuTorch and ONNX files.
+- HTTPS internet access for model catalogue refresh/downloads and Google Trends RSS; cached models and trend snapshots remain available offline.
 - App-private model storage and SHA-256 verification.
 - LiteRT-LM text inference with selectable CPU, GPU or NPU backend.
 - Local project create/edit/delete and persistence.
-- Local Media3 video assembly from imported stills and footage, with optional background audio and MP4 export.
+- Local Media3 video assembly from imported stills and footage, with optional background audio and MP4 export. This is deterministic editing/assembly, not neural video generation.
 - SQLite capture of actual model outputs, model revision, prompt, hashes and source group.
 - Human ratings, explicit training-rights review, source-disjoint dataset snapshots and preference pairs.
 - A small on-device text preference ranker trained from reviewed real outputs.
-- No `INTERNET` permission in the Android manifest.
+- Internet access is restricted to HTTPS distribution/research workflows; inference, projects, learning and editing stay local. Cleartext HTTP is disabled.
 
-This is an operational local text-and-learning foundation, not yet a completed
-media studio. Rust JNI integration, image/video/audio inference, category-specific
-generative trainers, timeline editing and full production automation remain active work.
+This is an early operational Android foundation, not yet a completed media studio.
+The Rust ARM64 JNI library is packaged, but deeper project/timeline operations are
+not yet connected through JNI. Local text inference and deterministic MP4 assembly
+are implemented; neural image/video/audio generation, category-specific trainers,
+full timeline editing and production automation remain active work. Social publishing
+and analytics are not implemented yet and will require official provider APIs and
+user-authorized accounts.
 
 ## Build
 
