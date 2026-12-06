@@ -69,7 +69,7 @@ class LocalTextRuntime(context: Context) : Closeable {
         CompletableFuture.supplyAsync({
             require(prompt.isNotBlank()) { "Prompt is empty" }
             val active = conversation ?: error("Load a .litertlm model first")
-            active.sendMessage(prompt).text
+            active.sendMessage(prompt).toString()
         }, executor)
 
     private fun releaseCurrent() {
