@@ -12,6 +12,9 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.Transformer
 import java.io.File
+import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -70,8 +73,13 @@ class LocalVideoComposer(private val context: Context) {
         output.parentFile?.mkdirs()
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                if (output.isFile && output.length() > 0L) future.complete(output)
-                else future.completeExceptionally(IllegalStateException("Media3 completed without a valid MP4 output"))
+                if (output.isFile && output.length() > 0L) {
+                    runCatching { writeExportReceipt(output, assets, stillDurationMs) }
+                        .onSuccess { future.complete(output) }
+                        .onFailure { future.completeExceptionally(it) }
+                } else {
+                    future.completeExceptionally(IllegalStateException("Media3 completed without a valid MP4 output"))
+                }
             }
 
             override fun onError(
@@ -93,5 +101,40 @@ class LocalVideoComposer(private val context: Context) {
             future.completeExceptionally(failure)
         }
         return future
+
+    private fun writeExportReceipt(output: File, assets: List<LocalMediaAsset>, stillDurationMs: Long) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        output.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val inputArray = JSONArray()
+        assets.filter { it.mediaType in setOf("image", "video", "audio") }.forEach { asset ->
+            inputArray.put(JSONObject().apply {
+                put("asset_id", asset.id)
+                put("media_type", asset.mediaType)
+                put("file_name", asset.fileName)
+                put("input_sha256", asset.sha256)
+            })
+        }
+        val receipt = JSONObject().apply {
+            put("schema_version", 1)
+            put("engine", "androidx.media3-transformer")
+            put("operation", "local_media_assembly")
+            put("created_at", System.currentTimeMillis())
+            put("output_path", output.absolutePath)
+            put("output_bytes", output.length())
+            put("output_sha256", digest.digest().joinToString("") { "%02x".format(it) })
+            put("still_duration_ms", stillDurationMs)
+            put("inputs", inputArray)
+            put("ai_generated", false)
+            put("remote_execution", false)
+        }
+        File(output.parentFile, output.name + ".receipt.json").writeText(receipt.toString(2))
+    }
     }
 }
