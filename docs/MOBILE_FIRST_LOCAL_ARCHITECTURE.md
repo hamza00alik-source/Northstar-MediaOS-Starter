@@ -233,6 +233,7 @@ Added on `mobile-first-offline-ai`:
 - No-INTERNET manifest and optional GPU native-library declarations.
 - Local model file import with SHA-256.
 - Local project database and device profile.
+- AndroidX Media3 Transformer for offline image/video sequence assembly, optional background audio, hardware codec export and local MP4 delivery.
 - LiteRT-LM local text inference with automatic NPU→GPU→CPU fallback and manual accelerator selection.
 - SQLite result capture, human rating, training-rights review and JSONL splits.
 - Local external dataset import for text/image/video/audio/motion with source/license manifest and SHA-256 provenance.
@@ -242,7 +243,8 @@ Added on `mobile-first-offline-ai`:
 Not yet complete or verified:
 - Android APK build and artifact publication are still being verified by CI; handset installation and performance are not yet verified.
 - Expanded JNI calls for native production/timeline integration.
-- Vision, image, audio or video inference in the APK.
+- Vision, image, audio or neural video inference in the APK.
+- Rich multi-track timeline editing, transitions, captions, color/audio mixing and render queue UI; current Media3 slice is a first local assembly/export path.
 - Neural video generation on the user's exact phone.
 - Category-specific neural fine-tuning on Android.
 
