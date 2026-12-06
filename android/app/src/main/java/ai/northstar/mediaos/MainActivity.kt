@@ -179,7 +179,7 @@ private fun NorthstarApp() {
                     }
 
                     MetricCard("Native Rust engine", nativeCoreVersion)
-                    MetricCard("Compute routing", nativeRouting)
+                    MetricCard("Rust mobile routing module", nativeRouting)
                     MetricCard("Device", device.device)
                     MetricCard("Compute", "${device.cpuCores} CPU cores · ${device.totalRamMb} MB RAM")
                     MetricCard("Available storage", String.format(Locale.US, "%.1f GB", device.availableStorageGb))
