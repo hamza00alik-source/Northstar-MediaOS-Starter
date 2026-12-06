@@ -2,8 +2,12 @@ package ai.northstar.mediaos
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.provider.OpenableColumns
+import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 data class MediaProject(
@@ -15,7 +19,21 @@ data class MediaProject(
     val createdAt: Long,
 )
 
-class ProjectStore(context: Context) : SQLiteOpenHelper(context, "northstar-projects.db", null, 1) {
+data class LocalMediaAsset(
+    val id: String,
+    val projectId: String,
+    val fileName: String,
+    val mimeType: String,
+    val mediaType: String,
+    val path: String,
+    val sha256: String,
+    val bytes: Long,
+    val importedAt: Long,
+)
+
+class ProjectStore(private val context: Context) :
+    SQLiteOpenHelper(context, "northstar-projects.db", null, 2) {
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE projects (
@@ -27,10 +45,29 @@ class ProjectStore(context: Context) : SQLiteOpenHelper(context, "northstar-proj
                 created_at INTEGER NOT NULL
             )""".trimIndent()
         )
+        createAssetsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Preserve project data. Future schema changes use explicit migrations.
+        if (oldVersion < 2) createAssetsTable(db)
+    }
+
+    private fun createAssetsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS assets (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                media_type TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                bytes INTEGER NOT NULL,
+                imported_at INTEGER NOT NULL,
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            )""".trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS assets_project_time ON assets(project_id, imported_at)")
     }
 
     fun create(title: String, brand: String, brief: String, aspectRatio: String): MediaProject {
@@ -61,5 +98,67 @@ class ProjectStore(context: Context) : SQLiteOpenHelper(context, "northstar-proj
             }
         }
         return projects
+    }
+
+    fun importAsset(projectId: String, uri: Uri): LocalMediaAsset {
+        require(list().any { it.id == projectId }) { "Project not found" }
+        val name = context.contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?: "asset-${System.currentTimeMillis()}"
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val mediaType = when {
+            mime.startsWith("image/") -> "image"
+            mime.startsWith("video/") -> "video"
+            mime.startsWith("audio/") -> "audio"
+            else -> "other"
+        }
+        val folder = File(context.filesDir, "assets/$projectId").apply { mkdirs() }
+        val target = File(folder, "${UUID.randomUUID()}-${File(name).name}")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var byteCount = 0L
+        context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Cannot open selected asset" }
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    digest.update(buffer, 0, read)
+                    byteCount += read
+                }
+            }
+        }
+        require(byteCount > 0) { "Selected asset is empty" }
+        val id = UUID.randomUUID().toString()
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        val asset = LocalMediaAsset(id, projectId, name, mime, mediaType,
+            target.absolutePath, sha, byteCount, System.currentTimeMillis())
+        val values = ContentValues().apply {
+            put("id", asset.id); put("project_id", asset.projectId); put("file_name", asset.fileName)
+            put("mime_type", asset.mimeType); put("media_type", asset.mediaType)
+            put("file_path", asset.path); put("sha256", asset.sha256); put("bytes", asset.bytes)
+            put("imported_at", asset.importedAt)
+        }
+        writableDatabase.insertOrThrow("assets", null, values)
+        return asset
+    }
+
+    fun listAssets(projectId: String): List<LocalMediaAsset> {
+        val assets = mutableListOf<LocalMediaAsset>()
+        readableDatabase.rawQuery(
+            "SELECT id,project_id,file_name,mime_type,media_type,file_path,sha256,bytes,imported_at " +
+                "FROM assets WHERE project_id=? ORDER BY imported_at DESC",
+            arrayOf(projectId)
+        ).use {
+            while (it.moveToNext()) {
+                val path = it.getString(5)
+                if (!File(path).isFile) continue
+                assets += LocalMediaAsset(it.getString(0), it.getString(1), it.getString(2),
+                    it.getString(3), it.getString(4), path, it.getString(6), it.getLong(7), it.getLong(8))
+            }
+        }
+        return assets
     }
 }
