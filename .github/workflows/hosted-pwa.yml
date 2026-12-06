@@ -64,8 +64,10 @@ jobs:
           assert 'NORTHSTAR_OWNER_USER_ID = "2e65e569-1b9c-49f1-9fcd-250432c03ec5"' in edge, "Owner confirmation must be scoped to the workspace owner"
           assert 'ownerHasConfirmedAgnesUse(userId)' in edge, "Only the confirmed owner may use Agnes generation"
           assert 'if (seconds !== 5)' in edge, "Initial Agnes test must be limited to five seconds"
-          assert 'INITIAL_TEST_ALREADY_SUBMITTED' in edge, "Only one initial Agnes test may be submitted"
-          assert 'const ready = Object.values(checks).every(Boolean) && videoModelListed;' in edge, "Provider connection and all zero-cost gates must be required for readiness"
+          assert 'INITIAL_TEST_ALREADY_SUBMITTED' in edge and '.neq("status", "failed")' in edge, "Only one successful or active Agnes test may be submitted; failed attempts must be retryable"
+          assert 'retryable: code === "AGNES_HTTP_503"' in edge, "Temporary provider failures must be reported as retryable"
+          assert 'Agnes video service is temporarily unavailable (503)' in app, "Provider outages must have actionable UI errors"
+          assert 'const ready = Object.values(checks).every(Boolean);' in edge, "Owner confirmation and Agnes model availability must be required for readiness"
           assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
           assert '<button id="generate" disabled>' in html, "Generation must start disabled before provider checks"
           assert 'if (input.confirm_external_generation !== true)' in edge, "Video creation must require explicit consent"
@@ -73,10 +75,10 @@ jobs:
           assert 'url.searchParams.set("model_name", modelName)' in edge, "Agnes Video 2.5 Flash polling must include model_name"
           assert '.from("northstar-references").createSignedUrl(path, 7200)' in edge, "Reference image URLs must remain valid long enough for queued video jobs"
           poll_section = edge.split('if (action === "poll")', 1)[1]
-          assert 'assertAgnesEnabled();' not in poll_section, "Polling an existing job must not depend on new-generation approval flags"
+          assert 'assertAgnesEnabled(' not in poll_section, "Polling an existing job must not depend on new-generation approval flags"
           assert 'if (!env("AGNES_API_KEY")) return reply(503, { error: "AGNES_NOT_CONFIGURED" });' in poll_section, "Polling must still require provider credentials"
           worker = (root / "sw.js").read_text()
-          assert "/app.js?v=20261206-owner-confirmed-test1" in worker, "Service worker must cache the versioned app bundle"
+          assert "/app.js?v=20261206-agnes-retry-fix1" in worker, "Service worker must cache the versioned app bundle"
           assert '<option selected>5</option>' in html, "Initial test duration must default to five seconds"
           assert 'id="generate-all-shots" class="secondary" disabled' in html, "Bulk generation must remain disabled until the first test passes"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
