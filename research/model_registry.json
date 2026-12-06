@@ -64,53 +64,6 @@
       "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
-      "id": "wan2-2-ti2v-5b",
-      "name": "Wan2.2-TI2V-5B",
-      "modality": [
-        "text_to_video",
-        "image_to_video"
-      ],
-      "organization": "Wan-Video",
-      "repository": "https://github.com/Wan-Video/Wan2.2",
-      "model_card": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B",
-      "checkpoint": "Wan2.2-TI2V-5B",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Official Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p/24fps. Official single-GPU instructions specify at least 24GB VRAM with model offload, dtype conversion and T5 CPU options (e.g. RTX 4090). Core model output is silent; audio is a separate finishing stage.",
-      "evaluation_priority": 2,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
-      "id": "wan2-1-t2v-1-3b",
-      "name": "Wan2.1-T2V-1.3B",
-      "modality": [
-        "text_to_video"
-      ],
-      "organization": "Wan-AI",
-      "repository": "https://github.com/Wan-Video/Wan2.1",
-      "model_card": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B",
-      "checkpoint": "Wan-AI/Wan2.1-T2V-1.3B",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_full_component_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_apache_license_reviewed",
-      "hardware_notes": "Official model card reports approximately 8.19GB GPU VRAM for 480p text-to-video on a consumer GPU. This is GPU VRAM, not total system RAM; it is not a phone/CPU model and is not reference-conditioned.",
-      "evaluation_priority": 2,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
       "id": "dreamlite-0-39b",
       "name": "DreamLite 0.39B",
       "modality": [
@@ -137,29 +90,30 @@
       "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
-      "id": "ltx-2-5",
-      "name": "LTX-2.5",
+      "id": "qwen3-0-6b",
+      "name": "Qwen3-0.6B",
       "modality": [
-        "text_to_video",
-        "image_to_video",
-        "video_audio"
+        "text_generation",
+        "reasoning"
       ],
-      "organization": "Lightricks",
-      "repository": "https://github.com/Lightricks/LTX-2",
-      "model_card": "https://huggingface.co/Lightricks/LTX-2.5",
-      "checkpoint": "LTX-2.5",
+      "organization": "Qwen",
+      "repository": "https://github.com/QwenLM/Qwen3",
+      "model_card": "https://huggingface.co/Qwen",
+      "checkpoint": "Qwen3-0.6B",
       "code_license": "Apache-2.0",
-      "weights_license": "LTX-2.x Community License",
-      "commercial_use": "community_license_under_10m_usd_annual_revenue_paid_agreement_above_threshold",
+      "weights_license": "Apache-2.0",
+      "commercial_use": "permissive_license_subject_to_review",
       "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "license_terms_apply_worldwide_subject_to_license",
-      "hardware_notes": "Official LTX-2.5 quick start downloads roughly 66 GiB of model components for its example pipeline. LTX Desktop recommends NVIDIA GPUs with 24GB+ VRAM (32GB recommended), 32GB system RAM and 100GB+ free storage; direct model pipeline requirements depend on resolution/precision. Native synchronized audio/video and multi-shot generation. Weights use LTX-2.x Community License: under USD 10M annual revenue commercial production is permitted without a paid license; entities at/above USD 10M need a paid agreement.",
-      "evaluation_priority": 3,
+      "territory": "not_restricted_by_model_license_reviewed",
+      "hardware_notes": "Compact text-only fallback for constrained devices. Benchmark token throughput, context memory and script quality against Qwen3.5-0.8B.",
+      "evaluation_priority": 2,
       "enabled": false,
       "generation_allowed": false,
       "publication_allowed": false,
       "training_allowed": false,
-      "review_status": "desk_researched_license_review_required"
+      "runtime_adapter": "llama_cpp",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
       "id": "whisper-tiny",
@@ -185,79 +139,6 @@
       "runtime_adapter": "whisper_cpp_or_litert",
       "runtime_status": "candidate_not_downloaded_or_runtime_tested",
       "review_status": "checkpoint_and_android_runtime_review_required"
-    },
-    {
-      "id": "flux-1-schnell",
-      "name": "FLUX.1 schnell",
-      "modality": [
-        "text_to_image"
-      ],
-      "organization": "Black Forest Labs",
-      "repository": "https://github.com/black-forest-labs/flux",
-      "model_card": "https://github.com/black-forest-labs/flux/blob/main/model_cards/FLUX.1-schnell.md",
-      "checkpoint": "FLUX.1-schnell",
-      "code_license": "repository_specific",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "12B parameter model; local inference needs substantial GPU resources.",
-      "evaluation_priority": 4,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
-      "id": "skyreels-v2-1-3b",
-      "name": "SkyReels-V2 1.3B Diffusion-Forcing",
-      "modality": [
-        "text_to_video",
-        "image_to_video",
-        "video_extension"
-      ],
-      "organization": "SkyworkAI",
-      "repository": "https://github.com/SkyworkAI/SkyReels-V2",
-      "model_card": "https://huggingface.co/Skywork/SkyReels-V2-DF-1.3B-540P",
-      "checkpoint": "SkyReels-V2-DF-1.3B-540P",
-      "code_license": "repository-specific",
-      "weights_license": "Skywork Community License",
-      "commercial_use": "community_license_claims_commercial_use_subject_to_full_terms_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "license_terms_not_yet_reviewed",
-      "hardware_notes": "Official README reports about 14.7GB peak VRAM for 540p 1.3B variant. Longer autoregressive video extension; verify exact checkpoint and supported workflow.",
-      "evaluation_priority": 4,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "candidate_license_and_checkpoint_review_required"
-    },
-    {
-      "id": "ltx-video-2b-0-9-8-distilled",
-      "name": "LTX-Video 2B 0.9.8 Distilled",
-      "modality": [
-        "text_to_video",
-        "image_to_video",
-        "video_extension"
-      ],
-      "organization": "Lightricks",
-      "repository": "https://github.com/Lightricks/LTX-Video",
-      "model_card": "https://huggingface.co/Lightricks/LTX-Video",
-      "checkpoint": "ltxv-2b-0.9.8-distilled",
-      "code_license": "Apache-2.0",
-      "weights_license": "version_specific_license",
-      "commercial_use": "verify_exact_0.9.8_distilled_license_before_enablement",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "verify_exact_checkpoint_terms",
-      "hardware_notes": "Small 2B distilled member of the LTX family; official repository describes it as a lower-VRAM/faster option than 13B. Requires PyTorch/CUDA or supported Apple MPS path; no Android CPU support is established. Image-to-video workflow availability must be validated for this exact checkpoint.",
-      "evaluation_priority": 4,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "candidate_license_and_exact_i2v_workflow_review_required"
     },
     {
       "id": "mediapipe-pose-landmarker",
@@ -286,53 +167,6 @@
       "review_status": "checkpoint_and_android_runtime_review_required"
     },
     {
-      "id": "qwen-image",
-      "name": "Qwen-Image",
-      "modality": [
-        "text_to_image",
-        "image_editing"
-      ],
-      "organization": "Qwen",
-      "repository": "https://github.com/QwenLM/Qwen-Image",
-      "model_card": "https://huggingface.co/Qwen/Qwen-Image",
-      "checkpoint": "Qwen-Image",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Image generation and editing; exact memory requirements depend on inference implementation and precision.",
-      "evaluation_priority": 5,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
-      "id": "mochi-1",
-      "name": "Mochi 1",
-      "modality": [
-        "text_to_video"
-      ],
-      "organization": "Genmo",
-      "repository": "https://github.com/genmoai/mochi",
-      "model_card": "https://huggingface.co/genmo/mochi-1-preview",
-      "checkpoint": "mochi-1-preview",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_apache_license_reviewed",
-      "hardware_notes": "10B parameters; official implementation around 60GB VRAM single GPU; ComfyUI optimizations may run below 20GB but need actual verification; 480p research-preview limitations.",
-      "evaluation_priority": 5,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
       "id": "kokoro-82m",
       "name": "Kokoro-82M",
       "modality": [
@@ -356,101 +190,29 @@
       "review_status": "desk_researched_not_runtime_tested"
     },
     {
-      "id": "qwen3",
-      "name": "Qwen3 family",
+      "id": "gte-small",
+      "name": "GTE-small 33M",
       "modality": [
-        "text_generation",
-        "reasoning",
-        "tool_use"
+        "text_embeddings"
       ],
-      "organization": "Qwen",
-      "repository": "https://github.com/QwenLM/Qwen3",
-      "model_card": "https://huggingface.co/Qwen",
-      "checkpoint": "select exact Qwen3 checkpoint before use",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
+      "organization": "Alibaba NLP",
+      "repository": "https://github.com/Alibaba-NLP/ gte",
+      "model_card": "https://huggingface.co/thenlper/gte-small",
+      "checkpoint": "gte-small",
+      "code_license": "MIT",
+      "weights_license": "MIT",
       "commercial_use": "permissive_license_subject_to_review",
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Family includes small and large checkpoints; select exact size/quantization based on actual runtime hardware.",
+      "hardware_notes": "Small embedding candidate for local semantic search across scripts, assets and project notes. Verify exact ONNX/LiteRT export and retrieval quality.",
       "evaluation_priority": 7,
       "enabled": false,
       "generation_allowed": false,
       "publication_allowed": false,
       "training_allowed": false,
-      "review_status": "checkpoint_not_selected"
-    },
-    {
-      "id": "mistral-3-small",
-      "name": "Mistral 3 small family",
-      "modality": [
-        "text_generation",
-        "reasoning"
-      ],
-      "organization": "Mistral AI",
-      "repository": "https://github.com/mistralai",
-      "model_card": "https://huggingface.co/mistralai",
-      "checkpoint": "select exact 3B, 8B or 14B checkpoint before use",
-      "code_license": "Apache-2.0",
-      "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_model_license_reviewed",
-      "hardware_notes": "Small dense variants are more practical for local inference than Large 3; exact quantization and runtime must be selected.",
-      "evaluation_priority": 8,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "checkpoint_not_selected"
-    },
-    {
-      "id": "stepvideo-ti2v-30b",
-      "name": "Step-Video-TI2V 30B",
-      "modality": [
-        "text_to_video",
-        "image_to_video"
-      ],
-      "organization": "StepFun",
-      "repository": "https://github.com/stepfun-ai/Step-Video-TI2V",
-      "model_card": "https://huggingface.co/stepfun-ai/stepvideo-ti2v",
-      "checkpoint": "Step-Video-TI2V",
-      "code_license": "MIT",
-      "weights_license": "MIT per Hugging Face model card; verify exact files/checkpoint metadata",
-      "commercial_use": "permissive_license_subject_to_exact_checkpoint_review",
-      "output_training": "not_assumed_requires_separate_rights_review",
-      "territory": "not_restricted_by_mit_license_reviewed",
-      "hardware_notes": "30B parameters; official repository documents multi-GPU inference, more than four GPUs in its example; impractical for current low-cost setup.",
-      "evaluation_priority": 98,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "desk_researched_not_runtime_tested"
-    },
-    {
-      "id": "hunyuanvideo-1-5",
-      "name": "HunyuanVideo-1.5",
-      "modality": [
-        "text_to_video",
-        "image_to_video"
-      ],
-      "organization": "Tencent-Hunyuan",
-      "repository": "https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5",
-      "model_card": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-      "checkpoint": "HunyuanVideo-1.5",
-      "code_license": "Tencent Hunyuan Community License",
-      "weights_license": "Tencent Hunyuan Community License",
-      "commercial_use": "territory_and_terms_limited_requires_review",
-      "output_training": "prohibited_for_improving_other_ai_models_by_license",
-      "territory": "worldwide_except_eu_uk_south_korea",
-      "hardware_notes": "Official minimum 14GB NVIDIA VRAM with offloading; Linux and CUDA.",
-      "evaluation_priority": 99,
-      "enabled": false,
-      "generation_allowed": false,
-      "publication_allowed": false,
-      "training_allowed": false,
-      "review_status": "blocked_for_global_commercial_pipeline"
+      "runtime_adapter": "litert_or_onnx",
+      "runtime_status": "candidate_not_downloaded_or_runtime_tested",
+      "review_status": "checkpoint_and_android_runtime_review_required"
     }
   ],
   "execution_engines": [
