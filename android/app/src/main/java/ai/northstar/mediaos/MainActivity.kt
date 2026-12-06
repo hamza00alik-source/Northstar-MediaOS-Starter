@@ -2,6 +2,8 @@ package ai.northstar.mediaos
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -26,6 +29,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,6 +56,14 @@ private fun NorthstarApp() {
     var projectBrand by remember { mutableStateOf("") }
     var projectBrief by remember { mutableStateOf("") }
     var projectAspect by remember { mutableStateOf("16:9") }
+    var aiPrompt by remember { mutableStateOf("") }
+    var aiOutput by remember { mutableStateOf("") }
+    var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
+    val textRuntime = remember { LocalTextRuntime(context) }
+    DisposableEffect(textRuntime) {
+        onDispose { textRuntime.close() }
+    }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val device = remember { DeviceProfile.detect(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -105,6 +117,24 @@ private fun NorthstarApp() {
                     MetricCard("Available storage", String.format(Locale.US, "%.1f GB", device.availableStorageGb))
                     MetricCard("Model packages", models.size.toString())
                     MetricCard("Training-ready results", learningStore.eligibleCount().toString())
+                    Spacer(Modifier.height(10.dp))
+                    Text("Local AI assistant", style = MaterialTheme.typography.titleMedium)
+                    Text(runtimeStatus, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = aiPrompt, onValueChange = { aiPrompt = it },
+                        label = { Text("Ask the local model to plan or write") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2
+                    )
+                    Button(onClick = {
+                        runtimeStatus = "Generating locally…"
+                        textRuntime.generate(aiPrompt).whenComplete { result, error ->
+                            mainHandler.post {
+                                if (error != null) runtimeStatus = "Generation failed: ${error.cause?.message ?: error.message}"
+                                else { aiOutput = result ?: ""; runtimeStatus = "Completed on this device" }
+                            }
+                        }
+                    }, enabled = aiPrompt.isNotBlank()) { Text("Generate offline") }
+                    if (aiOutput.isNotBlank()) MetricCard("Local model output", aiOutput)
                 }
                 1 -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -116,7 +146,31 @@ private fun NorthstarApp() {
                     if (models.isEmpty()) Text("No models installed. Import a compatible local model package.")
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(models, key = { it.id }) { model ->
-                            MetricCard(model.fileName, "${model.format.uppercase()} · ${model.bytes / (1024 * 1024)} MB · ${model.sha256.take(12)}…")
+                            Column {
+                                MetricCard(model.fileName, "${model.format.uppercase()} · ${model.bytes / (1024 * 1024)} MB · ${model.sha256.take(12)}…")
+                                if (model.format == "litertlm") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OutlinedButton(onClick = {
+                                            runtimeStatus = "Loading CPU model…"
+                                            textRuntime.load(model.path, LocalAccelerator.CPU).whenComplete { result, error ->
+                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                            }
+                                        }) { Text("Load CPU") }
+                                        OutlinedButton(onClick = {
+                                            runtimeStatus = "Loading GPU model…"
+                                            textRuntime.load(model.path, LocalAccelerator.GPU).whenComplete { result, error ->
+                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                            }
+                                        }) { Text("Load GPU") }
+                                        OutlinedButton(onClick = {
+                                            runtimeStatus = "Loading NPU model…"
+                                            textRuntime.load(model.path, LocalAccelerator.NPU).whenComplete { result, error ->
+                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                            }
+                                        }) { Text("Load NPU") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
