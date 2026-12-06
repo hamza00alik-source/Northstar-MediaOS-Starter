@@ -8,6 +8,13 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
+data class TrainingTextExample(
+    val prompt: String,
+    val outputPath: String,
+    val sourceGroupId: String,
+    val rating: Int,
+)
+
 data class CapturedResult(
     val id: Long,
     val task: String,
@@ -164,6 +171,20 @@ class LocalLearningStore(context: Context) :
         val test = counts.getValue("test")
         return TrainingExportReport(train, validation, test, preferenceCount,
             train >= 20 && validation >= 5 && test >= 5, directory.absolutePath)
+    }
+
+    fun trainingExamples(): List<TrainingTextExample> {
+        val examples = mutableListOf<TrainingTextExample>()
+        readableDatabase.rawQuery(
+            "SELECT prompt,output_path,source_group_id,rating FROM results " +
+                "WHERE human_reviewed=1 AND training_rights=1 AND rating IS NOT NULL ORDER BY created_at",
+            null
+        ).use {
+            while (it.moveToNext()) {
+                examples += TrainingTextExample(it.getString(0), it.getString(1), it.getString(2), it.getInt(3))
+            }
+        }
+        return examples
     }
 
     fun recent(limit: Int = 20): List<CapturedResult> {
