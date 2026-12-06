@@ -1,6 +1,12 @@
 package ai.northstar.mediaos
 
 import android.net.Uri
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -51,6 +57,8 @@ class MainActivity : ComponentActivity() {
 private fun NorthstarApp() {
     val context = LocalContext.current
     val modelStore = remember { LocalModelStore(context) }
+    val modelDownloader = remember { ModelDownloadManager(context, modelStore) }
+    val trendRepository = remember { TrendRepository(context) }
     val learningStore = remember { LocalLearningStore(context) }
     val projectStore = remember { ProjectStore(context) }
     val textRuntime = remember { LocalTextRuntime(context) }
@@ -63,6 +71,9 @@ private fun NorthstarApp() {
     val nativeRouting = remember { NativeBridge.mobileRoutingAvailable() }
 
     var models by remember { mutableStateOf(modelStore.list()) }
+    val catalogueModels = remember { modelDownloader.catalogue() }
+    var trendRegion by remember { mutableStateOf("US") }
+    var trendSnapshot by remember { mutableStateOf(trendRepository.cached()) }
     var projects by remember { mutableStateOf(projectStore.list()) }
     var projectAssets by remember { mutableStateOf(emptyList<LocalMediaAsset>()) }
     var projectDeliverables by remember { mutableStateOf(emptyList<LocalTextDeliverable>()) }
@@ -112,6 +123,36 @@ private fun NorthstarApp() {
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
+    }
+
+    DisposableEffect(modelDownloader) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+                val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                if (downloadId < 0L) return
+                status = "Download complete; verifying model size and SHA-256…"
+                CompletableFuture.supplyAsync { modelDownloader.finishDownload(downloadId) }
+                    .whenComplete { model, error ->
+                        mainHandler.post {
+                            if (error != null) {
+                                status = "Model download rejected or failed: " + (error.cause?.message ?: error.message)
+                            } else {
+                                models = modelStore.list()
+                                status = "Installed and verified " + model.fileName + ". AI inference stays on this phone."
+                            }
+                        }
+                    }
+            }
+        }
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
 
     val datasetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -273,7 +314,7 @@ private fun NorthstarApp() {
             Text(status, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(14.dp))
             TabRow(selectedTabIndex = selectedTab) {
-                listOf("Studio", "Models", "Learning").forEachIndexed { index, title ->
+                listOf("Studio", "Models", "Learning", "Trends").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -469,9 +510,33 @@ private fun NorthstarApp() {
                         Text("Local model library", style = MaterialTheme.typography.titleLarge)
                         Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import") }
                     }
-                    Text("Imported files remain in app-private storage. No model is fetched from a server.")
+                    Text("Models download over HTTPS and run locally. Downloads use Wi-Fi and verify size plus SHA-256 before installation.")
                     Spacer(Modifier.height(8.dp))
-                    if (models.isEmpty()) Text("No models installed. Import a compatible local model package.")
+                    Text("Northstar model catalogue", style = MaterialTheme.typography.titleMedium)
+                    catalogueModels.forEach { item ->
+                        val installed = models.any { it.sha256.equals(item.sha256, ignoreCase = true) }
+                        val incompatibility = modelDownloader.compatibility(item, device)
+                        MetricCard(item.name, item.description + "\n" + (item.sizeBytes / (1024 * 1024)) + " MB · " + item.license + " · " + item.runtime)
+                        if (installed) {
+                            Text("Installed and checksum verified", color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            if (incompatibility != null) Text(incompatibility, color = MaterialTheme.colorScheme.error)
+                            Button(onClick = {
+                                runCatching {
+                                    modelDownloader.startDownload(item, device)
+                                    status = "Queued " + item.name + ". Android will download over Wi-Fi."
+                                }.onFailure { status = "Cannot download model: " + it.message }
+                            }, enabled = incompatibility == null) {
+                                Text("Download starter model · Wi-Fi only")
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.licenseUrl))) }
+                                .onFailure { status = "Cannot open model licence: " + it.message }
+                        }) { Text("Review model licence") }
+                    }
+                    Text("Optional manual import", style = MaterialTheme.typography.titleMedium)
+                    if (models.isEmpty()) Text("No models installed yet. Download a compatible starter pack or import one from storage.")
                     models.forEach { model ->
                         MetricCard(model.fileName, "${model.format.uppercase()} · ${model.bytes / (1024 * 1024)} MB · ${model.sha256.take(12)}…")
                         if (model.format == "litertlm") {
@@ -485,7 +550,51 @@ private fun NorthstarApp() {
                     }
                 }
 
-                else -> {
+                3 -> {
+                    Text("Trend intelligence", style = MaterialTheme.typography.titleLarge)
+                    Text("Discover live public trends while connected. Timestamped snapshots are cached for offline reference.")
+                    OutlinedTextField(
+                        value = trendRegion,
+                        onValueChange = { trendRegion = it.uppercase().take(2) },
+                        label = { Text("Country code (US, PK, GB)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(onClick = {
+                        status = "Fetching current public trend feed…"
+                        CompletableFuture.supplyAsync { trendRepository.refresh(trendRegion) }
+                            .whenComplete { snapshot, error ->
+                                mainHandler.post {
+                                    if (error != null) {
+                                        status = "Trend refresh failed: " + (error.cause?.message ?: error.message)
+                                        trendSnapshot = trendRepository.cached()
+                                    } else {
+                                        trendSnapshot = snapshot
+                                        status = "Updated " + snapshot.items.size + " trends for " + snapshot.region
+                                    }
+                                }
+                            }
+                    }) { Text("Refresh live trends") }
+                    trendSnapshot?.let { snapshot ->
+                        MetricCard("Last refreshed", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(snapshot.fetchedAt)) + " · " + snapshot.source + " · " + snapshot.region)
+                        snapshot.items.forEachIndexed { index, item ->
+                            MetricCard((index + 1).toString() + ". " + item.title, listOf(item.traffic, item.publishedAt).filter { it.isNotBlank() }.joinToString(" · "))
+                            if (item.link.startsWith("https://")) {
+                                OutlinedButton(onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
+                                        .onFailure { status = "Cannot open trend source: " + it.message }
+                                }) { Text("Open trend source") }
+                            }
+                        }
+                    } ?: Text("No trend snapshot saved yet. Connect to the internet and refresh.")
+                    Spacer(Modifier.height(12.dp))
+                    Text("Publishing integrations", style = MaterialTheme.typography.titleMedium)
+                    Text("Publishing will use official platform APIs and user-authorized accounts. Direct posting and analytics are not yet implemented.")
+                    listOf("YouTube", "Instagram / Facebook", "TikTok", "LinkedIn", "X").forEach { provider ->
+                        MetricCard(provider, "Official API adapter · not connected")
+                    }
+                }
+
+                2 -> {
                     Text("Learning laboratory", style = MaterialTheme.typography.titleLarge)
                     Text("Every local text generation is recorded with model revision, prompt, hashes and project/source group.")
                     Spacer(Modifier.height(8.dp))
