@@ -21,7 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -46,6 +46,12 @@ private fun NorthstarApp() {
     var models by remember { mutableStateOf(modelStore.list()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("Offline workspace ready") }
+    val projectStore = remember { ProjectStore(context) }
+    var projects by remember { mutableStateOf(projectStore.list()) }
+    var projectTitle by remember { mutableStateOf("") }
+    var projectBrand by remember { mutableStateOf("") }
+    var projectBrief by remember { mutableStateOf("") }
+    var projectAspect by remember { mutableStateOf("16:9") }
     val device = remember { DeviceProfile.detect(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -71,14 +77,34 @@ private fun NorthstarApp() {
             when (selectedTab) {
                 0 -> {
                     Text("Production workspace", style = MaterialTheme.typography.titleLarge)
-                    Text("Local-first media production shell. Projects, assets and model execution stay on this device.")
-                    Spacer(Modifier.height(12.dp))
+                    Text("Projects, assets and model execution stay on this device.")
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(projectTitle, { projectTitle = it }, label = { Text("Project title") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(projectBrand, { projectBrand = it }, label = { Text("Brand / product") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(projectBrief, { projectBrief = it }, label = { Text("Creative brief") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("16:9", "9:16", "1:1", "4:3", "3:4").forEach { ratio ->
+                            OutlinedButton(onClick = { projectAspect = ratio }) { Text(if (projectAspect == ratio) "✓ $ratio" else ratio) }
+                        }
+                    }
+                    Button(onClick = {
+                        runCatching { projectStore.create(projectTitle, projectBrand, projectBrief, projectAspect) }
+                            .onSuccess { projectTitle = ""; projectBrand = ""; projectBrief = ""; projects = projectStore.list(); status = "Project created locally" }
+                            .onFailure { status = "Project not created: ${it.message}" }
+                    }, enabled = projectTitle.isNotBlank()) { Text("Create production project") }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Projects", style = MaterialTheme.typography.titleMedium)
+                    if (projects.isEmpty()) Text("No projects yet. Create the first media project above.")
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(projects, key = { it.id }) { project ->
+                            MetricCard(project.title, "${project.brand} · ${project.aspectRatio}\n${project.brief}")
+                        }
+                    }
                     MetricCard("Device", device.device)
                     MetricCard("Compute", "${device.cpuCores} CPU cores · ${device.totalRamMb} MB RAM")
                     MetricCard("Available storage", String.format(Locale.US, "%.1f GB", device.availableStorageGb))
                     MetricCard("Model packages", models.size.toString())
                     MetricCard("Training-ready results", learningStore.eligibleCount().toString())
-                    Text("Next engine integrations: language · vision · image · video · speech · audio")
                 }
                 1 -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
