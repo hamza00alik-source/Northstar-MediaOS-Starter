@@ -1,5 +1,5 @@
-const CACHE = "northstar-hosted-shell-v13";
-const SHELL = ["/", "/app.js?v=20261206-agnes-2min-retry5", "/manifest.webmanifest"];
+const CACHE = "northstar-hosted-shell-v14";
+const SHELL = ["/", "/app.js?v=20261206-agnes-2min-retry6", "/manifest.webmanifest"];
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL))));
 self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))));
 self.addEventListener("fetch", (event) => {
