@@ -55,6 +55,8 @@ private fun NorthstarApp() {
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val device = remember { DeviceProfile.detect(context) }
+    val nativeCoreVersion = remember { NativeBridge.coreVersion() }
+    val nativeRouting = remember { NativeBridge.mobileRoutingAvailable() }
 
     var models by remember { mutableStateOf(modelStore.list()) }
     var projects by remember { mutableStateOf(projectStore.list()) }
@@ -176,6 +178,8 @@ private fun NorthstarApp() {
                         }
                     }
 
+                    MetricCard("Native Rust engine", nativeCoreVersion)
+                    MetricCard("Compute routing", nativeRouting)
                     MetricCard("Device", device.device)
                     MetricCard("Compute", "${device.cpuCores} CPU cores · ${device.totalRamMb} MB RAM")
                     MetricCard("Available storage", String.format(Locale.US, "%.1f GB", device.availableStorageGb))
