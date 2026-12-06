@@ -15,29 +15,29 @@
   },
   "models": [
     {
-      "id": "wan2-1-vace-1-3b",
-      "name": "Wan2.1-VACE-1.3B",
+      "id": "wan2-1-t2v-1-3b-q4",
+      "name": "Wan2.1 T2V 1.3B Q4_K_S",
       "modality": [
-        "reference_to_video",
-        "video_editing",
-        "image_conditioned_video"
+        "text_to_video"
       ],
       "organization": "Wan-AI",
       "repository": "https://github.com/Wan-Video/Wan2.1",
-      "model_card": "https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers",
-      "checkpoint": "Wan-AI/Wan2.1-VACE-1.3B-diffusers",
-      "code_license": "Apache-2.0",
+      "model_card": "https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF",
+      "checkpoint": "off-grid-ai/Wan2.1-T2V-1.3B-GGUF:Wan2.1-T2V-1.3B-Q4_K_S.gguf + off-grid-ai/Video-Companions-GGUF",
+      "code_license": "MIT (stable-diffusion.cpp runtime)",
       "weights_license": "Apache-2.0",
-      "commercial_use": "permissive_license_subject_to_full_component_review",
+      "commercial_use": "permissive_license_subject_to_upstream_component_terms",
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_restricted_by_apache_license_reviewed",
-      "hardware_notes": "Preferred lightweight reference-conditioned video candidate for evaluation. Official Wan2.1 VACE 1.3B supports 480p reference-to-video using src_ref_images; the upstream README provides a single-GPU inference path. No official Android/CPU support or universal device compatibility is claimed. Benchmark actual VRAM/RAM, storage, speed and thermals before enabling.",
+      "hardware_notes": "Quantized 816 MB diffusion GGUF plus 3.655 GB UMT5-XXL Q4_K_M text encoder and 254 MB Wan2.1 VAE. Native stable-diffusion.cpp ARM64 Vulkan runtime is being integrated. Initial mobile profile requires Android API 28+, ARM64, Vulkan-capable GPU, at least 12 GB RAM recommended and about 6 GB free storage. First profile: 416x240, 17 frames, 8 fps. Not suitable for typical 4-8 GB phones. Physical Android generation, thermal and driver validation remain pending.",
       "evaluation_priority": 1,
       "enabled": false,
       "generation_allowed": false,
       "publication_allowed": false,
       "training_allowed": false,
-      "review_status": "selected_for_adapter_and_hardware_evaluation_not_runtime_integrated"
+      "review_status": "model_and_component_licenses_reviewed_integration_pending_build_and_device_validation",
+      "runtime_adapter": "stable_diffusion_cpp_android_vulkan",
+      "runtime_status": "source_integration_committed_android_arm64_vulkan_ci_and_physical_device_verification_pending"
     },
     {
       "id": "qwen3-5-0-8b",
