@@ -159,7 +159,7 @@ private fun NorthstarApp() {
                                                 prompt = aiPrompt,
                                                 inputSha256 = sha256Hex(aiPrompt.toByteArray()),
                                                 outputPath = output.absolutePath,
-                                                sourceGroupId = selectedProjectId ?: "standalone-$stamp",
+                                                sourceGroupId = selectedProjectId?.plus(":${sha256Hex(aiPrompt.toByteArray()).take(16)}") ?: "standalone-$stamp",
                                                 licenseId = "pending-license-review:${model.id}",
                                             )
                                         }.onSuccess {
@@ -201,13 +201,19 @@ private fun NorthstarApp() {
                                         OutlinedButton(onClick = {
                                             runtimeStatus = "Loading GPU model…"
                                             textRuntime.load(model.path, LocalAccelerator.GPU).whenComplete { result, error ->
-                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                                mainHandler.post {
+                                                if (error == null) activeTextModel = model
+                                                runtimeStatus = error?.cause?.message ?: result ?: "Model load failed"
+                                            }
                                             }
                                         }) { Text("Load GPU") }
                                         OutlinedButton(onClick = {
                                             runtimeStatus = "Loading NPU model…"
                                             textRuntime.load(model.path, LocalAccelerator.NPU).whenComplete { result, error ->
-                                                mainHandler.post { runtimeStatus = error?.cause?.message ?: result ?: "Model load failed" }
+                                                mainHandler.post {
+                                                if (error == null) activeTextModel = model
+                                                runtimeStatus = error?.cause?.message ?: result ?: "Model load failed"
+                                            }
                                             }
                                         }) { Text("Load NPU") }
                                     }
