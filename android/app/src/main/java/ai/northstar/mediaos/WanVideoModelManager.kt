@@ -71,24 +71,39 @@ class WanVideoModelManager(context: Context) {
         require(capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
             "Wan2.1 is a 4.73 GB download. Connect to Wi-Fi before downloading."
         }
-        val available = app.filesDir.usableSpace
-        require(available >= totalBytes + 512L * 1024L * 1024L) {
-            "Wan2.1 needs about 4.73 GB plus 512 MB free storage; only ${available / (1024 * 1024)} MB is available"
-        }
         staging.mkdirs()
+        val verifiedFiles = files.filter { item ->
+            val target = File(staging, item.fileName)
+            if (!target.isFile || target.length() != item.bytes) return@filter false
+            if (sha256(target) == item.sha256) true else {
+                target.delete()
+                false
+            }
+        }.map { it.fileName }.toSet()
+        val remainingBytes = files.filterNot { it.fileName in verifiedFiles }.sumOf { item ->
+            val partial = File(staging, item.fileName).length().coerceIn(0L, item.bytes)
+            item.bytes - partial
+        }
+        val available = app.filesDir.usableSpace
+        require(available >= remainingBytes + 512L * 1024L * 1024L) {
+            "Wan2.1 needs about ${(remainingBytes + 512L * 1024L * 1024L) / (1024 * 1024)} MB more free storage to resume; only ${available / (1024 * 1024)} MB is available"
+        }
         try {
+            var completedBytes = 0L
             files.forEach { item ->
                 checkCancelled()
                 val target = File(staging, item.fileName)
-                if (target.isFile && target.length() == item.bytes && sha256(target) == item.sha256) {
-                    onProgress(item.fileName, item.bytes, item.bytes)
+                if (item.fileName in verifiedFiles) {
+                    completedBytes += item.bytes
+                    onProgress(item.fileName, completedBytes, totalBytes)
                     return@forEach
                 }
                 downloadResumable(item, target) { downloaded ->
-                    onProgress(item.fileName, downloaded, item.bytes)
+                    onProgress(item.fileName, completedBytes + downloaded, totalBytes)
                 }
                 require(target.length() == item.bytes) { "Wrong file size for ${item.fileName}" }
                 require(sha256(target) == item.sha256) { "SHA-256 verification failed for ${item.fileName}" }
+                completedBytes += item.bytes
             }
             checkCancelled()
             File(staging, ".verified-pack").writeText("wan2.1-t2v-1.3b-q4-v1")
