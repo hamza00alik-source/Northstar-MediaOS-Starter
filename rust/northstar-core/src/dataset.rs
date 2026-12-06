@@ -4,7 +4,7 @@
 //! minimum quality score. Train/validation/test splits are source-group disjoint.
 
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use thiserror::Error;
