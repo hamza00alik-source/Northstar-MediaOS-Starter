@@ -25,7 +25,7 @@ def test_unknown_model_benchmark_rejected(tmp_path, monkeypatch):
 def test_benchmark_can_be_created_without_triggering_inference(tmp_path, monkeypatch):
     client = isolated_client(tmp_path, monkeypatch)
     response = client.post("/benchmarks", json={
-        "model_id": "cogvideox-2b",
+        "model_id": "wan2-1-vace-1-3b",
         "prompt": "Create a realistic short story about Himalayan pink salt from Pakistan."
     })
     assert response.status_code == 200
@@ -39,7 +39,7 @@ def test_benchmark_can_be_created_without_triggering_inference(tmp_path, monkeyp
 
 def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     client = isolated_client(tmp_path, monkeypatch)
-    created = client.post("/benchmarks", json={"model_id": "cogvideox-2b"}).json()
+    created = client.post("/benchmarks", json={"model_id": "wan2-1-vace-1-3b"}).json()
     score = client.post(f"/benchmarks/{created['id']}/score", json={
         "output_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "scores": {
@@ -70,7 +70,7 @@ def test_comfyui_status_endpoint_is_disabled_without_environment_approval(tmp_pa
 
 def test_low_product_truth_or_license_score_fails_quality_screen(tmp_path, monkeypatch):
     client = isolated_client(tmp_path, monkeypatch)
-    created = client.post("/benchmarks", json={"model_id": "cogvideox-2b"}).json()
+    created = client.post("/benchmarks", json={"model_id": "wan2-1-vace-1-3b"}).json()
     scores = {
         "product_truth": 2, "prompt_adherence": 4, "motion_quality": 4,
         "continuity": 4, "artifacts": 4, "audio": 4,
