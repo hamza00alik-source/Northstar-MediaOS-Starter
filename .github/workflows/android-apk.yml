@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "rust/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
