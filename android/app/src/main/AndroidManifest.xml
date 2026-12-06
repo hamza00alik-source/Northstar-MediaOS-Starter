@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Deliberately no INTERNET permission: core app has no cloud/API path. -->
     <application
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
+        <uses-native-library android:name="libOpenCL.so" android:required="false"/>
         android:allowBackup="false"
         android:label="Northstar MediaOS"
         android:supportsRtl="true"
