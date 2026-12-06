@@ -71,7 +71,7 @@ private fun NorthstarApp() {
     val nativeRouting = remember { NativeBridge.mobileRoutingAvailable() }
 
     var models by remember { mutableStateOf(modelStore.list()) }
-    val catalogueModels = remember { modelDownloader.catalogue() }
+    var catalogueModels by remember { mutableStateOf(modelDownloader.catalogue()) }
     var trendRegion by remember { mutableStateOf("US") }
     var trendSnapshot by remember { mutableStateOf(trendRepository.cached()) }
     var projects by remember { mutableStateOf(projectStore.list()) }
