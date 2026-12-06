@@ -65,6 +65,7 @@ private fun NorthstarApp() {
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val datasetStore = remember { LocalDatasetStore(context) }
     val videoComposer = remember { LocalVideoComposer(context) }
+    // WAN generation is isolated in a local Vulkan process; prompts and outputs stay on-device.
     val wanModelManager = remember { WanVideoModelManager(context) }
     val wanVideoRuntime = remember { WanVideoRuntime(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
