@@ -102,12 +102,14 @@ private fun NorthstarApp() {
                     MetricCard("Rights-cleared, reviewed", learningStore.eligibleCount().toString())
                     Text("Training gate: human rating ≥ 4/5 AND explicit training rights. Unreviewed outputs never enter training.")
                     OutlinedButton(onClick = {
-                        val file = java.io.File(context.filesDir, "training/eligible-results.jsonl")
-                        file.parentFile?.mkdirs()
-                        runCatching { learningStore.exportEligibleManifest(file) }
-                            .onSuccess { status = "Exported $it approved training records to app-private storage" }
-                            .onFailure { status = "Dataset export failed: ${it.message}" }
-                    }) { Text("Build local training manifest") }
+                        val directory = java.io.File(context.filesDir, "training/snapshot")
+                        runCatching { learningStore.exportTrainingSnapshot(directory) }
+                            .onSuccess {
+                                status = "Snapshot: ${it.train} train / ${it.validation} validation / ${it.test} test. " +
+                                    if (it.ready) "Ready for a category trainer." else "Collect more reviewed examples."
+                            }
+                            .onFailure { status = "Dataset build failed: ${it.message}" }
+                    }) { Text("Build local training snapshot") }
                     Text("A manifest is not a model update. Category-specific trainers consume eligible examples only after minimum data and validation checks pass.")
                 }
             }
