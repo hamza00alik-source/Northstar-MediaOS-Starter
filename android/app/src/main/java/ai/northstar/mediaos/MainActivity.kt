@@ -49,6 +49,7 @@ private fun NorthstarApp() {
     val context = LocalContext.current
     val modelStore = remember { LocalModelStore(context) }
     val learningStore = remember { LocalLearningStore(context) }
+    val textRanker = remember { LocalTextPreferenceRanker(context) }
     var models by remember { mutableStateOf(modelStore.list()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("Offline workspace ready") }
@@ -64,6 +65,7 @@ private fun NorthstarApp() {
     var runtimeStatus by remember { mutableStateOf("No local language model loaded") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
     var learningResults by remember { mutableStateOf(learningStore.recent()) }
+    var rankerStatus by remember { mutableStateOf("No Northstar text preference model trained yet") }
     val textRuntime = remember { LocalTextRuntime(context) }
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
@@ -164,7 +166,12 @@ private fun NorthstarApp() {
                                             )
                                         }.onSuccess {
                                             learningResults = learningStore.recent()
-                                            runtimeStatus = "Completed locally · result captured for review"
+                                            val predicted = textRanker.score(aiPrompt, aiOutput)
+                                            runtimeStatus = if (predicted == null) {
+                                                "Completed locally · result captured for review"
+                                            } else {
+                                                "Completed locally · captured · learned preference score ${(predicted * 100).toInt()}%"
+                                            }
                                         }.onFailure {
                                             runtimeStatus = "Generated, but learning receipt failed: ${it.message}"
                                         }
@@ -229,6 +236,18 @@ private fun NorthstarApp() {
                     MetricCard("Captured results", learningResults.size.toString())
                     MetricCard("Rights-cleared, reviewed", learningStore.eligibleCount().toString())
                     Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
+                    MetricCard("Northstar text preference model", rankerStatus)
+                    Button(onClick = {
+                        rankerStatus = "Training small local preference model…"
+                        java.util.concurrent.CompletableFuture.supplyAsync {
+                            textRanker.train(learningStore.trainingExamples())
+                        }.whenComplete { report, error ->
+                            mainHandler.post {
+                                rankerStatus = if (error != null) "Training failed: ${error.cause?.message ?: error.message}"
+                                else "${report.message} Samples ${report.samples}; validation ${(report.validationAccuracy * 100).toInt()}%; baseline ${(report.majorityBaseline * 100).toInt()}%."
+                            }
+                        }
+                    }) { Text("Train Northstar text model") }
                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(learningResults, key = { it.id }) { result ->
                             Column {
