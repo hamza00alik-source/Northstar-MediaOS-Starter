@@ -1,90 +1,85 @@
-# Northstar video-model candidates
+# Northstar mobile model candidates
 
-Research snapshot: 2026-12-02. This is a desk review of official repositories,
-model cards and licenses. No model in this list has been downloaded or run by
-Northstar in this project. All registry entries remain disabled by default.
+Snapshot: 2026-12-06. This is the compact, offline-first shortlist. No candidate
+is automatically downloaded or enabled. Model files are imported locally and
+must pass exact checkpoint, component-license and handset-runtime review.
 
-## Decision summary
+## First local text model
 
-**First no-cost GPU experiment: CogVideoX-2B.**
-It is the most plausible candidate for a small shared/free GPU experiment
-because its official model card documents quantized Diffusers inference and
-mentions T4/Colab-class execution as possible. It is still a short, low
-resolution model (about 6 seconds, 8 fps, 720x480), and the low VRAM figures
-are qualified by the authors as measurements on A100/H100 setups. A T4 or
-Kaggle run must be measured rather than assumed.
+**Qwen3-0.6B LiteRT-LM** is the first Android text-inference integration.
+Google's LiteRT-LM documentation lists a 0.6 GB Qwen3-0.6B package for local
+CPU/GPU inference. Northstar's app supports local .litertlm import and CPU/GPU/
+NPU backend selection. Actual speed, RAM use and quality still need testing on
+the target phone.
 
-**First higher-quality production candidate: Wan2.2-TI2V-5B.**
-It supports both text-to-video and image-to-video at 720p/24fps, with Apache
-2.0 code and weights in the official repository. The official single-GPU
-instructions require at least 24GB VRAM with offload/precision options, so it
-is not a phone/CPU model and is not a guaranteed free-runtime fit.
+Official model package: https://huggingface.co/litert-community/Qwen3-0.6B
+Runtime API: https://github.com/google-ai-edge/LiteRT-LM
 
-**Audio/video quality candidate: LTX-2.5.**
-It supports synchronized audio/video and multi-shot workflows. Its official
-quick start downloads roughly 66 GiB of components. The LTX-2.x Community
-License permits commercial production without a paid license for entities
-below USD 10 million annual revenue; entities at or above that threshold need
-a paid commercial agreement. The license also has additional conditions, so
-Northstar must preserve the exact license and re-review before enabling it.
+## Compact specialist shortlist
 
-**Not selected for Northstar's current global commercial pipeline: original
-HunyuanVideo.**
-The official license excludes the EU, UK and South Korea, restricts use to its
-defined territory, and prohibits using its outputs to improve other AI models.
-The original official README reports 45GB minimum GPU memory for 544x960x129f
-and 60GB for 720x1280x129f. Those constraints make it a poor match for the
-current zero-budget and future model-training goals. Do not infer that every
-HunyuanVideo derivative has identical hardware requirements; review the exact
-checkpoint and license separately.
+| Category | Candidate | Role | Status |
+|---|---|---|---|
+| Language | Qwen3-0.6B LiteRT-LM | Scripts, plans, briefs and shot lists | First runtime integrated in APK source |
+| Multimodal understanding | Qwen3.5-0.8B | Text + image understanding | Next runtime candidate |
+| Image generation/editing | DreamLite 0.39B | Product images, keyframes and image edits | Research candidate; exact weights license and Android execution must be verified |
+| Video generation | Wan2.1 VACE-1.3B | Teacher/reference for motion-conditioned video research | Not designated as a phone runtime |
+| Northstar video student | 0.1–0.5B target | Short, low-resolution image-to-video and motion-conditioned clips | Original model not trained yet |
+| Speech recognition | Whisper tiny | Offline transcription and subtitles | Candidate |
+| Text-to-speech | Kokoro-82M LiteRT-LM | Narration | Candidate; Urdu support not assumed |
+| Motion | MediaPipe Pose Landmarker | Pose extraction and continuity signals | Candidate / compact component |
+| Embeddings | GTE-small 33M | Local semantic search | Later optional component |
 
-## Comparison
+## Video strategy
 
-| Model | Useful capability | Official compute evidence | License / commercial notes | Northstar disposition |
-|---|---|---|---|---|
-| CogVideoX-2B | Text-to-video; 6s, 8fps, 720x480 | Model card describes optimized Diffusers INT8 from 3.6GB and FP16 from 4GB, but those figures are not validated on every GPU; T4/Colab quantized use is described as possible | Apache 2.0 weights | First candidate for a free T4/Kaggle experiment; not yet tested |
-| Wan2.2-TI2V-5B | Text-to-video and image-to-video; 720p, 24fps | Official instructions say at least 24GB VRAM with offload and CPU text encoder | Apache 2.0 repository license | Preferred higher-quality candidate when a suitable GPU worker is available |
-| LTX-2.5 | Multi-shot video with synchronized audio/video | About 66 GiB model download in official quick start; LTX Desktop recommends 24GB+ NVIDIA VRAM, 32GB recommended, and 100GB+ storage | LTX-2.x Community License; paid agreement at USD 10M+ annual revenue | Strong future candidate; license and infrastructure review required |
-| HunyuanVideo (original) | Text-to-video and image-to-video | Official minimum 45–60GB GPU memory depending on output size | Tencent Hunyuan Community License; excludes EU/UK/South Korea and forbids using outputs to improve other AI models | Not selected for current Northstar pipeline |
+Wan2.1 VACE-1.3B is a reference/teacher candidate, not an assumption that the
+phone can run it. Build a small Northstar temporal model with an incremental
+capability ladder:
 
-## Implementation implications
+1. Pose and motion extraction.
+2. Frame interpolation and temporal consistency.
+3. Keyframe-conditioned animation.
+4. Short low-resolution image-to-video.
+5. Text-conditioned clips after the earlier stages are stable.
+6. Longer multi-shot video after continuity and memory budgets are measured.
 
-1. Keep model execution behind the existing provider/model registry and explicit
-   confirmation gate. Do not enable a model merely because its repository is
-   public.
-2. Build the first adapter for CogVideoX-2B as an optional Diffusers worker,
-   with dependency isolation, quantization options, deterministic seeds,
-   checkpoint hashes, prompt/negative-prompt capture and output metadata.
-3. Keep generation on an optional GPU worker. The Northstar API and FFmpeg
-   finishing pipeline remain CPU-capable and must not require model weights to
-   be installed.
-4. Benchmark outputs using the same product brief, image references, duration,
-   aspect ratio and human review rubric. Technical generation success is not
-   equivalent to usable commercial creative.
-5. Before publication, separately review the exact weights license, source
-   asset rights, model output terms, and any customer/product trademark or
-   likeness restrictions. Training permission is never inferred from
-   publication permission.
+The first Northstar student target is 0.1–0.5B parameters. This is an
+engineering target, not a guarantee of high-quality photorealistic video on
+every phone. Train or distill only from data and teacher outputs whose exact
+licenses permit that use.
 
-## Official sources
+## Runtime mapping
 
-- Wan2.2 repository and model instructions:
-  https://github.com/Wan-Video/Wan2.2
-- Wan2.2 license:
-  https://github.com/Wan-Video/Wan2.2/blob/main/LICENSE.txt
-- CogVideoX-2B model card and Apache 2.0 weight license:
-  https://huggingface.co/zai-org/CogVideoX-2b
-- CogVideoX model card hardware notes:
-  https://huggingface.co/zai-org/CogVideoX-2b/blob/main/README.md
-- LTX-2.5 repository and download instructions:
-  https://github.com/Lightricks/LTX-2
-- LTX-2.x Community License:
-  https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x
-- LTX-2.5 model card:
-  https://huggingface.co/Lightricks/LTX-2.5
-- LTX Desktop hardware compatibility:
-  https://github.com/Lightricks/LTX-Desktop
-- HunyuanVideo original repository:
-  https://github.com/Tencent-Hunyuan/HunyuanVideo
-- HunyuanVideo original license:
-  https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/LICENSE.txt
+- Text: LiteRT-LM for the first Android integration; llama.cpp/GGUF remains an
+  alternative if model conversion or device support requires it.
+- Vision/image/audio compact models: LiteRT CPU/GPU/NPU where supported.
+- Custom specialist models: ExecuTorch or LiteRT, selected per model.
+- Motion: MediaPipe and small temporal networks.
+- Timeline and orchestration: Rust.
+- Media encode/decode: Android MediaCodec and FFmpeg where appropriate.
+
+Official runtime documentation:
+- https://developer.android.com/ai/custom
+- https://github.com/google-ai-edge/LiteRT-LM
+- https://docs.pytorch.org/executorch/stable/getting-started.html
+- https://github.com/ggml-org/llama.cpp
+
+## Training from actual Northstar work
+
+Every local generation is captured with its model revision, prompt, input/output
+hashes, source group, output path, feedback and rights state. The user can rate
+outputs and separately confirm training rights. Positive reviewed examples
+become supervised data; negative reviewed examples remain available for
+preference learning. Source groups are kept disjoint across splits.
+
+The first learned Northstar model is a small text preference/quality ranker.
+It does not change Qwen's generative weights. Category-specific image, video,
+audio and motion trainers must be implemented and validated separately.
+
+## Non-negotiable exclusions
+
+- No Agnes or Cloudflare generation adapters.
+- No hosted inference, paid APIs or cloud GPU.
+- No automatic model downloads.
+- No assumption that publication permission implies training permission.
+- No assumption that a model's outputs can be used to train another model.
+- No large 5B–30B model as the default Android runtime.
