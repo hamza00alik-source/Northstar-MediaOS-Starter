@@ -26,16 +26,16 @@ path = pathlib.Path(sys.argv[1])
 source = path.read_text()
 replacements = [
     (
-        "plan.segments.size() > 1 &&\\n               !sd_backend_is_cpu(runtime_backend) &&\\n               !is_multi_device();",
-        "plan.segments.size() > 1 &&\\n               !is_multi_device();",
+        "plan.segments.size() > 1 &&\n               !sd_backend_is_cpu(runtime_backend) &&\n               !is_multi_device();",
+        "plan.segments.size() > 1 &&\n               !is_multi_device();",
     ),
     (
-        "return max_graph_vram_bytes > 0 &&\\n               !sd_backend_is_cpu(runtime_backend) &&\\n               !is_multi_device();",
-        "return max_graph_vram_bytes > 0 &&\\n               !is_multi_device();",
+        "return max_graph_vram_bytes > 0 &&\n               !sd_backend_is_cpu(runtime_backend) &&\n               !is_multi_device();",
+        "return max_graph_vram_bytes > 0 &&\n               !is_multi_device();",
     ),
     (
         "runner->free_compute_backend_param_tensors(*tensors);",
-        "runner->free_compute_backend_param_tensors(*tensors);\\n                    runner->free_params_backend_param_tensors(*tensors);",
+        "runner->free_compute_backend_param_tensors(*tensors);\n                    runner->free_params_backend_param_tensors(*tensors);",
     ),
     (
         "std::set<ggml_type> allow_types = {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_Q5_1, GGML_TYPE_Q5_0, GGML_TYPE_Q4_1, GGML_TYPE_Q4_0};",
