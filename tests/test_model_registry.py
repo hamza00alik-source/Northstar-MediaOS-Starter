@@ -16,9 +16,9 @@ def test_registry_keeps_unverified_generators_disabled():
     enabled = [model for model in registry["models"] if model["enabled"]]
     assert enabled == []
     assert all(not item["generation_allowed"] for item in registry["models"])
-    agnes = next(model for model in registry["models"] if model["id"] == "agnes-video-2-5-flash")
-    assert agnes["runtime_adapter"] == "mediaos.agnes_cloud_video"
-    assert agnes["runtime_status"] == "adapter_integrated_mock_tested_live_account_not_verified"
+    assert get_model("agnes-video-2-5-flash") is None
+    assert get_model("qwen3-5-0-8b")["enabled"] is False
+    assert get_model("dreamlite-0-39b")["generation_allowed"] is False
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
