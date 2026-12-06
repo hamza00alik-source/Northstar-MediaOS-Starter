@@ -100,7 +100,7 @@ class ModelDownloadManager(
     }
 
     fun compatibility(model: CatalogModel, device: DeviceProfile): String? {
-        if (device.androidVersion.substringAfter("API ", "0").substringBefore(")").toIntOrNull() ?: 0 < model.minimumAndroidApi) {
+        if ((device.androidVersion.substringAfter("API ", "0").substringBefore(")").toIntOrNull() ?: 0) < model.minimumAndroidApi) {
             return "Requires Android API ${model.minimumAndroidApi} or newer"
         }
         if (device.totalRamMb < model.minimumRamMb) {
