@@ -65,7 +65,9 @@ jobs:
           assert 'ownerHasConfirmedAgnesUse(userId)' in edge, "Only the confirmed owner may use Agnes generation"
           assert 'if (seconds !== 5)' in edge, "Initial Agnes test must be limited to five seconds"
           assert 'INITIAL_TEST_ALREADY_SUBMITTED' in edge and '.neq("status", "failed")' in edge, "Only one successful or active Agnes test may be submitted; failed attempts must be retryable"
-          assert 'retryable: code === "AGNES_HTTP_503"' in edge, "Temporary provider failures must be reported as retryable"
+          assert 'const retryable = /AGNES_HTTP_(503|502|429)/.test(code);' in edge, "Temporary provider failures must be reported as retryable"
+          assert 'const waits = [2000, 5000];' in edge and 'attempt <= 3' in edge, "Agnes transient failures must use bounded backoff retries"
+          assert 'signal: AbortSignal.timeout(30000)' in edge, "Provider calls must have a bounded timeout"
           assert 'Agnes video service is temporarily unavailable (503)' in app, "Provider outages must have actionable UI errors"
           assert 'const ready = Object.values(checks).every(Boolean);' in edge, "Owner confirmation and Agnes model availability must be required for readiness"
           assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
@@ -78,7 +80,7 @@ jobs:
           assert 'assertAgnesEnabled(' not in poll_section, "Polling an existing job must not depend on new-generation approval flags"
           assert 'if (!env("AGNES_API_KEY")) return reply(503, { error: "AGNES_NOT_CONFIGURED" });' in poll_section, "Polling must still require provider credentials"
           worker = (root / "sw.js").read_text()
-          assert "/app.js?v=20261206-agnes-retry-fix1" in worker, "Service worker must cache the versioned app bundle"
+          assert "/app.js?v=20261206-agnes-bounded-retry2" in worker, "Service worker must cache the versioned app bundle"
           assert '<option selected>5</option>' in html, "Initial test duration must default to five seconds"
           assert 'id="generate-all-shots" class="secondary" disabled' in html, "Bulk generation must remain disabled until the first test passes"
           print("Hosted PWA structure, auth, API contract and cache checks passed.")
