@@ -9,6 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        ndk { abiFilters += "arm64-v8a" }
         applicationId = "ai.northstar.mediaos"
         minSdk = 26
         targetSdk = 35
