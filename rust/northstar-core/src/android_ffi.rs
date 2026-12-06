@@ -16,8 +16,8 @@ pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_coreVersion(
 
 #[no_mangle]
 pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_mobileRoutingAvailable(
-    mut env: JNIEnv,
-    _this: JObject,
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
 ) -> jstring {
     env.new_string("local-cpu-gpu-npu-routing")
         .expect("JNI string allocation failed")
@@ -30,6 +30,6 @@ pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_trainMotionModel(
     _this: JObject<'_>,
 ) -> jstring {
     let report = crate::minilab::train_motion_bootstrap_json()
-        .unwrap_or_else(|error| format!("{{\\"error\\":\\"{}\\"}}", error));
+        .unwrap_or_else(|error| serde_json::json!({"error": error}).to_string());
     env.new_string(report).expect("JNI string allocation failed").into_raw()
 }
