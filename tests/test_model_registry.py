@@ -19,6 +19,10 @@ def test_registry_keeps_unverified_generators_disabled():
     assert get_model("agnes-video-2-5-flash") is None
     assert get_model("qwen3-5-0-8b")["enabled"] is False
     assert get_model("dreamlite-0-39b")["generation_allowed"] is False
+    mobile_i2v = get_model("mobilei2v-0-27b")
+    assert mobile_i2v["enabled"] is False
+    assert mobile_i2v["generation_allowed"] is False
+    assert mobile_i2v["weights_license"] == "not_verified"
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
