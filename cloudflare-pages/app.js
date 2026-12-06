@@ -754,10 +754,21 @@ $("generate").onclick = async () => {
       }
     });
     if (error) throw error;
+    if (data?.error) {
+      const messages = {
+        AGNES_HTTP_503: "Agnes video service is temporarily unavailable (503). Your test was not completed. You can safely retry when the provider is back.",
+        AGNES_HTTP_502: "Agnes gateway is temporarily unavailable (502). Your test was not completed. You can safely retry.",
+        AGNES_HTTP_429: "Agnes is rate-limiting requests. Wait briefly, then retry.",
+        AGNES_MISSING_VIDEO_ID: "Agnes responded without a video task ID. No completed video was created."
+      };
+      notice((messages[data.error] || ("Agnes could not start the video: " + data.error)) + (data.job_id ? " Failed attempt saved for diagnostics." : ""), true);
+      await loadJobs();
+      return;
+    }
     notice("Generation submitted. Job ID: " + data.job_id);
     await loadJobs();
   } catch (e) {
-    notice(e.message + "", true);
+    notice(e.message || "Video request failed. Check the generation jobs list before retrying.", true);
   } finally { button.disabled = false; }
 };
 
