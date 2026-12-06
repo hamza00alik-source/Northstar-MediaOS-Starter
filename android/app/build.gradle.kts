@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "ai.northstar.mediaos"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         ndk { abiFilters += "arm64-v8a" }
