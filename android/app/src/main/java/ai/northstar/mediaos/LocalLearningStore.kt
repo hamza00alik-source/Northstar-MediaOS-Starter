@@ -91,10 +91,14 @@ class LocalLearningStore(context: Context) :
 
     data class TrainingExportReport(
         val train: Int, val validation: Int, val test: Int,
-        val ready: Boolean, val directory: String
+        val preference: Int, val ready: Boolean, val directory: String
     )
 
-    /** Build source-disjoint JSONL splits from real, rights-cleared results. */
+    /**
+     * Builds source-disjoint positive training splits and a preference file.
+     * Positive examples (rating >= 4) are supervised targets; lower-rated
+     * reviewed examples are retained as rejected preferences, never discarded.
+     */
     fun exportTrainingSnapshot(directory: File): TrainingExportReport {
         directory.mkdirs()
         val files = mapOf(
@@ -104,42 +108,53 @@ class LocalLearningStore(context: Context) :
         )
         val counts = mutableMapOf("train" to 0, "validation" to 0, "test" to 0)
         val writers = files.mapValues { it.value.bufferedWriter() }
+        val preferenceFile = File(directory, "preference.jsonl")
+        val preferenceWriter = preferenceFile.bufferedWriter()
+        var preferenceCount = 0
         val rows = readableDatabase.rawQuery(
             "SELECT id,task,model_id,model_revision,prompt,input_sha256,output_sha256,output_path,source_group_id,license_id,rating " +
-                "FROM results WHERE human_reviewed=1 AND training_rights=1 AND rating>=4 ORDER BY task,created_at,id",
+                "FROM results WHERE human_reviewed=1 AND training_rights=1 AND rating IS NOT NULL ORDER BY task,created_at,id",
             null
         )
         try {
             rows.use {
                 while (it.moveToNext()) {
                     val group = it.getString(8)
-                    // Deterministic assignment means all results from one project
-                    // remain in the same split, avoiding source leakage.
+                    val rating = it.getInt(10)
+                    val preferred = rating >= 4
+                    val base = JSONObject().apply {
+                        put("id", it.getLong(0)); put("task", it.getString(1)); put("model_id", it.getString(2))
+                        put("model_revision", it.getString(3)); put("prompt", it.getString(4))
+                        put("input_sha256", it.getString(5)); put("output_sha256", it.getString(6))
+                        put("output_path", it.getString(7)); put("source_group_id", group)
+                        put("license_id", it.getString(9)); put("rating", rating)
+                        put("preferred", preferred)
+                    }
+                    preferenceWriter.append(base.toString()).append('\\n')
+                    preferenceCount++
+                    if (!preferred) continue
+
+                    // Stable assignment keeps every output from the same
+                    // project/source group in one split.
                     val bucket = (group.hashCode() and 0x7fffffff) % 100
                     val split = when {
                         bucket < 80 -> "train"
                         bucket < 90 -> "validation"
                         else -> "test"
                     }
-                    val item = JSONObject().apply {
-                        put("id", it.getLong(0)); put("task", it.getString(1)); put("model_id", it.getString(2))
-                        put("model_revision", it.getString(3)); put("prompt", it.getString(4))
-                        put("input_sha256", it.getString(5)); put("output_sha256", it.getString(6))
-                        put("output_path", it.getString(7)); put("source_group_id", group)
-                        put("license_id", it.getString(9)); put("rating", it.getInt(10))
-                        put("split", split)
-                    }
-                    writers.getValue(split).append(item.toString()).append('\\n')
+                    base.put("split", split)
+                    writers.getValue(split).append(base.toString()).append('\\n')
                     counts[split] = counts.getValue(split) + 1
                 }
             }
         } finally {
             writers.values.forEach { it.close() }
+            preferenceWriter.close()
         }
         val train = counts.getValue("train")
         val validation = counts.getValue("validation")
         val test = counts.getValue("test")
-        return TrainingExportReport(train, validation, test,
+        return TrainingExportReport(train, validation, test, preferenceCount,
             train >= 20 && validation >= 5 && test >= 5, directory.absolutePath)
     }
 
