@@ -170,6 +170,11 @@ Deno.serve(async (req: Request) => {
     if (action === "create") {
       if (input.confirm_external_generation !== true) return reply(400, { error: "EXPLICIT_CONFIRMATION_REQUIRED" });
       assertAgnesEnabled(userId);
+      // First live validation is deliberately limited to one 5-second test per owner.
+      const { data: priorTest, error: priorTestError } = await supabase.from("generation_jobs")
+        .select("id").eq("owner_id", userId).eq("provider", "agnes").limit(1).maybeSingle();
+      if (priorTestError) return reply(503, { error: "TEST_LIMIT_CHECK_FAILED" });
+      if (priorTest) return reply(409, { error: "INITIAL_TEST_ALREADY_SUBMITTED" });
       const projectId = String(input.project_id ?? "");
       const prompt = String(input.prompt ?? "").trim();
       const seconds = Number(input.seconds ?? 8);
@@ -180,7 +185,7 @@ Deno.serve(async (req: Request) => {
 
       if (!/^[0-9a-f-]{36}$/i.test(projectId)) return reply(400, { error: "INVALID_PROJECT_ID" });
       if (!prompt || prompt.length > 10000) return reply(400, { error: "INVALID_PROMPT" });
-      if (!Number.isInteger(seconds) || seconds < 4 || seconds > 12) return reply(400, { error: "INVALID_DURATION" });
+      if (seconds !== 5) return reply(400, { error: "INITIAL_TEST_MUST_BE_5_SECONDS" });
       if (!["text", "reference", "keyframe"].includes(mode)) return reply(400, { error: "INVALID_MODE" });
       if (!["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(aspectRatio)) return reply(400, { error: "INVALID_ASPECT_RATIO" });
       if (referencePaths.length > 5 || referencePaths.some((v) =>
@@ -200,7 +205,7 @@ Deno.serve(async (req: Request) => {
         provider: "agnes",
         model: "agnes-video-2.5-flash",
         status: "awaiting_approval",
-        request_data: { prompt, seconds, mode, aspect_ratio: aspectRatio, reference_paths: referencePaths },
+        request_data: { prompt, seconds, mode, aspect_ratio: aspectRatio, reference_paths: referencePaths, initial_test: true },
       }).select("id").single();
       if (insertError || !job) return reply(400, { error: "JOB_CREATE_FAILED" });
 
