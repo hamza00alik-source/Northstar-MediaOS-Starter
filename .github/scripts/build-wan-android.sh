@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="${RUNNER_TEMP:-/tmp}/northstar-wan-runtime"
+SOURCE="$WORK/stable-diffusion.cpp"
+BUILD="$WORK/build-android"
+PIN="e31a86ce9110b11a98bd5990c329093244c2d1e3"
+
+sudo apt-get update
+sudo apt-get install -y ninja-build glslc spirv-headers
+
+git clone --recursive https://github.com/leejet/stable-diffusion.cpp.git "$SOURCE"
+git -C "$SOURCE" checkout "$PIN"
+git -C "$SOURCE" submodule update --init --recursive
+
+NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
+TOOLCHAIN="$NDK_ROOT/build/cmake/android.toolchain.cmake"
+SYSROOT="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+VULKAN_LIB="$(find "$SYSROOT/usr/lib/aarch64-linux-android" -name libvulkan.so -type f | sort -V | tail -n 1)"
+test -f "$TOOLCHAIN"
+test -f "$VULKAN_LIB"
+test -x "$(command -v glslc)"
+
+cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+  -DANDROID_ABI=arm64-v8a \
+  -DANDROID_PLATFORM=android-28 \
+  -DANDROID_STL=c++_static \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DSD_VULKAN=ON \
+  -DSD_BUILD_EXAMPLES=ON \
+  -DSD_BUILD_SHARED_LIBS=OFF \
+  -DSD_WEBP=ON \
+  -DSD_WEBM=ON \
+  -DGGML_OPENMP=OFF \
+  -DVulkan_INCLUDE_DIR="$SYSROOT/usr/include" \
+  -DVulkan_LIBRARY="$VULKAN_LIB" \
+  -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)"
+
+cmake --build "$BUILD" --target sd-cli --parallel 2
+
+BIN="$BUILD/bin/sd-cli"
+test -s "$BIN"
+mkdir -p "$ROOT/android/app/src/main/jniLibs/arm64-v8a"
+install -m 0755 "$BIN" "$ROOT/android/app/src/main/jniLibs/arm64-v8a/libquartz-wan.so"
+
+echo "Built pinned stable-diffusion.cpp Wan-capable Android ARM64 Vulkan CLI:"
+file "$ROOT/android/app/src/main/jniLibs/arm64-v8a/libquartz-wan.so"
+sha256sum "$ROOT/android/app/src/main/jniLibs/arm64-v8a/libquartz-wan.so"
