@@ -5,6 +5,7 @@ on:
     branches: [mobile-first-offline-ai]
     paths:
       - "android/**"
+      - "rust/**"
       - ".github/workflows/android-apk.yml"
   pull_request:
     branches: [main]
@@ -25,6 +26,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;27.2.12479018
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build Rust core for Android ARM64
+        run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --manifest-path rust/northstar-core/Cargo.toml --release
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
