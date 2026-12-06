@@ -34,41 +34,42 @@ function getAgnesBase() {
   }
   return base;
 }
-async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
-  // Retry only explicit transient HTTP responses. Never retry network timeouts or
-  // ambiguous transport failures, because the provider may have accepted a task.
-  const retryable = new Set([429, 502, 503]);
-  const waits = [2000, 5000];
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const response = await fetch(getAgnesBase() + path, {
-      method,
-      headers: {
-        "Authorization": "Bearer " + env("AGNES_API_KEY"),
-        "Accept": "application/json",
-        ...(payload ? { "Content-Type": "application/json" } : {}),
-      },
-      body: payload ? JSON.stringify(payload) : undefined,
-      redirect: "error",
-      signal: AbortSignal.timeout(30000),
-    });
-    if (response.ok) {
-      const data = await response.json();
-      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
-      return { ...data as Record<string, unknown>, northstar_attempts: attempt };
-    }
-    const status = response.status;
-    const retryAfter = Number(response.headers.get("retry-after") ?? "");
-    await response.body?.cancel();
-    if (!retryable.has(status) || attempt === 3) {
-      throw new Error("AGNES_HTTP_" + status + "_AFTER_" + attempt + "_ATTEMPT" + (attempt === 1 ? "" : "S"));
-    }
-    const defaultWait = waits[attempt - 1];
-    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-      ? Math.min(10000, Math.max(defaultWait, retryAfter * 1000))
-      : defaultWait;
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+class AgnesHttpError extends Error {
+  status: number;
+  retryAfterSeconds: number;
+  constructor(status: number, retryAfterSeconds: number) {
+    super("AGNES_HTTP_" + status);
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
-  throw new Error("AGNES_REQUEST_FAILED");
+}
+async function agnesRequest(path: string, method = "GET", payload?: Record<string, unknown>) {
+  // One provider submission per Edge Function call. Long queue waits happen in
+  // the browser between calls so the Free-plan 150s request ceiling is respected.
+  // Never retry timeouts or ambiguous transport failures: a task may have been accepted.
+  const response = await fetch(getAgnesBase() + path, {
+    method,
+    headers: {
+      "Authorization": "Bearer " + env("AGNES_API_KEY"),
+      "Accept": "application/json",
+      ...(payload ? { "Content-Type": "application/json" } : {}),
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+  });
+  if (response.ok) {
+    const data = await response.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("AGNES_BAD_RESPONSE");
+    return { ...data as Record<string, unknown>, northstar_attempts: 1 };
+  }
+  const status = response.status;
+  const retryAfterValue = Number(response.headers.get("retry-after") ?? "");
+  const retryAfterSeconds = Number.isFinite(retryAfterValue) && retryAfterValue > 0
+    ? Math.min(120, Math.ceil(retryAfterValue))
+    : 0;
+  await response.body?.cancel();
+  throw new AgnesHttpError(status, retryAfterSeconds);
 }
 async function agnesPoll(videoId: string, modelName: string) {
   const origin = new URL(getAgnesBase()).origin;
@@ -263,10 +264,18 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const code = error instanceof Error ? error.message : "AGNES_REQUEST_FAILED";
         await supabase.from("generation_jobs").update({ status: "failed", error_code: code }).eq("id", job.id).eq("owner_id", userId);
-        const attemptsPart = code.split("_AFTER_")[1]?.split("_ATTEMPT")[0];
-        const attempts = attemptsPart ? Number(attemptsPart) : 1;
-        const retryable = /AGNES_HTTP_(503|502|429)/.test(code);
-        return reply(200, { status: "failed", error: code, retryable, provider_attempts: attempts, job_id: job.id });
+        const providerError = error instanceof AgnesHttpError ? error : null;
+        // Only an explicit 503 rejection is retried. Network errors, timeouts,
+        // 502 and 429 are not replayed because acceptance may be ambiguous.
+        const retryable = providerError?.status === 503;
+        return reply(200, {
+          status: "failed",
+          error: code,
+          retryable,
+          provider_attempts: 1,
+          retry_after_seconds: providerError?.retryAfterSeconds ?? 0,
+          job_id: job.id,
+        });
       }
     }
 
