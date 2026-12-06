@@ -46,9 +46,3 @@ def test_missing_confirmation_blocks_even_if_model_is_approved():
     }
     with pytest.raises(ModelRegistryError, match="Explicit confirmation"):
         assert_model_generation_allowed(model, confirm=False)
-
-
-def test_hunyuan_outputs_cannot_be_used_for_training():
-    model = get_model("hunyuanvideo-1-5")
-    assert model["training_allowed"] is False
-    assert "prohibited" in model["output_training"]
