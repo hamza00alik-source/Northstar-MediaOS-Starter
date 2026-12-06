@@ -229,6 +229,7 @@ Added on `mobile-first-offline-ai`:
 - Local project database and device profile.
 - LiteRT-LM local text inference with CPU/GPU/NPU selection.
 - SQLite result capture, human rating, training-rights review and JSONL splits.
+- Local external dataset import for text/image/video/audio/motion with source/license manifest and SHA-256 provenance.
 - On-device text preference ranker trained from real reviewed outputs.
 - Rights-aware multimodal dataset store and mobile compute router in Rust.
 
