@@ -67,8 +67,11 @@ gradle -p android :app:assembleDebug
 
 Open the `android/` folder in Android Studio after the native library is built.
 
-The APK deliberately has no network permission. Model packages are imported
-locally; no background downloader or remote fallback exists.
+The APK has HTTPS network access for model catalogue refreshes, Wi-Fi-only model
+downloads, public trend research and future official social-platform APIs. Model
+inference, project storage, learning and media editing remain on-device. Cleartext
+HTTP and remote AI inference are disabled. The starter model is installed only
+after the user chooses to download it; its file size and SHA-256 are checked.
 
 ## Rust core
 
