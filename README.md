@@ -51,9 +51,18 @@ generative trainers, timeline editing and full production automation remain acti
 
 ## Build
 
-Use Android Studio with JDK 17 and Android SDK 35. The project uses AGP 8.10.1,
-Gradle 8.11.1 and Kotlin 2.3.0. Open the `android/` folder as the Gradle project
-and build `app`.
+Use Android Studio with JDK 17, Android SDK 35 and NDK 27.2.12479018. The project
+uses AGP 8.10.1, Gradle 8.11.1 and Kotlin 2.3.0. Build the Rust ARM64 library
+before assembling the APK:
+
+```bash
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --manifest-path rust/northstar-core/Cargo.toml --release
+gradle -p android :app:assembleDebug
+```
+
+Open the `android/` folder in Android Studio after the native library is built.
 
 The APK deliberately has no network permission. Model packages are imported
 locally; no background downloader or remote fallback exists.
