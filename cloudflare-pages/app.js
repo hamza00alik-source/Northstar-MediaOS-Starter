@@ -787,7 +787,7 @@ async function submitAgnesWithBackoff(payload, onWait) {
       }
       continue;
     }
-    return data;
+    return data?.status === "failed" ? { ...data, provider_attempts: attempt + 1 } : data;
   }
   return { status: "failed", error: "AGNES_RETRY_LIMIT_REACHED", retryable: false, provider_attempts: 4 };
 }
