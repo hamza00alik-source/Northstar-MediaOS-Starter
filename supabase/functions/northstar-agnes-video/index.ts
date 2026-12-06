@@ -263,8 +263,8 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const code = error instanceof Error ? error.message : "AGNES_REQUEST_FAILED";
         await supabase.from("generation_jobs").update({ status: "failed", error_code: code }).eq("id", job.id).eq("owner_id", userId);
-        const attemptMatch = code.match(/_AFTER_(\\d+)_ATTEMPT/);
-        const attempts = attemptMatch ? Number(attemptMatch[1]) : 1;
+        const attemptsPart = code.split("_AFTER_")[1]?.split("_ATTEMPT")[0];
+        const attempts = attemptsPart ? Number(attemptsPart) : 1;
         const retryable = /AGNES_HTTP_(503|502|429)/.test(code);
         return reply(200, { status: "failed", error: code, retryable, provider_attempts: attempts, job_id: job.id });
       }
