@@ -196,7 +196,7 @@
         "text_embeddings"
       ],
       "organization": "Alibaba NLP",
-      "repository": "https://github.com/Alibaba-NLP/ gte",
+      "repository": "https://github.com/Alibaba-NLP/gte",
       "model_card": "https://huggingface.co/thenlper/gte-small",
       "checkpoint": "gte-small",
       "code_license": "MIT",
