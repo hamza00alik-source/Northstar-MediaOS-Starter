@@ -29,8 +29,15 @@ class WanVideoRuntime(context: Context) : AutoCloseable {
         require(diffusion.isFile && textEncoder.isFile && vae.isFile) { "Wan model pack is incomplete" }
 
         val binary = File(app.applicationInfo.nativeLibraryDir, "libquartz-wan.so")
-        require(binary.isFile) {
-            "Wan native runtime is missing from this APK. Install the Northstar build with the WAN engine."
+        require(binary.isFile && binary.canExecute()) {
+            "Wan native runtime is missing or cannot execute in this APK. Install the Northstar build with the WAN engine."
+        }
+        val probe = ProcessBuilder(binary.absolutePath, "--list-devices")
+            .redirectErrorStream(true)
+            .start()
+        val deviceList = probe.inputStream.bufferedReader().use { it.readText() }
+        require(probe.waitFor() == 0 && deviceList.contains("vulkan", ignoreCase = true)) {
+            "This phone does not expose a usable Vulkan backend to Wan. CPU-only Wan generation is not enabled in this mobile profile."
         }
         val outputDirectory = File(app.filesDir, "outputs/wan").apply { mkdirs() }
         val output = File(outputDirectory, "northstar-wan-${System.currentTimeMillis()}.webm")
