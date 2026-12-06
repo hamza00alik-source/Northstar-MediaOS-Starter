@@ -190,7 +190,7 @@ accelerator-specific training kernels remain subsequent implementation slices.
   calls expose core version and mobile-routing module availability. Full project,
   timeline and dataset operations are still being connected.
 - Model packages can be imported locally or downloaded over HTTPS from a versioned catalogue.
-- Downloads use Android DownloadManager, default to unmetered Wi-Fi, and are installed only after exact size and SHA-256 verification.
+- Downloads use Android DownloadManager, default to unmetered Wi-Fi, and are installed only after catalogue size-range and SHA-256 verification.
 - Model files are stored in app-private storage; the catalogue includes format, source, license, runtime, minimum API/RAM/storage and checksum.
 - SQLite remains local and authoritative for projects, model inventory, learning records and trend cache.
 - INTERNET and ACCESS_NETWORK_STATE permissions support distribution and online integrations; cleartext HTTP remains disabled.
@@ -251,6 +251,6 @@ Do not label any unverified capability as complete.
 
 
 ### Online model distribution and trends
-The first catalogue contains the verified 614 MB Qwen3-0.6B LiteRT-LM INT8 artifact. The Android downloader is Wi-Fi-only by default, checks device API/ABI/RAM/storage before enqueueing, and verifies the exact file size and SHA-256 before registering it. This is a starter pack, not a claim that every phone can run every model. Additional packs must be separately tested, licensed and added with immutable checksums.
+The first catalogue contains the verified 614 MB Qwen3-0.6B LiteRT-LM INT8 artifact. The Android downloader is Wi-Fi-only by default, checks device API/ABI/RAM/storage before enqueueing, and verifies the catalogue size range and exact SHA-256 before registering it. This is a starter pack, not a claim that every phone can run every model. Additional packs must be separately tested, licensed and added with immutable checksums.
 
 Trend discovery uses the Google Trends public RSS feed by country code and caches the timestamped snapshot locally. Offline mode can read cached trends but cannot discover new ones. Publishing integrations must use each platform's official APIs and user-authorized account tokens; direct posting is not complete until each provider adapter and authorization flow is implemented and tested.
