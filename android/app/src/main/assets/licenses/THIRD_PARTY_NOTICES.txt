@@ -6,6 +6,10 @@ Northstar's Android Wan2.1 inference executable is built from:
 https://github.com/leejet/stable-diffusion.cpp
 Pinned source commit:
 e31a86ce9110b11a98bd5990c329093244c2d1e3
+Northstar applies build-time Android compatibility changes for K-quantized
+UMT5 embedding rows, parameter tensor release, and CPU graph-cut memory
+budgeting. The reproducible patch is in .github/scripts/build-wan-android.sh;
+the upstream repository is not modified.
 
 Copyright (c) 2023 leejet
 
