@@ -705,7 +705,24 @@ $("generate-all-shots").onclick = async () => {
 window.northstarRefreshAgnesStatus = refreshAgnesStatus;
 $("refresh-agnes-status").addEventListener("click", refreshAgnesStatus);
 $("generate").onclick = async () => {
-  if (!currentProject) return notice("Create or select a project first.", true);
+  if (!currentProject) {
+    if (!currentUser) return notice("Please sign in first.", true);
+    const ownerId = currentUser.id;
+    try {
+      const { data: project, error } = await supabase.from("projects").insert({
+        owner_id: ownerId,
+        title: "Northstar Free Video Test",
+        description: "One-time five-second Agnes Video 2.5 Flash validation clip.",
+        project_data: { purpose: "initial_free_video_test" }
+      }).select("id,title,description,project_data,updated_at").single();
+      if (error) throw error;
+      if (currentUser?.id !== ownerId) return;
+      projectsCache.unshift(project);
+      selectProject(project);
+    } catch (error) {
+      return notice(error.message || "Could not create the test project.", true);
+    }
+  }
   const shotId = $("generation-shot").value || null;
   const shot = shotsCache.find((item) => item.id === shotId);
   const prompt = $("prompt").value.trim() || shot?.prompt || "";
