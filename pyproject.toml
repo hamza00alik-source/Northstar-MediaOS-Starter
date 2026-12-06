@@ -17,13 +17,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "httpx>=0.27"]
 training = ["torch>=2.2"]
-video-cogvideox = [
-  "torch>=2.4",
-  "diffusers>=0.30.1",
-  "transformers>=4.44.0",
-  "accelerate>=0.33.0",
-  "imageio-ffmpeg>=0.5.1"
-]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
