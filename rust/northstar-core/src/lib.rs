@@ -18,6 +18,8 @@ pub mod longform_assembly;
 pub mod learning;
 pub mod dataset;
 pub mod mobile;
+#[cfg(target_os = "android")]
+pub mod android_ffi;
 pub mod engine_registry;
 pub mod shot_pipeline;
 pub mod shot_store;
