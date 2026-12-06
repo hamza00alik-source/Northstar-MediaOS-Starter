@@ -157,6 +157,16 @@ class ProjectStore(private val context: Context) :
         return project
     }
 
+    fun deleteProject(projectId: String) {
+        val exists = list().any { it.id == projectId }
+        require(exists) { "Project not found" }
+        val assets = File(context.filesDir, "assets/$projectId")
+        val deliverables = File(context.filesDir, "projects/$projectId")
+        writableDatabase.delete("projects", "id=?", arrayOf(projectId))
+        assets.deleteRecursively()
+        deliverables.deleteRecursively()
+    }
+
     fun list(): List<MediaProject> {
         val projects = mutableListOf<MediaProject>()
         readableDatabase.rawQuery(
