@@ -262,4 +262,39 @@ class ProjectStore(private val context: Context) :
         }
         return assets
     }
+
+    fun importGeneratedAsset(projectId: String, source: File, mediaType: String, mimeType: String): LocalMediaAsset {
+        require(list().any { it.id == projectId }) { "Project not found" }
+        require(source.isFile && source.length() > 0L) { "Generated media file is missing or empty" }
+        require(mediaType in setOf("video", "image", "audio")) { "Unsupported generated media type" }
+        val folder = File(context.filesDir, "assets/$projectId").apply { mkdirs() }
+        val target = File(folder, "${UUID.randomUUID()}-${source.name}")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var byteCount = 0L
+        source.inputStream().buffered().use { input ->
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    digest.update(buffer, 0, read)
+                    byteCount += read
+                }
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        val asset = LocalMediaAsset(
+            UUID.randomUUID().toString(), projectId, source.name, mimeType, mediaType,
+            target.absolutePath, sha, byteCount, System.currentTimeMillis()
+        )
+        val values = ContentValues().apply {
+            put("id", asset.id); put("project_id", asset.projectId); put("file_name", asset.fileName)
+            put("mime_type", asset.mimeType); put("media_type", asset.mediaType)
+            put("file_path", asset.path); put("sha256", asset.sha256); put("bytes", asset.bytes)
+            put("imported_at", asset.importedAt)
+        }
+        writableDatabase.insertOrThrow("assets", null, values)
+        return asset
+    }
 }
