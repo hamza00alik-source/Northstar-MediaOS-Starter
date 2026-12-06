@@ -14,6 +14,41 @@ git clone --recursive https://github.com/leejet/stable-diffusion.cpp.git "$SOURC
 git -C "$SOURCE" checkout "$PIN"
 git -C "$SOURCE" submodule update --init --recursive
 
+# Northstar's small Android compatibility patch:
+# - enable K-quant embedding rows used by the Q4_K_M UMT5 encoder;
+# - release parameter-backend tensors after graph execution;
+# - permit graph-cut memory budgeting on CPU modules as well as Vulkan.
+python - "$SOURCE/src/core/ggml_extend.hpp" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+replacements = [
+    (
+        "plan.segments.size() > 1 &&\\n               !sd_backend_is_cpu(runtime_backend) &&\\n               !is_multi_device();",
+        "plan.segments.size() > 1 &&\\n               !is_multi_device();",
+    ),
+    (
+        "return max_graph_vram_bytes > 0 &&\\n               !sd_backend_is_cpu(runtime_backend) &&\\n               !is_multi_device();",
+        "return max_graph_vram_bytes > 0 &&\\n               !is_multi_device();",
+    ),
+    (
+        "runner->free_compute_backend_param_tensors(*tensors);",
+        "runner->free_compute_backend_param_tensors(*tensors);\\n                    runner->free_params_backend_param_tensors(*tensors);",
+    ),
+    (
+        "std::set<ggml_type> allow_types = {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_Q5_1, GGML_TYPE_Q5_0, GGML_TYPE_Q4_1, GGML_TYPE_Q4_0};",
+        "std::set<ggml_type> allow_types = {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_Q5_1, GGML_TYPE_Q5_0, GGML_TYPE_Q4_1, GGML_TYPE_Q4_0, GGML_TYPE_Q2_K, GGML_TYPE_Q3_K, GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K};",
+    ),
+]
+for old, new in replacements:
+    if source.count(old) != 1:
+        raise SystemExit(f"Expected exactly one patch target, found {source.count(old)}: {old[:100]}")
+    source = source.replace(old, new, 1)
+path.write_text(source)
+PY
+
 NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 TOOLCHAIN="$NDK_ROOT/build/cmake/android.toolchain.cmake"
 SYSROOT="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
