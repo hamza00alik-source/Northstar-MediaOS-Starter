@@ -21,7 +21,7 @@ class LocalModelStore(private val context: Context) {
     private val root = File(context.filesDir, "models").apply { mkdirs() }
     private val allowed = setOf("gguf", "tflite", "litertlm", "pte", "onnx")
 
-    fun import(uri: Uri): LocalModel {
+    fun importModel(uri: Uri): LocalModel {
         val name = queryName(uri) ?: "model-${System.currentTimeMillis()}.bin"
         val ext = name.substringAfterLast('.', "").lowercase()
         require(ext in allowed) { "Unsupported model format .$ext. Supported: ${allowed.joinToString()}" }
