@@ -757,7 +757,7 @@ $("generate").onclick = async () => {
         AGNES_HTTP_502: "Agnes gateway returned 502. Northstar did not replay this ambiguous response to avoid duplicate video tasks.",
         AGNES_HTTP_429: "Agnes returned a rate-limit response. Northstar did not automatically replay it.",
         AGNES_MISSING_VIDEO_ID: "Agnes responded without a video task ID. No completed video was created.",
-        AGNES_RETRY_LIMIT_REACHED: "Agnes rejected all four provider submissions (one initial request plus three retries). Northstar waited 30, 60 and 120 seconds between retries. No video task ID was returned, so no video was created. Each rejected submission is listed in Generation Jobs."
+        AGNES_RETRY_LIMIT_REACHED: "Agnes rejected all four provider submissions: one initial request plus three retries, with waits of 30, 60 and 120 seconds. No video task ID was returned, so no video was created. Each rejected submission is listed in Generation Jobs."
       };
       const messageKey = Object.keys(messages).find((key) => data.error === key || data.error.startsWith(key + "_")) || "";
       notice((messages[messageKey] || ("Agnes could not start the video: " + data.error)) + (data.provider_attempts ? " Provider submissions attempted: " + data.provider_attempts + "." : "") + (data.job_id ? " Failed attempt saved for diagnostics." : ""), true);
@@ -776,7 +776,10 @@ async function submitAgnesWithBackoff(payload, onWait) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const { data, error } = await supabase.functions.invoke("northstar-agnes-video", { body: payload });
     if (error) throw error; // Transport failures are ambiguous: never submit them again automatically.
-    if (data?.status === "failed" && data.retryable === true && data.error === "AGNES_HTTP_503" && attempt < waits.length) {
+    if (data?.status === "failed" && data.retryable === true && data.error === "AGNES_HTTP_503") {
+      if (attempt >= waits.length) {
+        return { ...data, error: "AGNES_RETRY_LIMIT_REACHED", provider_attempts: attempt + 1 };
+      }
       const providerDelay = Math.max(0, Number(data.retry_after_seconds || 0)) * 1000;
       const waitMs = Math.min(120000, Math.max(waits[attempt], providerDelay));
       const deadline = Date.now() + waitMs;
