@@ -89,30 +89,58 @@ class LocalLearningStore(context: Context) :
         }
     }
 
-    /** Exports only reviewed, rights-cleared samples; payload files remain local. */
-    fun exportEligibleManifest(destination: File): Int {
+    data class TrainingExportReport(
+        val train: Int, val validation: Int, val test: Int,
+        val ready: Boolean, val directory: String
+    )
+
+    /** Build source-disjoint JSONL splits from real, rights-cleared results. */
+    fun exportTrainingSnapshot(directory: File): TrainingExportReport {
+        directory.mkdirs()
+        val files = mapOf(
+            "train" to File(directory, "train.jsonl"),
+            "validation" to File(directory, "validation.jsonl"),
+            "test" to File(directory, "test.jsonl"),
+        )
+        val counts = mutableMapOf("train" to 0, "validation" to 0, "test" to 0)
+        val writers = files.mapValues { it.value.bufferedWriter() }
         val rows = readableDatabase.rawQuery(
             "SELECT id,task,model_id,model_revision,prompt,input_sha256,output_sha256,output_path,source_group_id,license_id,rating " +
                 "FROM results WHERE human_reviewed=1 AND training_rights=1 AND rating>=4 ORDER BY task,created_at,id",
             null
         )
-        var count = 0
-        destination.bufferedWriter().use { writer ->
+        try {
             rows.use {
                 while (it.moveToNext()) {
+                    val group = it.getString(8)
+                    // Deterministic assignment means all results from one project
+                    // remain in the same split, avoiding source leakage.
+                    val bucket = (group.hashCode() and 0x7fffffff) % 100
+                    val split = when {
+                        bucket < 80 -> "train"
+                        bucket < 90 -> "validation"
+                        else -> "test"
+                    }
                     val item = JSONObject().apply {
                         put("id", it.getLong(0)); put("task", it.getString(1)); put("model_id", it.getString(2))
                         put("model_revision", it.getString(3)); put("prompt", it.getString(4))
                         put("input_sha256", it.getString(5)); put("output_sha256", it.getString(6))
-                        put("output_path", it.getString(7)); put("source_group_id", it.getString(8))
+                        put("output_path", it.getString(7)); put("source_group_id", group)
                         put("license_id", it.getString(9)); put("rating", it.getInt(10))
+                        put("split", split)
                     }
-                    writer.append(item.toString()).append('\n')
-                    count++
+                    writers.getValue(split).append(item.toString()).append('\\n')
+                    counts[split] = counts.getValue(split) + 1
                 }
             }
+        } finally {
+            writers.values.forEach { it.close() }
         }
-        return count
+        val train = counts.getValue("train")
+        val validation = counts.getValue("validation")
+        val test = counts.getValue("test")
+        return TrainingExportReport(train, validation, test,
+            train >= 20 && validation >= 5 && test >= 5, directory.absolutePath)
     }
 
     fun recent(limit: Int = 20): List<CapturedResult> {
