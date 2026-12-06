@@ -82,6 +82,7 @@ private fun NorthstarApp() {
     var datasetLicenseId by remember { mutableStateOf("") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
+    var pendingTrainingArchive by remember { mutableStateOf<java.io.File?>(null) }
 
     DisposableEffect(textRuntime) {
         onDispose { textRuntime.close() }
@@ -124,6 +125,20 @@ private fun NorthstarApp() {
                 .onFailure { status = "Export failed: ${it.message}" }
         }
         pendingExport = null
+    }
+
+    val archiveExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
+        val archive = pendingTrainingArchive
+        if (uri != null && archive != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri).use { stream ->
+                    requireNotNull(stream) { "Cannot open training export destination" }
+                    archive.inputStream().buffered().use { it.copyTo(stream) }
+                }
+            }.onSuccess { status = "Exported local training snapshot archive" }
+                .onFailure { status = "Training archive export failed: ${it.message}" }
+        }
+        pendingTrainingArchive = null
     }
 
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -439,13 +454,25 @@ private fun NorthstarApp() {
 
                     OutlinedButton(onClick = {
                         val directory = java.io.File(context.filesDir, "training/snapshot")
-                        runCatching { learningStore.exportTrainingSnapshot(directory) }
-                            .onSuccess {
-                                status = "Snapshot: ${it.train} train / ${it.validation} validation / ${it.test} test / ${it.preference} preferences. " +
-                                    if (it.ready) "Ready for a category trainer." else "Collect more reviewed examples."
+                        runCatching {
+                            val report = learningStore.exportTrainingSnapshot(directory)
+                            val archive = java.io.File(context.filesDir, "training/northstar-training-snapshot.zip")
+                            java.util.zip.ZipOutputStream(archive.outputStream().buffered()).use { zip ->
+                                listOf("train.jsonl", "validation.jsonl", "test.jsonl", "preference.jsonl").forEach { name ->
+                                    val file = java.io.File(directory, name)
+                                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                                    if (file.isFile) file.inputStream().buffered().use { it.copyTo(zip) }
+                                    zip.closeEntry()
+                                }
                             }
-                            .onFailure { status = "Dataset build failed: ${it.message}" }
-                    }) { Text("Build local training snapshot") }
+                            report to archive
+                        }.onSuccess { (report, archive) ->
+                            status = "Snapshot: ${report.train} train / ${report.validation} validation / ${report.test} test / ${report.preference} preferences. " +
+                                if (report.ready) "Ready for a category trainer." else "Collect more reviewed examples."
+                            pendingTrainingArchive = archive
+                            archiveExportPicker.launch("northstar-training-snapshot.zip")
+                        }.onFailure { status = "Dataset build failed: ${it.message}" }
+                    }) { Text("Build and export training snapshot") }
                     Text("The preference model is a small learned quality/ranking model; it does not alter Qwen's generative weights. Modality-specific generative trainers are added separately.")
                 }
             }
