@@ -58,7 +58,9 @@ before assembling the APK:
 ```bash
 rustup target add aarch64-linux-android
 cargo install cargo-ndk
-cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --manifest-path rust/northstar-core/Cargo.toml --release
+cd rust/northstar-core
+cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs build --release
+cd ../..
 gradle -p android :app:assembleDebug
 ```
 
