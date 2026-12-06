@@ -23,6 +23,8 @@ def test_registry_keeps_unverified_generators_disabled():
     assert mobile_i2v["enabled"] is False
     assert mobile_i2v["generation_allowed"] is False
     assert mobile_i2v["weights_license"] == "not_verified"
+    assert mobile_i2v["repository"] == "https://github.com/hustvl/MobileI2V"
+    assert "third_party_port_rejected" in mobile_i2v["review_status"]
 
 
 def test_registry_rejects_duplicate_ids(tmp_path):
