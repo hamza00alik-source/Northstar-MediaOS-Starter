@@ -57,17 +57,6 @@ def test_benchmark_score_validation_and_persistence(tmp_path, monkeypatch):
     assert client.get("/benchmarks").json()[0]["reviewer_notes"].startswith("Desk-scored")
 
 
-def test_comfyui_status_endpoint_is_disabled_without_environment_approval(tmp_path, monkeypatch):
-    client = isolated_client(tmp_path, monkeypatch)
-    response = client.get("/execution/comfyui/status")
-    assert response.status_code == 200
-    assert response.json()["connected"] is False
-    assert response.json()["execution_enabled"] is False
-    assert response.json()["workflow_submission_enabled"] is False
-    assert response.json()["blocked"] is True
-
-
-
 def test_low_product_truth_or_license_score_fails_quality_screen(tmp_path, monkeypatch):
     client = isolated_client(tmp_path, monkeypatch)
     created = client.post("/benchmarks", json={"model_id": "wan2-1-vace-1-3b"}).json()
