@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Northstar" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#5478D8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#101522</item>
+        <item name="android:statusBarColor">#101522</item>
+    </style>
+</resources>
