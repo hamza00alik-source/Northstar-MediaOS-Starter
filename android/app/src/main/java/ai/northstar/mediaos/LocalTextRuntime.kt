@@ -42,9 +42,14 @@ class LocalTextRuntime(context: Context) : Closeable {
             ))
             // If initialize fails, do not publish a half-initialized engine.
             candidate.initialize()
-            val session = candidate.createConversation()
-            engine = candidate
-            conversation = session
+            try {
+                val session = candidate.createConversation()
+                engine = candidate
+                conversation = session
+            } catch (failure: Throwable) {
+                candidate.close()
+                throw failure
+            }
             "Loaded local model using $accelerator"
         }, executor)
 
