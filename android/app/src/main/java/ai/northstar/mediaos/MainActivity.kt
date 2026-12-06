@@ -524,7 +524,7 @@ private fun NorthstarApp() {
                                 }
                         },
                         enabled = wanPackReady && !wanGenerating && !wanDownloading &&
-                            wanPrompt.isNotBlank() && device.totalRamMb >= 12_288L &&
+                            wanPrompt.isNotBlank() && Build.VERSION.SDK_INT >= 28 && device.totalRamMb >= 12_288L &&
                             device.supportedAbis.any { it == "arm64-v8a" }
                     ) { Text(if (wanGenerating) "Generating locally…" else "Generate video with Wan2.1") }
                     if (wanGenerating) {
@@ -756,7 +756,7 @@ private fun NorthstarApp() {
                                     }
                                 }
                             }
-                        }, enabled = !wanDownloading && !wanPackReady && device.totalRamMb >= 12_288L &&
+                        }, enabled = !wanDownloading && !wanPackReady && Build.VERSION.SDK_INT >= 28 && device.totalRamMb >= 12_288L &&
                             device.availableStorageGb >= 6.0 && device.supportedAbis.any { it == "arm64-v8a" }) {
                             Text(if (wanDownloading) "Downloading Wan2.1…" else "Download Wan2.1 · 4.73 GB")
                         }
