@@ -413,25 +413,12 @@ private fun NorthstarApp() {
                     Text("Rate each result. Enable training rights only after checking the exact model and output terms.")
                     MetricCard("Northstar text preference model", rankerStatus)
                     MetricCard("Northstar motion model", motionModelStatus)
-                    Button(onClick = {
-                        motionModelStatus = "Training tiny motion classifier on device CPU…"
-                        CompletableFuture.supplyAsync { NativeBridge.trainMotionModel() }
-                            .whenComplete { report, error ->
-                                mainHandler.post {
-                                    if (error != null) {
-                                        motionModelStatus = "Motion training failed: ${error.cause?.message ?: error.message}"
-                                    } else {
-                                        runCatching {
-                                            val json = org.json.JSONObject(report)
-                                            require(!json.has("error")) { json.optString("error") }
-                                            val folder = java.io.File(context.filesDir, "models").apply { mkdirs() }
-                                            java.io.File(folder, "northstar-motion-bootstrap.json").writeText(report)
-                                            motionModelStatus = "Trained ${json.getString("model_id")} · ${json.getInt("training_examples")} synthetic samples · validation ${(json.getDouble("validation_accuracy") * 100).toInt()}% · ${json.getInt("parameter_count")} parameters. Replace synthetic data with reviewed video features before production."
-                                        }.onFailure { motionModelStatus = "Motion model report invalid: ${it.message}" }
-                                    }
-                                }
-                            }
-                    }) { Text("Train motion model on phone (CPU)") }
+                    Text(
+                        "Motion model training is not enabled yet: the current Rust motion bootstrap uses synthetic test vectors. " +
+                            "Northstar will train this category only after real reviewed motion features are extracted from local video outputs.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
                     Button(onClick = {
                         rankerStatus = "Training small local preference model…"
                         CompletableFuture.supplyAsync {
