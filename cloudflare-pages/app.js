@@ -756,12 +756,13 @@ $("generate").onclick = async () => {
     if (error) throw error;
     if (data?.error) {
       const messages = {
-        AGNES_HTTP_503: "Agnes video service is temporarily unavailable (503). Your test was not completed. You can safely retry when the provider is back.",
-        AGNES_HTTP_502: "Agnes gateway is temporarily unavailable (502). Your test was not completed. You can safely retry.",
-        AGNES_HTTP_429: "Agnes is rate-limiting requests. Wait briefly, then retry.",
+        AGNES_HTTP_503: "Agnes video service is temporarily unavailable (503). Northstar tried up to three times with increasing waits; no video was created. Your $0 test remains available to retry later.",
+        AGNES_HTTP_502: "Agnes gateway is temporarily unavailable (502). Northstar tried up to three times; no video was created.",
+        AGNES_HTTP_429: "Agnes is rate-limiting requests (429). Northstar made up to three controlled attempts; wait before trying again.",
         AGNES_MISSING_VIDEO_ID: "Agnes responded without a video task ID. No completed video was created."
       };
-      notice((messages[data.error] || ("Agnes could not start the video: " + data.error)) + (data.job_id ? " Failed attempt saved for diagnostics." : ""), true);
+      const messageKey = Object.keys(messages).find((key) => data.error === key || data.error.startsWith(key + "_")) || "";
+      notice((messages[messageKey] || ("Agnes could not start the video: " + data.error)) + (data.provider_attempts ? " Provider attempts: " + data.provider_attempts + "." : "") + (data.job_id ? " Failed attempt saved for diagnostics." : ""), true);
       await loadJobs();
       return;
     }
