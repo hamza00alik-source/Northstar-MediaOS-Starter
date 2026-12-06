@@ -7,8 +7,8 @@ use jni::JNIEnv;
 
 #[no_mangle]
 pub extern "system" fn Java_ai_northstar_mediaos_NativeBridge_coreVersion(
-    mut env: JNIEnv,
-    _this: JObject,
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
 ) -> jstring {
     let version = format!("northstar-core/{}", env!("CARGO_PKG_VERSION"));
     env.new_string(version).expect("JNI string allocation failed").into_raw()
