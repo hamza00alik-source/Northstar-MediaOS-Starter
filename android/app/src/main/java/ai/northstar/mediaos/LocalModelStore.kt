@@ -56,6 +56,41 @@ class LocalModelStore(private val context: Context) {
         return model
     }
 
+
+    fun importDownloadedModel(source: File, fileName: String, expectedSha256: String): LocalModel {
+        require(source.isFile && source.length() > 0) { "Downloaded model file is missing or empty" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val target = File(root, "${System.currentTimeMillis()}-$fileName")
+        var count = 0L
+        source.inputStream().buffered().use { input ->
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                    output.write(buffer, 0, read)
+                    count += read
+                }
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!sha.equals(expectedSha256, ignoreCase = true)) {
+            target.delete()
+            error("Installed model SHA-256 mismatch")
+        }
+        val format = fileName.substringAfterLast('.', "").lowercase()
+        require(format in allowed) { "Unsupported model format .$format" }
+        val model = LocalModel(sha.take(16), fileName, format, count, sha,
+            System.currentTimeMillis(), target.absolutePath)
+        File(root, "${model.id}.json").writeText(JSONObject().apply {
+            put("id", model.id); put("fileName", model.fileName); put("format", model.format)
+            put("bytes", model.bytes); put("sha256", model.sha256); put("importedAt", model.importedAt)
+            put("path", model.path)
+        }.toString())
+        return model
+    }
+
     fun list(): List<LocalModel> = root.listFiles { file -> file.extension == "json" }
         ?.mapNotNull { file ->
             runCatching {
