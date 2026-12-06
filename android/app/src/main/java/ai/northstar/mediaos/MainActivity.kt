@@ -94,7 +94,11 @@ private fun NorthstarApp() {
             } else {
                 status = "Importing licensed dataset locally…"
                 CompletableFuture.supplyAsync {
-                    datasetStore.importSource(uri, datasetModality.trim().lowercase(), datasetSourceName, datasetLicenseId)
+                    val source = datasetStore.importSource(uri, datasetModality.trim().lowercase(), datasetSourceName, datasetLicenseId)
+                    val manifest = java.io.File(context.filesDir, "datasets/dataset-manifest.json")
+                    manifest.parentFile?.mkdirs()
+                    manifest.writeText(datasetStore.exportManifest())
+                    source
                 }.whenComplete { source, error ->
                     mainHandler.post {
                         if (error != null) status = "Dataset import failed: ${error.cause?.message ?: error.message}"
