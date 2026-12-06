@@ -224,7 +224,7 @@
         "temporal_video_generation"
       ],
       "organization": "HUST Vision Lab",
-      "repository": "https://github.com/bil-ash/mi2v",
+      "repository": "https://github.com/hustvl/MobileI2V",
       "model_card": "https://arxiv.org/abs/2511.21475",
       "checkpoint": "hustvl/MobileI2V (exact deployable checkpoint and auxiliary package set to be verified)",
       "code_license": "review_required",
@@ -232,7 +232,7 @@
       "commercial_use": "blocked_pending_code_weights_and_auxiliary_license_review",
       "output_training": "not_assumed_requires_separate_rights_review",
       "territory": "not_reviewed",
-      "hardware_notes": "Promising 0.27B image-to-video research candidate. Upstream reports a mobile demo and 17-frame high-resolution examples, but the published inference command uses a CUDA/PyTorch path and depends on a video VAE plus a Qwen2-0.5B text encoder; no verified Android ARM64 package, LiteRT/ExecuTorch export, CPU path, target-device RAM profile or sustained thermal benchmark has been established. Do not infer phone compatibility from parameter count alone.",
+      "hardware_notes": "Promising 0.27B image-to-video research candidate. Official upstream provides Core ML/iOS deployment notes; its general inference path uses CUDA/PyTorch and depends on a video VAE plus Qwen2-0.5B text encoder. No verified Android ARM64 runtime, CPU path, target-device RAM profile or sustained thermal benchmark has been established. A third-party Android ONNX port was source-audited and found to have material tokenizer, latent-shape and conditioning inconsistencies; it is not approved. Do not infer phone compatibility from parameter count alone.",
       "evaluation_priority": 1,
       "enabled": false,
       "generation_allowed": false,
@@ -240,7 +240,7 @@
       "training_allowed": false,
       "runtime_adapter": "not_selected_android_adapter",
       "runtime_status": "research_only_mobile_demo_claim_not_android_runtime_verified",
-      "review_status": "checkpoint_license_auxiliary_components_and_android_port_required"
+      "review_status": "official_android_port_required_third_party_port_rejected_pending_reproducible_validation_and_component_license_review"
     }
   ],
   "execution_engines": []
