@@ -19,6 +19,16 @@ data class MediaProject(
     val createdAt: Long,
 )
 
+data class LocalTextDeliverable(
+    val id: String,
+    val projectId: String,
+    val title: String,
+    val path: String,
+    val sha256: String,
+    val bytes: Long,
+    val createdAt: Long,
+)
+
 data class LocalMediaAsset(
     val id: String,
     val projectId: String,
@@ -32,7 +42,7 @@ data class LocalMediaAsset(
 )
 
 class ProjectStore(private val context: Context) :
-    SQLiteOpenHelper(context, "northstar-projects.db", null, 2) {
+    SQLiteOpenHelper(context, "northstar-projects.db", null, 3) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -51,10 +61,12 @@ class ProjectStore(private val context: Context) :
             )""".trimIndent()
         )
         createAssetsTable(db)
+        createDeliverablesTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAssetsTable(db)
+        if (oldVersion < 3) createDeliverablesTable(db)
     }
 
     private fun createAssetsTable(db: SQLiteDatabase) {
@@ -73,6 +85,60 @@ class ProjectStore(private val context: Context) :
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS assets_project_time ON assets(project_id, imported_at)")
+    }
+
+    private fun createDeliverablesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS deliverables (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                bytes INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            )""".trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS deliverables_project_time ON deliverables(project_id, created_at)")
+    }
+
+    fun saveTextDeliverable(projectId: String, title: String, text: String): LocalTextDeliverable {
+        require(list().any { it.id == projectId }) { "Project not found" }
+        require(text.isNotBlank()) { "Cannot save an empty deliverable" }
+        val id = UUID.randomUUID().toString()
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sha = digest.joinToString("") { "%02x".format(it) }
+        val folder = File(context.filesDir, "projects/$projectId/deliverables").apply { mkdirs() }
+        val target = File(folder, "$id.txt")
+        target.writeBytes(bytes)
+        val created = System.currentTimeMillis()
+        val item = LocalTextDeliverable(id, projectId, title, target.absolutePath, sha, bytes.size.toLong(), created)
+        val values = ContentValues().apply {
+            put("id", item.id); put("project_id", item.projectId); put("title", item.title)
+            put("file_path", item.path); put("sha256", item.sha256); put("bytes", item.bytes)
+            put("created_at", item.createdAt)
+        }
+        writableDatabase.insertOrThrow("deliverables", null, values)
+        return item
+    }
+
+    fun listDeliverables(projectId: String): List<LocalTextDeliverable> {
+        val items = mutableListOf<LocalTextDeliverable>()
+        readableDatabase.rawQuery(
+            "SELECT id,project_id,title,file_path,sha256,bytes,created_at FROM deliverables " +
+                "WHERE project_id=? ORDER BY created_at DESC",
+            arrayOf(projectId)
+        ).use {
+            while (it.moveToNext()) {
+                val path = it.getString(3)
+                if (!File(path).isFile) continue
+                items += LocalTextDeliverable(it.getString(0), it.getString(1), it.getString(2),
+                    path, it.getString(4), it.getLong(5), it.getLong(6))
+            }
+        }
+        return items
     }
 
     fun create(title: String, brand: String, brief: String, aspectRatio: String): MediaProject {
