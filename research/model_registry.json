@@ -213,6 +213,30 @@
       "runtime_adapter": "litert_or_onnx",
       "runtime_status": "candidate_not_downloaded_or_runtime_tested",
       "review_status": "checkpoint_and_android_runtime_review_required"
+    },
+    {
+      "id": "northstar-motion-bootstrap-v1",
+      "name": "Northstar Motion Bootstrap v1",
+      "modality": [
+        "motion_classification"
+      ],
+      "organization": "Northstar",
+      "repository": "https://github.com/hamza00alik-source/Northstar-MediaOS-Starter/blob/main/rust/northstar-core/src/minilab.rs",
+      "model_card": "local-generated-checkpoint",
+      "checkpoint": "northstar-motion-bootstrap.json",
+      "code_license": "repository_license",
+      "weights_license": "generated_locally_no_external_weights",
+      "commercial_use": "depends_on_training_data_rights",
+      "output_training": "synthetic_bootstrap_only; real video-derived training requires separate rights review",
+      "territory": "no third-party model territory restriction; data rights apply",
+      "hardware_notes": "21-parameter three-class softmax classifier with six motion features; CPU training callable through Android JNI. Current seed examples are synthetic and are not a production motion dataset.",
+      "runtime_adapter": "rust_jni",
+      "evaluation_priority": 1,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": true,
+      "review_status": "android_jni_training_entry_point_added_synthetic_bootstrap_only"
     }
   ],
   "execution_engines": [
