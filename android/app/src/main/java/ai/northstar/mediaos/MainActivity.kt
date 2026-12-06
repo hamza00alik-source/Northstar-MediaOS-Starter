@@ -56,6 +56,7 @@ private fun NorthstarApp() {
     val textRuntime = remember { LocalTextRuntime(context) }
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val datasetStore = remember { LocalDatasetStore(context) }
+    val videoComposer = remember { LocalVideoComposer(context) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val device = remember { DeviceProfile.detect(context) }
     val nativeCoreVersion = remember { NativeBridge.coreVersion() }
@@ -85,6 +86,7 @@ private fun NorthstarApp() {
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
     var pendingTrainingArchive by remember { mutableStateOf<java.io.File?>(null) }
+    var pendingVideoExport by remember { mutableStateOf<java.io.File?>(null) }
 
     // Every reviewed result triggers a bounded local learning attempt.
     // The ranker only promotes a candidate after source-disjoint validation beats baseline.
@@ -163,6 +165,20 @@ private fun NorthstarApp() {
                 .onFailure { status = "Training archive export failed: ${it.message}" }
         }
         pendingTrainingArchive = null
+    }
+
+    val videoExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri: Uri? ->
+        val video = pendingVideoExport
+        if (uri != null && video != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri).use { stream ->
+                    requireNotNull(stream) { "Cannot open video export destination" }
+                    video.inputStream().buffered().use { it.copyTo(stream) }
+                }
+            }.onSuccess { status = "Exported MP4 to selected destination" }
+                .onFailure { status = "Video export failed: ${it.message}" }
+        }
+        pendingVideoExport = null
     }
 
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -335,6 +351,24 @@ private fun NorthstarApp() {
                         if (projectAssets.isEmpty()) Text("No reference or source media imported for this project.")
                         projectAssets.forEach { asset ->
                             MetricCard(asset.fileName, "${asset.mediaType.uppercase()} · ${asset.bytes / (1024 * 1024)} MB · ${asset.sha256.take(12)}…")
+                        }
+                        if (projectAssets.any { it.mediaType == "image" || it.mediaType == "video" }) {
+                            Button(onClick = {
+                                val stamp = System.currentTimeMillis()
+                                val output = java.io.File(context.filesDir, "exports/northstar-$stamp.mp4")
+                                status = "Assembling local video with Android hardware codecs…"
+                                videoComposer.exportProject(projectAssets, output).whenComplete { file, error ->
+                                    mainHandler.post {
+                                        if (error != null) {
+                                            status = "Video assembly failed: ${error.cause?.message ?: error.message}"
+                                        } else {
+                                            pendingVideoExport = file
+                                            status = "Local MP4 assembled · ${file.length() / (1024 * 1024)} MB"
+                                            videoExportPicker.launch("northstar-$stamp.mp4")
+                                        }
+                                    }
+                                }
+                            }) { Text("Assemble and export MP4") }
                         }
                     }
 
