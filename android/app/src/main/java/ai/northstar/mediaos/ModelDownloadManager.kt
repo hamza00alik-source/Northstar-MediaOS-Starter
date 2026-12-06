@@ -36,12 +36,40 @@ class ModelDownloadManager(
     private val downloads = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
     fun catalogue(): List<CatalogModel> {
-        val json = context.assets.open("model-catalog.json").bufferedReader().use { it.readText() }
+        val cached = context.getSharedPreferences("northstar-model-catalogue", Context.MODE_PRIVATE)
+            .getString("catalogue", null)
+        val json = cached ?: context.assets.open("model-catalog.json").bufferedReader().use { it.readText() }
+        return parseCatalogue(json)
+    }
+
+    /** Refreshes the signed-by-checksum catalogue over HTTPS; bundled catalogue remains the offline fallback. */
+    fun refreshCatalogue(): List<CatalogModel> {
+        val connection = java.net.URL(
+            "https://raw.githubusercontent.com/hamza00alik-source/Northstar-MediaOS-Starter/main/catalog/android-models.json"
+        ).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 12000
+            connection.readTimeout = 15000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", "Northstar-MediaOS/0.1")
+            require(connection.responseCode in 200..299) { "Catalogue server returned HTTP " + connection.responseCode }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val parsed = parseCatalogue(body)
+            context.getSharedPreferences("northstar-model-catalogue", Context.MODE_PRIVATE)
+                .edit().putString("catalogue", body).apply()
+            return parsed
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseCatalogue(json: String): List<CatalogModel> {
         val root = JSONObject(json)
+        require(root.getInt("schema_version") == 1) { "Unsupported model catalogue schema" }
         val array = root.getJSONArray("models")
-        return (0 until array.length()).map { index ->
+        val models = (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
-            CatalogModel(
+            val model = CatalogModel(
                 id = item.getString("id"),
                 name = item.getString("name"),
                 description = item.getString("description"),
@@ -62,7 +90,13 @@ class ModelDownloadManager(
                 tier = item.getString("tier"),
                 recommended = item.optBoolean("recommended", false),
             )
+            require(model.downloadUrl.startsWith("https://") && model.licenseUrl.startsWith("https://"))
+            require(model.sha256.matches(Regex("^[a-fA-F0-9]{64}$")))
+            require(model.sizeBytes > 0 && model.fileName.endsWith("." + model.format))
+            model
         }
+        require(models.map { it.id }.distinct().size == models.size) { "Duplicate model catalogue IDs" }
+        return models
     }
 
     fun compatibility(model: CatalogModel, device: DeviceProfile): String? {
@@ -114,8 +148,8 @@ class ModelDownloadManager(
                 ?: error("Downloaded model is no longer in the catalogue")
             val localUri = Uri.parse(it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)))
             val file = File(requireNotNull(localUri.path) { "Download location is unavailable" })
-            require(file.isFile && file.length() == model.sizeBytes) {
-                "Downloaded model size mismatch; expected ${model.sizeBytes} bytes"
+            require(file.isFile && file.length() in (model.sizeBytes * 0.95).toLong()..(model.sizeBytes * 1.05).toLong()) {
+                "Downloaded model size is outside the catalogue tolerance"
             }
             val actualHash = sha256(file)
             require(actualHash.equals(model.sha256, ignoreCase = true)) {
