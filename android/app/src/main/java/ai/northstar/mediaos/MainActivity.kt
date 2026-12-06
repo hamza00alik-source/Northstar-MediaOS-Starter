@@ -105,7 +105,7 @@ private fun NorthstarApp() {
                         val directory = java.io.File(context.filesDir, "training/snapshot")
                         runCatching { learningStore.exportTrainingSnapshot(directory) }
                             .onSuccess {
-                                status = "Snapshot: ${it.train} train / ${it.validation} validation / ${it.test} test. " +
+                                status = "Snapshot: ${it.train} train / ${it.validation} validation / ${it.test} test / ${it.preference} preferences. " +
                                     if (it.ready) "Ready for a category trainer." else "Collect more reviewed examples."
                             }
                             .onFailure { status = "Dataset build failed: ${it.message}" }
