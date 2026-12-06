@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "catalogue_id": "northstar-android-starter-2026-12",
+  "models": [
+    {
+      "id": "qwen3-0-6b-litertlm-int8",
+      "name": "Qwen3 0.6B LiteRT-LM (INT8)",
+      "description": "Starter on-device language model for scripts, briefs and planning. Inference runs locally after download.",
+      "modality": ["text", "planning"],
+      "format": "litertlm",
+      "download_url": "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm",
+      "file_name": "Qwen3-0.6B.litertlm",
+      "size_bytes": 614000000,
+      "sha256": "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/litert-community/Qwen3-0.6B",
+      "minimum_android_api": 26,
+      "minimum_ram_mb": 3072,
+      "minimum_free_storage_mb": 1400,
+      "runtime": "LiteRT-LM 0.18.1",
+      "tier": "starter",
+      "recommended": true
+    }
+  ]
+}
