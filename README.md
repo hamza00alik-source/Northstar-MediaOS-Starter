@@ -36,20 +36,24 @@ core and project format.
 The current Android foundation includes:
 - Compose Studio / Models / Learning screens.
 - Device RAM, CPU, storage and ABI profile.
-- Local model import for GGUF, LiteRT/TFLite, ExecuTorch and ONNX files.
+- Local model import for GGUF, LiteRT-LM, TFLite, ExecuTorch and ONNX files.
 - App-private model storage and SHA-256 verification.
-- Local SQLite capture of actual model outputs and feedback.
-- Training manifest export limited to reviewed, rights-cleared samples.
+- LiteRT-LM text inference with selectable CPU, GPU or NPU backend.
+- Local project creation and persistence.
+- SQLite capture of actual model outputs, model revision, prompt, hashes and source group.
+- Human ratings, explicit training-rights review, source-disjoint dataset snapshots and preference pairs.
+- A small on-device text preference ranker trained from reviewed real outputs.
 - No `INTERNET` permission in the Android manifest.
 
-This is the APK foundation, not yet a completed production media studio. Native
-model inference, JNI integration, media editor, category trainers and real
-neural image/video generation remain active implementation work.
+This is an operational local text-and-learning foundation, not yet a completed
+media studio. Rust JNI integration, image/video/audio inference, category-specific
+generative trainers, timeline editing and full production automation remain active work.
 
 ## Build
 
-Use Android Studio with JDK 17 and Android SDK 35. Open the `android/` folder
-as the Gradle project and build `app`.
+Use Android Studio with JDK 17 and Android SDK 35. The project uses AGP 8.10.1,
+Gradle 8.11.1 and Kotlin 2.3.0. Open the `android/` folder as the Gradle project
+and build `app`.
 
 The APK deliberately has no network permission. Model packages are imported
 locally; no background downloader or remote fallback exists.
@@ -70,9 +74,10 @@ groups from leaking across train/validation/test splits.
 
 Northstar captures every local generation receipt with model revision,
 input/output hashes, project/source group, license, feedback and rights state.
-Only approved examples can enter training snapshots. Category-specific
-trainers will update small adapters or student models after sufficient
-examples and held-out evaluation. No self-training loop may promote its own
+Only approved examples can enter training snapshots. The first small text
+preference model can train locally from reviewed positive and negative results.
+Category-specific generative trainers will update small adapters or student
+models only after sufficient examples and held-out evaluation. No self-training loop may promote its own
 outputs without independent evaluation.
 
 See [the mobile-first architecture](docs/MOBILE_FIRST_LOCAL_ARCHITECTURE.md).
