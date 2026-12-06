@@ -11,6 +11,7 @@ on:
       - "android/**"
       - "rust/**"
       - ".github/workflows/android-apk.yml"
+      - ".github/scripts/**"
   pull_request:
     branches: [main]
     paths:
