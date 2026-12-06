@@ -41,6 +41,7 @@ The current Android foundation includes:
 - App-private model storage and SHA-256 verification.
 - LiteRT-LM text inference with selectable CPU, GPU or NPU backend.
 - Local project create/edit/delete and persistence.
+- Local Wan2.1 T2V 1.3B text-to-video integration using a quantized multi-file model pack and native stable-diffusion.cpp Vulkan engine (high-end ARM64 devices only; build and physical-device verification pending).
 - Local Media3 video assembly from imported stills and footage, with optional background audio and MP4 export. This is deterministic editing/assembly, not neural video generation.
 - SQLite capture of actual model outputs, model revision, prompt, hashes and source group.
 - Human ratings, explicit training-rights review, source-disjoint dataset snapshots and preference pairs.
