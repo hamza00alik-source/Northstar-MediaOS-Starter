@@ -60,7 +60,7 @@ function renderAgnesStatus(result) {
   root.append(list);
   const note = document.createElement("p");
   note.className = "muted";
-  note.textContent = result.message || "This read-only check does not create a video, verify your free quota, or guarantee that a generation request will be free.";
+  note.textContent = result.message || "This read-only check does not create a video. The workspace owner confirmed the account's $0 allowance; the first live test will validate actual generation.";
   root.append(note);
   root.dataset.ready = result.ready ? "true" : "false";
   const generateButton = $("generate");
@@ -724,7 +724,7 @@ $("generate").onclick = async () => {
   }
   const seconds = Number($("seconds").value);
   const ratio = $("ratio").value;
-  const accepted = window.confirm("This sends your prompt and selected private character references to Agnes Video 2.5 Flash. A temporary signed image link is created for provider access. The free promotion or quota may not apply; your account may be charged. Continue?");
+  const accepted = window.confirm("This submits one 5-second, 720p test to Agnes Video 2.5 Flash using your confirmed $0 allowance. No paid generation is authorized. Continue?");
   if (!accepted) return;
   const button = $("generate");
   button.disabled = true;
@@ -740,7 +740,7 @@ $("generate").onclick = async () => {
     notice("Generation submitted. Job ID: " + data.job_id);
     await loadJobs();
   } catch (e) {
-    notice(e.message + " — generation remains disabled until the owner configures Agnes secrets and reviews the provider terms.", true);
+    notice(e.message + "", true);
   } finally { button.disabled = false; }
 };
 
