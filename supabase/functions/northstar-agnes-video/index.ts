@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
       assertAgnesEnabled(userId);
       // First live validation is deliberately limited to one 5-second test per owner.
       const { data: priorTest, error: priorTestError } = await supabase.from("generation_jobs")
-        .select("id").eq("owner_id", userId).eq("provider", "agnes").limit(1).maybeSingle();
+        .select("id").eq("owner_id", userId).eq("provider", "agnes").neq("status", "failed").limit(1).maybeSingle();
       if (priorTestError) return reply(503, { error: "TEST_LIMIT_CHECK_FAILED" });
       if (priorTest) return reply(409, { error: "INITIAL_TEST_ALREADY_SUBMITTED" });
       const projectId = String(input.project_id ?? "");
@@ -243,7 +243,7 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const code = error instanceof Error ? error.message : "AGNES_REQUEST_FAILED";
         await supabase.from("generation_jobs").update({ status: "failed", error_code: code }).eq("id", job.id).eq("owner_id", userId);
-        return reply(502, { error: code, job_id: job.id });
+        return reply(200, { status: "failed", error: code, retryable: code === "AGNES_HTTP_503" || code === "AGNES_HTTP_502" || code === "AGNES_HTTP_429", job_id: job.id });
       }
     }
 
