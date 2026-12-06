@@ -52,7 +52,7 @@ generative trainers, timeline editing and full production automation remain acti
 
 ## Build
 
-Use Android Studio with JDK 17, Android SDK 35 and NDK 27.2.12479018. The project
+Use Android Studio with JDK 17, Android SDK 36 and NDK 27.2.12479018. The project
 uses AGP 8.10.1, Gradle 8.11.1 and Kotlin 2.3.0. Build the Rust ARM64 library
 before assembling the APK:
 
