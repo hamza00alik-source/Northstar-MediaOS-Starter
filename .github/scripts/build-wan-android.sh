@@ -72,6 +72,7 @@ cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
   -DANDROID_PLATFORM=android-28 \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$WORK/spirv-headers-install" \
   -DSD_VULKAN=ON \
   -DSD_BUILD_EXAMPLES=ON \
   -DSD_BUILD_SHARED_LIBS=OFF \
