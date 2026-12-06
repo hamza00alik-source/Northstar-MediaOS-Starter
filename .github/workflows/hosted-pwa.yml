@@ -70,9 +70,10 @@ jobs:
           assert 'const waits = [30000, 60000, 120000];' in app and 'Math.min(120000, Math.max(waits[attempt], providerDelay))' in app, "Browser retries must use 30s/60s/120s waits capped at two minutes"
           assert 'AGNES_RETRY_LIMIT_REACHED' in app, "Retry exhaustion must be reported clearly"
           assert "Agnes rejected all four provider submissions" in app, "Retry exhaustion must explain initial request plus three retries"
+          assert 'if (attempt >= waits.length)' in app and 'error: "AGNES_RETRY_LIMIT_REACHED"' in app, "Fourth 503 must be normalized to retry exhaustion"
           assert "Provider submissions attempted:" in app, "UI must label provider submission count accurately"
           html = (root / "index.html").read_text()
-          assert "/app.js?v=20261206-agnes-2min-retry5" in html, "HTML must load the current retry implementation"
+          assert "/app.js?v=20261206-agnes-2min-retry6" in html, "HTML must load the current retry implementation"
           assert 'const ready = Object.values(checks).every(Boolean);' in edge, "Owner confirmation and Agnes model availability must be required for readiness"
           assert 'generateButton.disabled = result.ready !== true' in app, "Generation UI must remain disabled until all readiness checks pass"
           assert '<button id="generate" disabled>' in html, "Generation must start disabled before provider checks"
