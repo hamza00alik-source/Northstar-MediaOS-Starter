@@ -98,23 +98,35 @@ private fun NorthstarApp() {
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val projectId = selectedProjectId
         if (uri != null && projectId != null) {
-            runCatching { projectStore.importAsset(projectId, uri) }
-                .onSuccess {
-                    projectAssets = projectStore.listAssets(projectId)
-                    status = "Imported local ${it.mediaType}: ${it.fileName}"
+            status = "Importing media asset locally…"
+            CompletableFuture.supplyAsync { projectStore.importAsset(projectId, uri) }
+                .whenComplete { asset, error ->
+                    mainHandler.post {
+                        if (error != null) {
+                            status = "Asset import failed: ${error.cause?.message ?: error.message}"
+                        } else {
+                            projectAssets = projectStore.listAssets(projectId)
+                            status = "Imported local ${asset.mediaType}: ${asset.fileName}"
+                        }
+                    }
                 }
-                .onFailure { status = "Asset import failed: ${it.message}" }
         }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            runCatching { modelStore.importModel(uri) }
-                .onSuccess {
-                    status = "Imported ${it.fileName} · SHA-256 verified"
-                    models = modelStore.list()
+            status = "Importing model locally and calculating SHA-256…"
+            CompletableFuture.supplyAsync { modelStore.importModel(uri) }
+                .whenComplete { model, error ->
+                    mainHandler.post {
+                        if (error != null) {
+                            status = "Model import failed: ${error.cause?.message ?: error.message}"
+                        } else {
+                            status = "Imported ${model.fileName} · SHA-256 verified"
+                            models = modelStore.list()
+                        }
+                    }
                 }
-                .onFailure { status = "Import failed: ${it.message}" }
         }
     }
 
