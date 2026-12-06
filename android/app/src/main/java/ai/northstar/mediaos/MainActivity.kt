@@ -74,6 +74,7 @@ private fun NorthstarApp() {
     var catalogueModels by remember { mutableStateOf(modelDownloader.catalogue()) }
     var trendRegion by remember { mutableStateOf("US") }
     var trendSnapshot by remember { mutableStateOf(trendRepository.cached()) }
+    var showStarterPrompt by remember { mutableStateOf(!context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).getBoolean("starter_prompt_seen", false)) }
     var projects by remember { mutableStateOf(projectStore.list()) }
     var projectAssets by remember { mutableStateOf(emptyList<LocalMediaAsset>()) }
     var projectDeliverables by remember { mutableStateOf(emptyList<LocalTextDeliverable>()) }
@@ -277,6 +278,37 @@ private fun NorthstarApp() {
         }
     }
 
+    if (showStarterPrompt && models.isEmpty()) {
+        AlertDialog(
+            onDismissRequest = {
+                showStarterPrompt = false
+                context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
+            },
+            title = { Text("Set up Northstar AI") },
+            text = { Text("Download the recommended 614 MB Qwen3 starter model over Wi-Fi. It will be stored on this phone and used for local inference. This is optional and can be removed later.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val item = catalogueModels.firstOrNull { it.recommended }
+                    if (item == null) {
+                        status = "No starter model is available in the catalogue"
+                    } else {
+                        runCatching {
+                            modelDownloader.startDownload(item, device)
+                            status = "Starter model queued. Android will download it over Wi-Fi."
+                        }.onFailure { status = "Starter model not available on this device: " + it.message }
+                    }
+                    context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
+                    showStarterPrompt = false
+                }) { Text("Download on Wi-Fi") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showStarterPrompt = false
+                    context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
+                }) { Text("Later") }
+            }
+        )
+    }
     projectPendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { projectPendingDelete = null },
