@@ -42,7 +42,6 @@ class LocalTextRuntime(context: Context) : Closeable {
             ))
             // If initialize fails, do not publish a half-initialized engine.
             candidate.initialize()
-            candidate.initialize()
             engine = candidate
             "Loaded local model using $accelerator"
         }, executor)
