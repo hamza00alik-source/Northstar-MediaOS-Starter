@@ -117,13 +117,86 @@ private object StudioProjectStore {
             put("id", p.id); put("title", p.title); put("brief", p.brief); put("audience", p.audience)
             put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
         }) }
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()
+        check(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()) { "Could not delete project." }
     }
+    fun exportJson(context: android.content.Context): String {
+        val projects = org.json.JSONArray()
+        load(context).forEach { p -> projects.put(org.json.JSONObject().apply {
+            put("id", p.id); put("title", p.title); put("brief", p.brief); put("audience", p.audience)
+            put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
+        }) }
+        return org.json.JSONObject().put("schemaVersion", 1).put("projects", projects).toString(2)
+    }
+    fun importJson(context: android.content.Context, raw: String): Int {
+        require(raw.toByteArray(Charsets.UTF_8).size <= 5 * 1024 * 1024) { "Backup exceeds the 5 MB limit." }
+        val root = org.json.JSONObject(raw)
+        require(root.optInt("schemaVersion", -1) == 1) { "Unsupported backup version." }
+        val source = root.getJSONArray("projects")
+        require(source.length() <= 1000) { "Backup contains too many projects." }
+        val restored = LinkedHashMap<Long, StudioProject>()
+        for (i in 0 until source.length()) {
+            val o = source.getJSONObject(i)
+            val id = o.getLong("id")
+            val title = o.getString("title").trim()
+            require(title.isNotBlank() && title.length <= 200) { "A project has an invalid title." }
+            val project = StudioProject(
+                id, title, o.optString("brief"), o.optString("audience", "General audience"),
+                o.optString("platform", "Instagram Reels"), o.optString("script"),
+                o.optString("storyboard"), o.optLong("updatedAt", id)
+            )
+            restored[id] = project
+        }
+        val array = org.json.JSONArray()
+        restored.values.sortedByDescending { it.updatedAt }.forEach { p -> array.put(org.json.JSONObject().apply {
+            put("id", p.id); put("title", p.title); put("brief", p.brief); put("audience", p.audience)
+            put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
+        }) }
+        check(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()) { "Could not restore projects." }
+        return restored.size
+    }
+}
+
+private fun refreshProjectsAfterBackup(context: android.content.Context, update: (List<StudioProject>) -> Unit) {
+    update(StudioProjectStore.load(context))
 }
 
 @Composable
 private fun CreativeStudioScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(StudioProjectStore.exportJson(context).toByteArray(Charsets.UTF_8)) }
+                ?: error("Could not create backup file.")
+        }.onSuccess { /* status is updated below on next screen interaction */ }
+    }
+    var backupMessage by remember { mutableStateOf("Back up your saved Studio projects to a file you control.") }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 5 * 1024 * 1024) { "Backup exceeds the 5 MB limit." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toString("UTF-8")
+                    } ?: error("Could not read backup file.")
+                    StudioProjectStore.importJson(context, raw)
+                }
+            }
+            result.onSuccess { count ->
+                refreshProjectsAfterBackup(context) { projects = it }
+                backupMessage = "Restored $count projects. Existing Studio projects were replaced by this backup."
+            }.onFailure { backupMessage = it.message ?: "Backup restore failed." }
+        }
+    }
     var title by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf("") }
     var audience by remember { mutableStateOf("General audience") }
@@ -134,6 +207,7 @@ private fun CreativeStudioScreen() {
     var message by remember { mutableStateOf("Create a brief and storyboard. Projects are stored locally on this phone.") }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     fun refresh() { projects = StudioProjectStore.load(context) }
+    // Refresh after an import without touching any unrelated app preferences or files.
     fun buildStoryboard(): String {
         val subject = brief.trim().ifBlank { title.trim().ifBlank { "your product" } }
         return listOf(
@@ -146,6 +220,11 @@ private fun CreativeStudioScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Creative Studio", style = MaterialTheme.typography.headlineSmall)
         Text("Offline campaign workspace. Drafts and projects persist on this device.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { exportBackup.launch("northstar-studio-backup.json") }) { Text("Export backup") }
+            OutlinedButton(onClick = { importBackup.launch(arrayOf("application/json", "text/*")) }) { Text("Import backup") }
+        }
+        Text(backupMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = brief, onValueChange = { brief = it }, label = { Text("Product / campaign brief") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
         OutlinedTextField(value = audience, onValueChange = { audience = it }, label = { Text("Target audience") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
