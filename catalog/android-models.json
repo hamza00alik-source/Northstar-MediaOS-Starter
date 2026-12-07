@@ -20,6 +20,25 @@
       "runtime": "LiteRT-LM 0.18.1",
       "tier": "starter",
       "recommended": true
+    },
+    {
+      "id": "whisper-tiny-q5-1",
+      "name": "Whisper Tiny Q5_1 · Speech recognition",
+      "description": "32.2 MB quantized multilingual speech-to-text weights. Download and checksum verification are supported; local transcription remains disabled until the whisper.cpp Android runtime adapter is included.",
+      "modality": ["audio", "speech-to-text", "captions"],
+      "format": "bin",
+      "download_url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+      "file_name": "ggml-tiny-q5_1.bin",
+      "size_bytes": 32200000,
+      "sha256": "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+      "license": "MIT",
+      "license_url": "https://huggingface.co/ggerganov/whisper.cpp",
+      "minimum_android_api": 26,
+      "minimum_ram_mb": 1024,
+      "minimum_free_storage_mb": 96,
+      "runtime": "whisper.cpp Android ARM64 · adapter pending",
+      "tier": "lightweight",
+      "recommended": false
     }
   ]
 }
