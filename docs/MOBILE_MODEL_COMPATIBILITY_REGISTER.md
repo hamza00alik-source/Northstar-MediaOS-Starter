@@ -121,6 +121,6 @@ MobileWan is a significant development, but it is not a general low-resource And
 
 ## Current implementation status
 
-Northstar has a llama.cpp CPU integration and a built-in Qwen3 GGUF starter pack candidate. It does not yet contain operational image generation, speech, OCR, general VLM, or video generation pipelines. The ONNX component currently inspects ONNX graphs; that is not equivalent to running every task model.
+Northstar has a llama.cpp CPU integration and two built-in GGUF language packs (Qwen3 0.6B and SmolLM2 360M). It does not yet contain operational image generation, speech, OCR, general VLM, or video generation pipelines. The ONNX component currently inspects ONNX graphs; that is not equivalent to running every task model.
 
 This register is a research inventory, not a claim that every listed model is downloadable or operational inside Northstar.
