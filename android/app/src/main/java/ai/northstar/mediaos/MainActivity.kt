@@ -169,7 +169,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
     var inferenceMessage by remember { mutableStateOf("Install a signed Qwen GGUF pack to test local CPU inference.") }
     var inferenceRunning by remember { mutableStateOf(false) }
     val localRuntimeInfo = remember { NorthstarLlamaRuntime.engineInfo() }
-    var onnxInspectionMessage by remember { mutableStateOf("ONNX specialists can be inspected when a signed ONNX pack is installed.") }\n    var onnxInspecting by remember { mutableStateOf(false) }
+    var onnxInspectionMessage by remember { mutableStateOf("ONNX specialists can be inspected when a signed ONNX pack is installed.") }
+    var onnxInspecting by remember { mutableStateOf(false) }
     val statuses = remember { mutableStateMapOf<String, ModelDownloadStatus>() }
 
     suspend fun refreshCatalogue() {
@@ -231,7 +232,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
             Text("Model Center", style = MaterialTheme.typography.headlineSmall)
             Text("Device profile: ${device.tier}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Text("Language runtime: $localRuntimeInfo", style = MaterialTheme.typography.bodySmall)
-            Text("Specialist runtime: ${NorthstarOnnxRuntime.engineInfo()}", style = MaterialTheme.typography.bodySmall)\n            Text(onnxInspectionMessage, style = MaterialTheme.typography.bodySmall)
+            Text("Specialist runtime: ${NorthstarOnnxRuntime.engineInfo()}", style = MaterialTheme.typography.bodySmall)
+            Text(onnxInspectionMessage, style = MaterialTheme.typography.bodySmall)
             Text(inferenceMessage, style = MaterialTheme.typography.bodySmall)
             if (inferenceRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
