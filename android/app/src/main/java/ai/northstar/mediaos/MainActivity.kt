@@ -135,6 +135,7 @@ private object StudioProjectStore {
         require(source.length() <= 1000) { "Backup contains too many projects." }
         val restored = LinkedHashMap<Long, StudioProject>()
         load(context).forEach { restored[it.id] = it }
+        var importedCount = 0
         for (i in 0 until source.length()) {
             val o = source.getJSONObject(i)
             val id = o.getLong("id")
@@ -146,6 +147,7 @@ private object StudioProjectStore {
                 o.optString("storyboard"), o.optLong("updatedAt", id)
             )
             restored[id] = project
+            importedCount++
         }
         val array = org.json.JSONArray()
         restored.values.sortedByDescending { it.updatedAt }.forEach { p -> array.put(org.json.JSONObject().apply {
@@ -153,7 +155,7 @@ private object StudioProjectStore {
             put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
         }) }
         check(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()) { "Could not restore projects." }
-        return restored.size
+        return importedCount
     }
 }
 
