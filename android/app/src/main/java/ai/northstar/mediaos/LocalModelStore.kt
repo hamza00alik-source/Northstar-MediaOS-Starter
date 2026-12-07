@@ -133,12 +133,21 @@ class LocalModelStore(private val context: Context) {
                     require(output.mkdirs() || output.isDirectory) { "Cannot create package folder" }
                 } else if (entry.isFile) {
                     output.parentFile?.mkdirs()
-                    output.outputStream().buffered().use { sink -> tar.copyTo(sink) }
+                    output.outputStream().buffered().use { sink ->
+                        var remaining = entry.size
+                        val buffer = ByteArray(64 * 1024)
+                        while (remaining > 0) {
+                            val read = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            if (read < 0) error("Truncated model archive entry")
+                            sink.write(buffer, 0, read)
+                            remaining -= read
+                        }
+                    }
                 }
             }
         }
         val files = destination.walkTopDown().filter { it.isFile }.toList()
-        require(files.any { it.name == "model.onnx" } &&
+        require(files.any { it.name == "model.onnx" || it.name == "model.int8.onnx" } &&
             files.any { it.name == "voices.bin" } &&
             files.any { it.name == "tokens.txt" }) {
             "Kokoro package is missing required model, voice or token files"
