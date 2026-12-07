@@ -23,7 +23,7 @@ Last updated: 2026-12-07
 
 - No model checkpoint is bundled in the APK.
 - No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. Both build properties default to empty, so catalogue loading and downloads remain disabled until a trusted public key and HTTPS endpoint are configured.
-- A bounded HTTPS catalogue fetcher now verifies signed manifests before the Model Center accepts entries. Verified entries are connected to ModelPackManager with download progress, cancellation, removal and post-download SHA-256 verification. There is no offline manifest cache yet.
+- A bounded HTTPS catalogue fetcher now verifies signed manifests before the Model Center accepts entries. Verified entries are connected to ModelPackManager with download progress, cancellation, removal and post-download SHA-256 verification. A signed catalogue may mark exactly one language-planner pack for automatic first-catalogue-load installation; all other packs remain manual. There is no offline manifest cache yet.
 - No local Qwen, vision, image, audio or Wan inference runtime is integrated.
 - The APK build is verified at the cited commit; later commits changing Gradle key configuration and documentation are still subject to their own CI runs.
 - Training feedback capture is a local primitive; production jobs do not yet automatically call it.
