@@ -1,12 +1,12 @@
 # Northstar model departments and pretrained-model plan
 
-Last updated: 2026-12-07
+Last updated: 2026-12-07 (multi-runtime update)
 
 ## Current count and what it means
 
 Northstar Model Center now lists **18 specialist model departments**. These are department-level candidates, not 18 installed or downloadable model packs; candidate slots are not unique approved downloads. A family can later contain multiple model packs (for example, tiny, small, multilingual, or device-accelerated variants), so there is no fixed total-download limit.
 
-**Currently downloadable model packs: zero by default.** The repository has no production catalogue URL, pinned catalogue public key, real pack URLs, verified file hashes/sizes, or completed licence approvals. Do not display a research candidate as a ready-to-download model. The signed catalogue mechanism must approve each exact pack before the app offers it.
+**Currently downloadable model packs: zero by default.** The repository has no production catalogue URL, pinned catalogue public key, approved signed pack URLs, verified file hashes/sizes, or completed per-artifact redistribution approvals. Do not display a research candidate as a ready-to-download model. The signed catalogue mechanism must approve each exact pack before the app offers it.
 
 ## Department coverage
 
@@ -67,4 +67,24 @@ Research, social posting, scheduling, account connection, analytics, export, ass
 
 ## Implementation boundary
 
-The present Android app has a signed-catalogue verifier and a model-pack download/verification path, but the production signing key, catalogue endpoint and approved pack records have not been provisioned. There is no integrated Qwen, image, audio or Wan inference runtime yet. MiniLab's current Rust CPU classifier is a tabular starter, not a generative media trainer.
+The present Android app has a signed-catalogue verifier and a model-pack download/verification path, but the production signing key, catalogue endpoint and approved pack records have not been provisioned. The Android app now includes a CPU llama.cpp path for compatible GGUF text models and ONNX Runtime Android 1.32.0 for opening compatible ONNX graphs. ONNX task-specific preprocessing/postprocessing is not yet implemented. Image diffusion, Whisper/sherpa-onnx speech, TTS, and Wan video generation runtimes are not yet integrated. MiniLab's current Rust CPU classifier is a tabular starter, not a generative media trainer.
+
+
+## Multi-runtime implementation update (7 December 2026)
+
+Northstar is no longer designed around a single Qwen runtime:
+
+- **GGUF text models:** llama.cpp CPU JNI bridge is integrated. It is currently wired to the Qwen3 ChatML prompt format in the smoke-test action; other GGUF models need their own verified chat templates/tokenizer metadata before being advertised as supported.
+- **ONNX specialists:** ONNX Runtime Android 1.32.0 has been added as a shared CPU runtime. Model Center can open an installed, signed ONNX pack and display its input/output tensor names. This is a graph-load/contract inspection, not yet a full task inference pipeline.
+- **Target ONNX departments:** OCR, compact image classification, audio tagging/VAD, embeddings and compact safety classifiers. Each needs model-specific input preprocessing, output decoding, labels/tokenizers and benchmark tests.
+- **Speech:** sherpa-onnx is the preferred dedicated offline speech runtime candidate for ASR/TTS; it is not yet packaged in the APK.
+- **Image generation:** Stable Diffusion/SD-Turbo require a separate diffusion pipeline and memory-safe device backend; ONNX Runtime alone does not make them runnable.
+- **Video generation:** MobileWan remains an advanced-device research target. Original Wan2.2 TI2V-5B is not a general Android download. The app must not imply that storyboard generation equals video generation.
+
+### Candidate selection rules
+
+- Prioritize small mobile variants, quantized weights and task-specific models.
+- Check the licence of the exact model card and exact downloaded file; repository code licences do not automatically settle model-weight rights.
+- Store source URL, revision/commit, licence ID/URL, file size, SHA-256, format, runtime, modality, minimum Android API, ABI and RAM/storage gates in each signed pack.
+- Never add a download entry with invented size/hash, a mutable/unpinned file revision, or an unreviewed redistribution licence.
+- Do not auto-download multiple models. One optional starter may be selected; all specialist packs stay opt-in and independently removable.
