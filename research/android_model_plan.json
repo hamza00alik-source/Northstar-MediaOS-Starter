@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "updated": "2026-12-07",
+  "policy": {
+    "default_enabled": false,
+    "weights_bundled_in_apk": false,
+    "download_on_first_install": "small_compatible_starter_pack_only",
+    "download_all_models_by_default": false,
+    "cloud_inference": false,
+    "training_allowed_by_default": false,
+    "publication_allowed_by_default": false,
+    "verify_sha256_before_install": true,
+    "license_review_required": true
+  },
+  "model_families": [
+    {
+      "id": "language-planner",
+      "name": "Language and agent planner",
+      "candidates": ["Qwen3.5-0.8B", "Qwen3.5-2B", "Qwen4-small-checkpoint-when-released"],
+      "runtime": "GGUF-compatible native runtime or validated LiteRT-LM backend",
+      "tier": ["A", "B", "C"],
+      "status": "candidate_not_integrated",
+      "initial_download": true,
+      "notes": "Select one quantized checkpoint by RAM, latency, quality and exact model license. Qwen4 35B-A3B is not the ordinary-phone default."
+    },
+    {
+      "id": "vision-language",
+      "name": "Vision-language understanding",
+      "candidates": ["small Qwen-VL-compatible checkpoint"],
+      "runtime": "validated native or LiteRT-compatible backend",
+      "tier": ["B", "C"],
+      "status": "candidate_not_integrated",
+      "initial_download": false,
+      "notes": "Optional on-demand pack; evaluate image resolution, context memory and OCR quality."
+    },
+    {
+      "id": "image-generation",
+      "name": "Image generation and editing",
+      "candidates": ["mobile-optimized SD 1.5 family", "compact DiT mobile checkpoint"],
+      "runtime": "model-specific Android GPU/NPU/CPU backend",
+      "tier": ["A", "B", "C"],
+      "status": "research_required",
+      "initial_download": false,
+      "notes": "Do not select 7B Qwen-Image as a universal Android default; benchmark compact alternatives first."
+    },
+    {
+      "id": "image-tools",
+      "name": "Image enhancement and segmentation",
+      "candidates": ["compact segmentation", "matting", "upscaling and restoration models"],
+      "runtime": "LiteRT or ONNX-compatible backend after validation",
+      "tier": ["A", "B", "C"],
+      "status": "candidate_not_integrated",
+      "initial_download": false,
+      "notes": "Prefer several small task-specific models and shared runtime components."
+    },
+    {
+      "id": "video-generation",
+      "name": "Neural video generation",
+      "candidates": ["Qualcomm MobileWan (Wan2.2-TI2V-5B-derived)", "Wan2.2-TI2V-5B"],
+      "runtime": "MobileWan-specific optimized native backend; not original desktop PyTorch pipeline",
+      "tier": ["C"],
+      "status": "research_only_device_gated",
+      "initial_download": false,
+      "notes": "MobileWan research is specific to tested Snapdragon flagship hardware. Wan 2.7/3.0 hosted model names do not mean downloadable local weights exist."
+    },
+    {
+      "id": "video-understanding",
+      "name": "Video understanding",
+      "candidates": ["shot-boundary detector", "scene classifier", "motion/keyframe estimator"],
+      "runtime": "Rust/C++ lightweight CPU and optional accelerator backends",
+      "tier": ["A", "B", "C"],
+      "status": "partial_rust_foundation",
+      "initial_download": false,
+      "notes": "Build small models for shot classification, continuity, pacing and summaries."
+    },
+    {
+      "id": "speech-recognition",
+      "name": "Speech recognition",
+      "candidates": ["Whisper-tiny", "Whisper-base", "sherpa-onnx compatible ASR"],
+      "runtime": "sherpa-onnx or validated native backend",
+      "tier": ["A", "B", "C"],
+      "status": "candidate_not_integrated",
+      "initial_download": false,
+      "notes": "Benchmark Urdu and target market languages before selecting the default."
+    },
+    {
+      "id": "speech-generation",
+      "name": "Text-to-speech",
+      "candidates": ["Piper voice packs", "Kokoro-82M"],
+      "runtime": "Piper/sherpa-onnx or validated Kokoro mobile runtime",
+      "tier": ["A", "B", "C"],
+      "status": "candidate_not_integrated",
+      "initial_download": false,
+      "notes": "Each voice asset has its own license and language/quality requirements."
+    },
+    {
+      "id": "audio-intelligence",
+      "name": "Audio intelligence",
+      "candidates": ["compact sound-event and audio tagging models", "speech/music segmenter"],
+      "runtime": "LiteRT/ONNX/native backend after validation",
+      "tier": ["A", "B", "C"],
+      "status": "research_required",
+      "initial_download": false,
+      "notes": "Use for silence, clipping, speech/music segmentation and audio QA."
+    },
+    {
+      "id": "motion-quality",
+      "name": "Motion and creative quality",
+      "candidates": ["Northstar MiniLab linear classifier", "compact optical-flow/pose/shot-quality specialists"],
+      "runtime": "Rust CPU first; optional device acceleration",
+      "tier": ["A", "B", "C"],
+      "status": "partial_rust_foundation",
+      "initial_download": true,
+      "notes": "First Northstar-owned learning targets: ranking, shot quality and edit recommendations from approved human-labelled outcomes."
+    }
+  ]
+}
