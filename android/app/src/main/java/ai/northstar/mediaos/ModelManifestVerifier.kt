@@ -15,7 +15,8 @@ data class VerifiedModelPack(
     val licenseUrl: String,
     val minimumAndroidApi: Int,
     val supportedAbis: Set<String>,
-    val family: String
+    val family: String,
+    val autoInstallOnFirstLaunch: Boolean
 )
 
 /**
@@ -55,6 +56,7 @@ object ModelManifestVerifier {
         val models = payload.optJSONArray("models")
             ?: throw IllegalArgumentException("Model catalogue has no models array.")
         val seenIds = mutableSetOf<String>()
+        var autoInstallCount = 0
         val verified = mutableListOf<VerifiedModelPack>()
 
         for (index in 0 until models.length()) {
@@ -72,7 +74,8 @@ object ModelManifestVerifier {
             val licenseUrl = item.getString("license_url").trim()
             val minimumAndroidApi = item.optInt("minimum_android_api", 26)
             val family = item.getString("family").trim()
-            val uri = Uri.parse(downloadUrl)
+            val autoInstall = item.optBoolean("auto_install_on_first_launch", false)
+            if (autoInstall) {\n                require(family == "language-planner") { "Only the language planner may be auto-installed." }\n                autoInstallCount += 1\n                require(autoInstallCount <= 1) { "Only one starter pack may be auto-installed." }\n            }\n            val uri = Uri.parse(downloadUrl)
             val licenseUri = Uri.parse(licenseUrl)
 
             require(version.isNotBlank()) { "Model $id has no version." }
@@ -117,7 +120,7 @@ object ModelManifestVerifier {
                 expectedSha256 = sha256,
                 expectedBytes = expectedBytes
             )
-            verified += VerifiedModelPack(pack, licenseId, licenseUrl, minimumAndroidApi, abis, family)
+            verified += VerifiedModelPack(pack, licenseId, licenseUrl, minimumAndroidApi, abis, family, autoInstall)
         }
 
         return verified
