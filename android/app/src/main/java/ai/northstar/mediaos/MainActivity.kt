@@ -370,7 +370,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         )
     }
     var verifiedPacks by remember { mutableStateOf<List<VerifiedModelPack>>(emptyList()) }
-    var inferenceMessage by remember { mutableStateOf("Install a verified ChatML GGUF pack to test local CPU inference.") }
+    var inferencePrompt by remember { mutableStateOf("Write one short creative campaign idea for a small business.") }
+    var inferenceMessage by remember { mutableStateOf("Install a verified ChatML GGUF pack, then enter a prompt to run it locally.") }
     var inferenceRunning by remember { mutableStateOf(false) }
     val localRuntimeInfo = remember { NorthstarLlamaRuntime.engineInfo() }
     var onnxInspectionMessage by remember { mutableStateOf("ONNX specialists can be inspected when a signed ONNX pack is installed.") }
@@ -440,6 +441,14 @@ private fun ModelCenterScreen(device: DeviceProfile) {
             Text("Language runtime: $localRuntimeInfo", style = MaterialTheme.typography.bodySmall)
             Text("Specialist runtime: ${NorthstarOnnxRuntime.engineInfo()}", style = MaterialTheme.typography.bodySmall)
             Text(onnxInspectionMessage, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = inferencePrompt,
+                onValueChange = { inferencePrompt = it },
+                label = { Text("Prompt for your local AI model") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+            Text("This runs on your phone after a model is installed. It does not use cloud inference.", style = MaterialTheme.typography.bodySmall)
             Text(inferenceMessage, style = MaterialTheme.typography.bodySmall)
             if (inferenceRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
@@ -538,7 +547,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                             entry.runtime == "llama.cpp"
                         ) {
                             Button(
-                                enabled = !inferenceRunning && NorthstarLlamaRuntime.isAvailable,
+                                enabled = !inferenceRunning && inferencePrompt.isNotBlank() && NorthstarLlamaRuntime.isAvailable,
                                 onClick = {
                                     scope.launch {
                                         inferenceRunning = true
@@ -553,8 +562,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                                                 try {
                                                     NorthstarLlamaRuntime.generateChatMl(
                                                         handle,
-                                                        "Write one short creative campaign idea for a small business.",
-                                                        96
+                                                        inferencePrompt.trim(),
+                                                        160
                                                     )
                                                 } finally {
                                                     NorthstarLlamaRuntime.closeModel(handle)
@@ -572,7 +581,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                                         }
                                     }
                                 }
-                            ) { Text("Test local inference") }
+                            ) { Text(if (inferenceRunning) "Generating…" else "Run prompt offline") }
                         }
                         OutlinedButton(
                             onClick = {
