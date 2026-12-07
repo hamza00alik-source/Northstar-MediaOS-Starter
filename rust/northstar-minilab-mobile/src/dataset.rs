@@ -26,7 +26,7 @@ fn parse(path:&Path)->Result<Vec<Sample>,String>{
  let mut lines=raw.lines();let h=lines.next().unwrap_or("").trim().trim_start_matches('\u{feff}');
  if h!="x1,x2,label"{return Err("CSV header must be exactly x1,x2,label".into())}
  let mut rows=Vec::new();
- for (i,l) in lines.enumerate(){if l.trim().is_empty(){continue} if rows.len()>=100_000{return Err("CSV exceeds 100,000 rows".into())}
+ for (i,l) in lines.enumerate(){if l.trim().is_empty(){continue} if rows.len()>=20_000{return Err("CSV exceeds the 20,000-row mobile training limit".into())}
   let c:Vec<_>=l.split(',').collect();if c.len()!=3{return Err(format!("Invalid CSV row {}",i+2))}
   let x:f32=c[0].trim().parse().map_err(|_|format!("Invalid x1 in row {}",i+2))?;
   let z:f32=c[1].trim().parse().map_err(|_|format!("Invalid x2 in row {}",i+2))?;
