@@ -329,18 +329,47 @@ private fun ModelCenterScreen(device: DeviceProfile) {
 
 @Composable
 private fun MiniLabScreen() {
+    var nativeStatus by remember { mutableStateOf("Checking native Rust runtime…") }
+    var trainingResult by remember { mutableStateOf("Run the CPU demo to train a tiny model from scratch on this phone.") }
+    var running by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        nativeStatus = runCatching { NativeMiniLab.engineInfo() }
+            .getOrElse { "Native runtime unavailable: ${it.message ?: "library not packaged"}" }
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("Northstar MiniLab", style = MaterialTheme.typography.headlineSmall)
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Native Rust CPU engine", style = MaterialTheme.typography.titleMedium)
+                Text(nativeStatus, style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = { running = true },
+                    enabled = !running && nativeStatus.startsWith("Northstar Rust MiniLab")
+                ) { Text(if (running) "Training…" else "Run on-device training test") }
+                LaunchedEffect(running) {
+                    if (running) {
+                        trainingResult = withContext(Dispatchers.Default) {
+                            runCatching { NativeMiniLab.trainCpuDemo() }
+                                .getOrElse { "Training failed: ${it.message ?: "unknown error"}" }
+                        }
+                        running = false
+                    }
+                }
+                Text(trainingResult, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Text("Local learning pipeline status", style = MaterialTheme.typography.titleMedium)
         ModuleCard("Feedback journal", "SQLite metadata capture exists; production jobs are not yet wired to it.", "Implemented")
         ModuleCard("Rights and approval gate", "Training eligibility is off by default and requires a human approval plus provenance reference.", "Implemented")
         ModuleCard("Dataset builder", "Feature extraction, approved sample export and train/validation/test splitting.", "Not implemented")
-        ModuleCard("Training and evaluation", "On-device training scheduler, holdout evaluation and model registry.", "Not implemented")
+        ModuleCard("Training and evaluation", "The native CPU demo is connected; production dataset pipelines and model registry remain in development.", "Foundation")
         ModuleCard("Model release", "Quantization, compatibility checks, rollback and signed model packages.", "Not implemented")
-        Text("The app does not silently train on every generated file. Only explicitly approved, rights-cleared feedback can enter a future training dataset.")
+        Text("The demo trains only on synthetic test data. It does not use generated customer media or silently approve training rights.")
     }
 }
 
