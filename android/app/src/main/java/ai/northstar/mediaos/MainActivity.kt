@@ -164,13 +164,15 @@ private fun refreshProjectsAfterBackup(context: android.content.Context, update:
 private fun CreativeStudioScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var projects by remember { mutableStateOf(StudioProjectStore.load(context)) }
+    var backupMessage by remember { mutableStateOf("Back up your saved Studio projects to a file you control.") }
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { it.write(StudioProjectStore.exportJson(context).toByteArray(Charsets.UTF_8)) }
                 ?: error("Could not create backup file.")
-        }.onSuccess { /* status is updated below on next screen interaction */ }
+        }.onSuccess { backupMessage = "Studio backup exported successfully." }
+            .onFailure { backupMessage = it.message ?: "Backup export failed." }
     }
-    var backupMessage by remember { mutableStateOf("Back up your saved Studio projects to a file you control.") }
     val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -203,7 +205,6 @@ private fun CreativeStudioScreen() {
     var platform by remember { mutableStateOf("Instagram Reels") }
     var script by remember { mutableStateOf("") }
     var storyboard by remember { mutableStateOf("") }
-    var projects by remember { mutableStateOf(StudioProjectStore.load(context)) }
     var message by remember { mutableStateOf("Create a brief and storyboard. Projects are stored locally on this phone.") }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     fun refresh() { projects = StudioProjectStore.load(context) }
