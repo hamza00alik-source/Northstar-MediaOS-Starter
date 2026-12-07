@@ -27,9 +27,12 @@ Last updated: 2026-12-07
 - No local Qwen, vision, image, audio or Wan inference runtime is integrated.
 - The APK build and Python test suite both passed for commit `868b43561194c1cd2c0252b818909001445bc257`. The current debug APK artifact was uploaded successfully.
 - Training feedback capture is a local primitive; production jobs do not yet automatically call it.
-- No approved-data dataset builder, feature extractor, training scheduler, held-out evaluation, quantization or model release workflow is integrated in Android.
+- A starter public tabular dataset is integrated, but no general multi-source dataset crawler, media feature extractor, training scheduler, quantization or model release workflow is integrated in Android.
+- In-place updates preserve app data when application ID, signing certificate and versionCode rules match. CI still needs one protected persistent signing key before APK updates across fresh GitHub runners can be guaranteed. See `docs/ANDROID_UPDATES_AND_DATA_PRESERVATION.md`.
 - A separate dependency-light Rust MiniLab crate is built as an Android JNI library for arm64-v8a, armeabi-v7a and x86_64. The Android screen runs a native CPU classifier demo and saves/reloads a small checkpoint.
-- MiniLab now supports importing a UTF-8 CSV of two numeric features plus a binary label, validates row/size/class constraints, performs a deterministic stratified train/validation/test split, trains only on the training partition, reports held-out metrics and persists/reloads the checkpoint. This is a generic feature-vector classifier foundation, not a raw media model or generative trainer.
+- MiniLab now supports importing a UTF-8 CSV of two numeric features plus a binary label, and the UCI Banknote Authentication dataset's headerless five-column format (first two features + final binary label). It validates row/size/class constraints, performs a deterministic stratified train/validation/test split, trains only on the training partition, reports held-out metrics and persists/reloads the checkpoint. This is a generic feature-vector classifier foundation, not a raw media model or generative trainer.
+- MiniLab has a one-tap download for UCI Banknote Authentication (CC BY 4.0, attribution required); downloaded data remains in app cache and is deleted after training. A dataset-source policy and expansion list is in `docs/PUBLIC_DATASET_CATALOGUE.md`.
+- CI now accepts a monotonically increasing GitHub run-number-based Android `versionCode` and version name. This is necessary for in-place APK updates; it does not by itself solve signing-key continuity.
 - Trend discovery, platform OAuth, social publishing and analytics integrations are not yet implemented in this native app.
 
 ## Important engineering rules
@@ -45,7 +48,7 @@ Last updated: 2026-12-07
 
 ## Next engineering milestones
 
-1. Provision a protected ECDSA signing keypair and pin its public key in the release build.
+1. Provision protected persistent APK signing credentials for distribution, and a separate protected ECDSA model-catalogue signing keypair.
 2. Publish a signed catalogue containing only model packs with verified licences, URLs, sizes and hashes.
 3. Provision and publish a signed model catalogue, then test real model downloads, cancellation, checksum failures and install lifecycle.
 4. Integrate the first small local language runtime and test inference with networking disabled.
