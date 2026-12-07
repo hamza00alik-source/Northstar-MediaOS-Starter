@@ -27,6 +27,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Install Rust Android targets
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Build native MiniLab libraries
+        run: |
+          cargo ndk \
+            --target arm64-v8a \
+            --target armeabi-v7a \
+            --target x86_64 \
+            --platform 26 \
+            build --release \
+            --manifest-path rust/northstar-minilab-mobile/Cargo.toml \
+            --out android/app/src/main/jniLibs
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
