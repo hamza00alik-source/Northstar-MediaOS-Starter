@@ -84,5 +84,5 @@ pub fn train_csv(csv:&Path,checkpoint:&Path)->Result<String,String>{
   let ck=p.with_extension("chk");let result=train_csv(&p,&ck).unwrap();assert!(result.contains("held-out test"));
   assert!(Model::decode(&fs::read_to_string(&ck).unwrap()).is_ok());let _=fs::remove_file(p);let _=fs::remove_file(ck);
  }
- #[test]fn rejects_wrong_header(){let p=std::env::temp_dir().join(format!("northstar-bad-{}.csv",std::process::id()));fs::write(&p,"a,b,c\n1,2,0").unwrap();assert!(parse(&p).is_err());let _=fs::remove_file(p)}
+ #[test]fn rejects_wrong_header(){let p=std::env::temp_dir().join(format!("northstar-bad-{}.csv",std::process::id()));fs::write(&p,"a,b,c\n1,2,0").unwrap();assert!(parse(&p).is_err());let _=fs::remove_file(p);}
 }
