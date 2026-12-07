@@ -1,7 +1,7 @@
 package ai.northstar.mediaos
 
 /**
- * CPU-only local GGUF inference bridge for Qwen3 ChatML checkpoints.
+ * CPU-only local GGUF inference bridge for ChatML-compatible GGUF checkpoints.
  * The model must already be downloaded, licence-checked and SHA-256 verified.
  */
 object NorthstarLlamaRuntime {
@@ -20,10 +20,10 @@ object NorthstarLlamaRuntime {
         }
     }
 
-    fun generateQwen3(handle: Long, prompt: String, maxTokens: Int = 160): String {
+    fun generateChatMl(handle: Long, prompt: String, maxTokens: Int = 160): String {
         require(handle != 0L)
         require(prompt.isNotBlank())
-        return nativeGenerateQwen3(handle, prompt, maxTokens)
+        return nativeGenerateChatMl(handle, prompt, maxTokens)
     }
 
     fun closeModel(handle: Long) {
