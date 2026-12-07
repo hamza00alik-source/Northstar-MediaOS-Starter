@@ -26,8 +26,8 @@ object LightweightModelRegistry {
         ),
         LightweightModelFamily(
             "whisper-tiny", "Whisper tiny", "Speech-to-text / captions",
-            "~75 MB", 2048, "whisper.cpp ARM64", "Adapter pending",
-            "Small multilingual transcription model; suitable first audio addition."
+            "32.2 MB Q5_1", 1024, "whisper.cpp ARM64", "Weights downloadable; adapter pending",
+            "Quantized multilingual weights are in the model catalogue; native transcription adapter is the next integration step."
         ),
         LightweightModelFamily(
             "kokoro-82m", "Kokoro 82M", "Text-to-speech / voiceover",
