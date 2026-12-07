@@ -32,15 +32,17 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked
       - name: Build native MiniLab libraries
+        working-directory: rust/northstar-minilab-mobile
         run: |
+          cargo test --locked
           cargo ndk \
             --target arm64-v8a \
             --target armeabi-v7a \
             --target x86_64 \
             --platform 26 \
             build --release \
-            --manifest-path rust/northstar-minilab-mobile/Cargo.toml \
-            --out android/app/src/main/jniLibs
+            --manifest-path Cargo.toml \
+            --out ../../android/app/src/main/jniLibs
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
