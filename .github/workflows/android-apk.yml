@@ -34,7 +34,7 @@ jobs:
       - name: Build native MiniLab libraries
         working-directory: rust/northstar-minilab-mobile
         run: |
-          cargo test --locked
+          cargo test
           cargo ndk \
             --target arm64-v8a \
             --target armeabi-v7a \
