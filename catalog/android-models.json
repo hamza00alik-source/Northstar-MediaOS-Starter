@@ -65,7 +65,7 @@
       "license_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",
       "minimum_android_api": 26,
       "minimum_ram_mb": 3072,
-      "minimum_free_storage_mb": 420,
+      "minimum_free_storage_mb": 600,
       "runtime": "sherpa-onnx 2.0.3 · CPU",
       "tier": "lightweight",
       "recommended": false
