@@ -34,13 +34,14 @@ The decoded payload is UTF-8 JSON:
       "license_id": "LICENSE_IDENTIFIER",
       "license_url": "https://models.example.org/LICENSE",
       "minimum_android_api": 26,
-      "supported_abis": ["arm64-v8a"]
+      "supported_abis": ["arm64-v8a"],
+      "auto_install_on_first_launch": true
     }
   ]
 }
 ```
 
-The example URL, digest and size are placeholders, not downloadable model metadata. The catalogue signer must include real values and verify redistribution rights for every weight file.
+The example URL, digest and size are placeholders, not downloadable model metadata. The catalogue signer must include real values and verify redistribution rights for every weight file. At most one entry may set `auto_install_on_first_launch` to true, and it must belong to the `language-planner` family. The app downloads that single compatible starter model on first catalogue load; all other packs remain user-selected.
 
 ## Pinning the public key
 
