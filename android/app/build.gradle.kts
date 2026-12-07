@@ -37,7 +37,12 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            // When the permanent keystore is configured, sign debug builds with it too
+            // so repeated CI debug APKs retain one stable signing identity.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("northstarRelease")
+        }
         release {
             isMinifyEnabled = false
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("northstarRelease")
