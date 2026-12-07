@@ -25,7 +25,7 @@ Last updated: 2026-12-07
 - No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. Both build properties default to empty, so catalogue loading and downloads remain disabled until a trusted public key and HTTPS endpoint are configured.
 - A bounded HTTPS catalogue fetcher now verifies signed manifests before the Model Center accepts entries. Verified entries are connected to ModelPackManager with download progress, cancellation, removal and post-download SHA-256 verification. A signed catalogue may mark exactly one language-planner pack for automatic installation when the user first opens Model Center; all other packs remain manual. There is no offline manifest cache yet.
 - No local Qwen, vision, image, audio or Wan inference runtime is integrated.
-- The APK build and Python test suite both passed for commit `e8834cdac1e123748aba6002ad61974dd6053594`. A subsequent null-safety-only Kotlin adjustment is undergoing its own APK CI run.
+- The APK build and Python test suite both passed for commit `868b43561194c1cd2c0252b818909001445bc257`. The current debug APK artifact was uploaded successfully.
 - Training feedback capture is a local primitive; production jobs do not yet automatically call it.
 - No approved-data dataset builder, feature extractor, training scheduler, held-out evaluation, quantization or model release workflow is integrated in Android.
 - Rust core is not yet built as an Android JNI library. Existing Rust MiniLab is a CPU linear classifier, not a generative model trainer.
