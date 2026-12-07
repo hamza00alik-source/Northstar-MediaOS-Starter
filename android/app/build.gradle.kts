@@ -5,6 +5,7 @@ plugins {
 }
 
 val modelCatalogPublicKey = providers.gradleProperty("modelCatalogPublicKey").orElse("").get()
+val modelCatalogUrl = providers.gradleProperty("modelCatalogUrl").orElse("").get()
 
 android {
     namespace = "ai.northstar.mediaos"
@@ -17,6 +18,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "MODEL_CATALOG_PUBLIC_KEY_X509_BASE64", "\"$modelCatalogPublicKey\"")
+        buildConfigField("String", "MODEL_CATALOG_URL", "\"$modelCatalogUrl\"")
     }
 
     buildTypes {
