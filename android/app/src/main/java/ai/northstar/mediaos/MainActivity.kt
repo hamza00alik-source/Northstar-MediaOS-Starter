@@ -404,8 +404,12 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                     )
                 ) {
                     message = "The compatible starter model is already downloading or being verified."
+                } else if (device.totalRamMb < starter.minimumRamMb ||
+                    device.freeStorageMb < starter.minimumFreeStorageMb
+                ) {
+                    message = "Starter model not auto-downloaded: this device needs at least ${starter.minimumRamMb} MB RAM and ${starter.minimumFreeStorageMb} MB free storage. You can review compatible packs below."
                 } else {
-                    message = "Installing the one compatible starter language model…"
+                    message = "Downloading the compatible starter language model…"
                     message = downloadAndVerifyPack(starter, manager) { statuses[starter.pack.id] = it }
                     if (statuses[starter.pack.id]?.state == ModelDownloadState.INSTALLED) {
                         preferences.edit().putBoolean("starter_model_installed", true).apply()
