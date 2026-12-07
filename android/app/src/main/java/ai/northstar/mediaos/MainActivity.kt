@@ -21,18 +21,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +116,22 @@ private fun HomeScreen(
 
 @Composable
 private fun ModelCenterScreen(device: DeviceProfile) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val manager = remember(context) { ModelPackManager(context) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember {
+        mutableStateOf(
+            if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
+                "This build has no signed catalogue endpoint configured."
+            } else {
+                "Refresh the signed catalogue to discover compatible model packs."
+            }
+        )
+    }
+    var verifiedPacks by remember { mutableStateOf<List<VerifiedModelPack>>(emptyList()) }
+    val statuses = remember { mutableStateMapOf<String, ModelDownloadStatus>() }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
@@ -121,15 +143,138 @@ private fun ModelCenterScreen(device: DeviceProfile) {
             Spacer(Modifier.height(4.dp))
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("No verified model packs are available yet.", style = MaterialTheme.typography.titleMedium)
-                    Text("This build does not contain model weights. Downloads will appear only after a signed catalogue provides a verified HTTPS source, exact file size, SHA-256 digest and licence record.")
-                    Text("Automatic installation is intentionally paused rather than downloading an unverified file.", style = MaterialTheme.typography.bodySmall)
+                    Text("Signed model catalogue", style = MaterialTheme.typography.titleMedium)
+                    Text("Only packs from a catalogue signed by the public key pinned into this build can appear here. Each pack is checked against its declared size and SHA-256 after download.")
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                message = "Fetching and verifying signed catalogue…"
+                                try {
+                                    val found = withContext(Dispatchers.IO) {
+                                        ModelCatalogRepository.fetchVerified()
+                                    }
+                                    verifiedPacks = found
+                                    statuses.clear()
+                                    found.forEach { entry ->
+                                        statuses[entry.pack.id] = withContext(Dispatchers.IO) {
+                                            manager.status(entry.pack)
+                                        }
+                                    }
+                                    message = if (found.isEmpty()) {
+                                        "Signature verified, but no packs match this device's Android version and ABI."
+                                    } else {
+                                        "${found.size} signed, compatible model pack(s) verified."
+                                    }
+                                } catch (error: Exception) {
+                                    message = error.message ?: "Catalogue verification failed."
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        },
+                        enabled = !loading && BuildConfig.MODEL_CATALOG_URL.isNotBlank()
+                    ) {
+                        Text(if (loading) "Checking…" else "Refresh signed catalogue")
+                    }
+                    if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
+                        Text("Catalogue endpoint is not configured. No model downloads are enabled in this build.", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("10 specialist model families", style = MaterialTheme.typography.titleMedium)
+            Text("Verified compatible packs", style = MaterialTheme.typography.titleMedium)
         }
-        items(ModelCatalog.families, key = { it.id }) { family ->
+
+        items(verifiedPacks, key = { it.pack.id }) { entry ->
+            val status = statuses[entry.pack.id]
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(entry.pack.id, style = MaterialTheme.typography.titleMedium)
+                    Text("Family: ${entry.family} · Version: ${entry.pack.version}", style = MaterialTheme.typography.bodySmall)
+                    Text("Licence: ${entry.licenseId}", style = MaterialTheme.typography.bodySmall)
+                    Text("Size: ${entry.pack.expectedBytes / (1024 * 1024)} MB · ABI: ${entry.supportedAbis.joinToString().ifBlank { "Any supported ABI" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Licence details: ${entry.licenseUrl}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        status?.let { "${it.state} · ${it.progressPercent}%" } ?: "Not downloaded",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (status != null && status.state in setOf(ModelDownloadState.QUEUED, ModelDownloadState.RUNNING, ModelDownloadState.PAUSED)) {
+                        LinearProgressIndicator(
+                            progress = { status.progressPercent / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { manager.remove(entry.pack) }
+                                    statuses[entry.pack.id] = ModelDownloadStatus(
+                                        entry.pack.id, null, ModelDownloadState.MISSING, message = "Download cancelled"
+                                    )
+                                }
+                            }
+                        ) { Text("Cancel download") }
+                    } else if (status?.state == ModelDownloadState.INSTALLED) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { manager.remove(entry.pack) }
+                                    statuses[entry.pack.id] = ModelDownloadStatus(entry.pack.id, null, ModelDownloadState.MISSING)
+                                }
+                            }
+                        ) { Text("Remove model") }
+                    } else {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { manager.enqueue(entry.pack) }
+                                        while (true) {
+                                            val current = withContext(Dispatchers.IO) { manager.status(entry.pack) }
+                                            statuses[entry.pack.id] = current
+                                            when (current.state) {
+                                                ModelDownloadState.VERIFYING -> {
+                                                    withContext(Dispatchers.IO) { manager.verifyAndInstall(entry.pack) }
+                                                    statuses[entry.pack.id] = withContext(Dispatchers.IO) {
+                                                        manager.status(entry.pack)
+                                                    }
+                                                    message = "${entry.pack.id} downloaded and SHA-256 verified."
+                                                    break
+                                                }
+                                                ModelDownloadState.INSTALLED,
+                                                ModelDownloadState.FAILED,
+                                                ModelDownloadState.MISSING -> {
+                                                    if (current.state == ModelDownloadState.FAILED) {
+                                                        message = current.message
+                                                    }
+                                                    break
+                                                }
+                                                else -> delay(900)
+                                            }
+                                        }
+                                    } catch (error: Exception) {
+                                        message = error.message ?: "Model download failed."
+                                    }
+                                }
+                            },
+                            enabled = status?.state != ModelDownloadState.RUNNING &&
+                                status?.state != ModelDownloadState.QUEUED &&
+                                status?.state != ModelDownloadState.VERIFYING
+                        ) { Text("Download model") }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("10 specialist model families", style = MaterialTheme.typography.titleMedium)
+            Text("Research candidates below are not installable until they are represented in the signed catalogue.", style = MaterialTheme.typography.bodySmall)
+        }
+        items(ModelCatalog.families, key = { "family-${it.id}" }) { family ->
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
@@ -140,7 +285,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                     Text("Candidates: ${family.candidates}", style = MaterialTheme.typography.bodySmall)
                     Text("Compatibility: ${family.tier}", style = MaterialTheme.typography.labelSmall)
                     Text(family.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                    Text("Not installed · download unavailable until verified", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Not installed unless listed above as a verified pack", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
