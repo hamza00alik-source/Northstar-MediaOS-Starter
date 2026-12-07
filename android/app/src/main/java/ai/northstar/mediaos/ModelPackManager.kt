@@ -12,12 +12,13 @@ import java.security.MessageDigest
 /**
  * Local model-pack download and integrity manager.
  *
- * ModelPack values must come from a trusted, signature-verified catalogue.
+ * ModelPack values must only be created by the app's trusted catalogue layer
+ * after signature, license, host and checksum metadata have been validated.
  * This class deliberately refuses non-HTTPS URLs and does not accept model
  * weights embedded in the APK. DownloadManager handles network retries and
  * resumable transfers where the source server supports HTTP range requests.
  */
-data class ModelPack(
+data class ModelPack internal constructor(
     val id: String,
     val version: String,
     val fileName: String,
