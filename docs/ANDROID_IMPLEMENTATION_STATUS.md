@@ -4,32 +4,36 @@ Last updated: 2026-12-07
 
 ## Implemented in repository
 
-- Native Kotlin + Jetpack Compose Android application shell.
-- Android internet/network permissions.
-- Initial device profile probe: manufacturer/model, reported SoC, Android version, ABI, CPU cores, RAM and free app-specific storage.
+- Native Kotlin + Jetpack Compose Android application shell; no WebView dependency.
+- Android home navigation, Model Center screen and MiniLab status screen.
+- Device profile probe: manufacturer/model, reported SoC, Android version, ABI, CPU cores, RAM and free app-specific storage.
+- Ten specialist model-family candidates with rough device-tier classifications.
 - App-specific model-pack download manager using Android DownloadManager.
-- HTTPS-only model URL validation, expected byte-count validation, SHA-256 verification, free-space checks, safe model filenames and app-specific model storage.
-- Download state inspection, verified install lookup and removal.
+- HTTPS URL checks, expected byte-count checks, SHA-256 verification, free-space checks, safe filenames and app-specific model storage.
+- Download state inspection, verified-file lookup and model removal.
+- Detached ECDSA/SHA-256 signed-manifest verifier. It checks the exact signed payload before parsing entries, validates metadata and filters unsupported Android API / ABI targets.
+- Build-time Gradle property for pinning the catalogue public key: `-PmodelCatalogPublicKey=...`.
 - Local SQLite production feedback journal.
-- Training eligibility is false by default; human approval requires a non-empty rights/provenance reference; approval can be revoked.
-- Android APK GitHub Actions build workflow.
-- Device-tiered model family catalogue and Android-first architecture blueprint.
+- Training eligibility is false by default; human approval requires a rights/provenance reference and can be revoked.
+- Android APK GitHub Actions workflow. A debug APK build and artifact upload succeeded for commit `26c088acb344b3f3fc602d5c733e9aa9ab970848`.
+- Legacy browser dashboard retired and replaced with a native-Android notice.
+- Python test suite passed for commit `f1cd9f848ebd21bd58edc622780397f21c04c7ef`.
 
-## Not implemented / not verified yet
+## Not implemented / not yet verified
 
 - No model checkpoint is bundled in the APK.
-- No production model pack has a verified download URL, exact byte count, SHA-256, licence record and signed manifest yet. Therefore the app cannot currently populate downloadable model packs.
-- No local Qwen, vision, image, audio or Wan inference runtime is integrated yet.
-- The model-pack downloader is an Android service class; it is not yet connected to a Model Center screen or a signed catalogue fetcher.
-- Training feedback database is implemented as a local primitive; production jobs do not yet automatically call it.
-- No training dataset builder, feature extractor, training scheduler, quantization or model release workflow is integrated in Android.
+- No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. The default key is intentionally empty, so manifest verification rejects all catalogues until a trusted key is pinned.
+- The signed-manifest verifier is not yet connected to a manifest fetch/cache service, Model Center UI or ModelPackManager. Model Center therefore remains candidate/status-only; there are no working model download buttons yet.
+- No local Qwen, vision, image, audio or Wan inference runtime is integrated.
+- The APK build is verified at the cited commit; later commits changing Gradle key configuration and documentation are still subject to their own CI runs.
+- Training feedback capture is a local primitive; production jobs do not yet automatically call it.
+- No approved-data dataset builder, feature extractor, training scheduler, held-out evaluation, quantization or model release workflow is integrated in Android.
 - Rust core is not yet built as an Android JNI library. Existing Rust MiniLab is a CPU linear classifier, not a generative model trainer.
 - Trend discovery, platform OAuth, social publishing and analytics integrations are not yet implemented in this native app.
-- APK workflow has been committed, but no successful GitHub Actions run/artifact has been confirmed in this session.
 
 ## Important engineering rules
 
-1. Never invent a model download URL, digest, size or license.
+1. Never invent a model download URL, digest, size or licence.
 2. Do not download all model packs automatically.
 3. A download is not installed until byte count and SHA-256 are verified.
 4. Never make customer or generated assets training-eligible by default.
@@ -40,12 +44,11 @@ Last updated: 2026-12-07
 
 ## Next engineering milestones
 
-1. Add signed model catalogue format and pinned public verification key.
-2. Add model catalogue screen and wire download progress / verification / removal.
-3. Build and verify the Android APK in CI.
-4. Integrate one small local language model runtime and run a network-disabled inference test.
-5. Add a first-party MiniLab feedback and evaluation workflow.
+1. Provision a protected ECDSA signing keypair and pin its public key in the release build.
+2. Publish a signed catalogue containing only model packs with verified licences, URLs, sizes and hashes.
+3. Connect catalogue fetch/cache, signature verification, Model Center, download progress and post-download verification.
+4. Integrate the first small local language runtime and test inference with networking disabled.
+5. Connect the feedback journal to production jobs, then add approved-data export, training and held-out evaluation.
 6. Add Rust Android target, JNI bridge and parity tests.
 7. Add image/video/audio runtimes and device-specific MobileWan research.
 8. Add trend discovery, OAuth publishing and analytics adapters.
-\n## Latest Android UI pass\n\nThe Model Center currently shows 10 model families and explicitly marks every family as not installed. It does not fabricate download buttons or model URLs. The MiniLab screen explains that feedback capture and rights approval exist, while dataset construction, on-device training, evaluation, quantization and release remain outstanding. The Android APK must still pass CI before this UI is considered build-verified.\n
