@@ -1,0 +1,35 @@
+name: Whisper Android Runtime
+
+on:
+  push:
+    branches: [mobile-first-offline-ai]
+    paths:
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/main/java/ai/northstar/mediaos/WhisperRuntime.kt"
+      - ".github/scripts/build-whisper-android.sh"
+      - ".github/workflows/whisper-android-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/main/java/ai/northstar/mediaos/WhisperRuntime.kt"
+      - ".github/scripts/build-whisper-android.sh"
+      - ".github/workflows/whisper-android-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-whisper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+      - name: Build pinned Whisper.cpp ARM64 CPU runtime
+        run: bash .github/scripts/build-whisper-android.sh
+      - name: Verify JNI library
+        run: |
+          test -s android/app/src/main/jniLibs/arm64-v8a/libnorthstar_whisper.so
+          file android/app/src/main/jniLibs/arm64-v8a/libnorthstar_whisper.so
