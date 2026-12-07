@@ -24,7 +24,7 @@
     {
       "id": "whisper-tiny-q5-1",
       "name": "Whisper Tiny Q5_1 · Speech recognition",
-      "description": "32.2 MB quantized multilingual speech-to-text weights. Download and checksum verification are supported; local transcription remains disabled until the whisper.cpp Android runtime adapter is included.",
+      "description": "32.2 MB quantized multilingual speech-to-text weights. Local CPU transcription adapter is included. Requires a PCM16 mono 16 kHz WAV input; APK build and device verification are pending.",
       "modality": ["audio", "speech-to-text", "captions"],
       "format": "bin",
       "download_url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
