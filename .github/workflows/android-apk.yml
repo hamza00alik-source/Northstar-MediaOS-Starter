@@ -54,7 +54,7 @@ jobs:
             --manifest-path Cargo.toml
       - name: Assemble debug APK
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug -PnorthstarVersionCode=${{ github.run_number }} -PnorthstarVersionName=0.1.${{ github.run_number }}
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
