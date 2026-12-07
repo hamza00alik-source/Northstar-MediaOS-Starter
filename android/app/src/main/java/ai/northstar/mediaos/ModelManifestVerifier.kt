@@ -16,7 +16,13 @@ data class VerifiedModelPack(
     val minimumAndroidApi: Int,
     val supportedAbis: Set<String>,
     val family: String,
-    val autoInstallOnFirstLaunch: Boolean
+    val autoInstallOnFirstLaunch: Boolean,
+    val minimumRamMb: Long,
+    val recommendedRamMb: Long,
+    val minimumFreeStorageMb: Long,
+    val runtime: String,
+    val format: String,
+    val modality: String
 )
 
 /**
@@ -75,6 +81,15 @@ object ModelManifestVerifier {
             val minimumAndroidApi = item.optInt("minimum_android_api", 26)
             val family = item.getString("family").trim()
             val autoInstall = item.optBoolean("auto_install_on_first_launch", false)
+            val minimumRamMb = item.optLong("minimum_ram_mb", 0L)
+            val recommendedRamMb = item.optLong("recommended_ram_mb", minimumRamMb)
+            val minimumFreeStorageMb = item.optLong(
+                "minimum_free_storage_mb",
+                (expectedBytes / (1024L * 1024L)) + 256L
+            )
+            val runtime = item.optString("runtime", "unspecified").trim()
+            val format = item.optString("format", "unknown").trim()
+            val modality = item.optString("modality", family).trim()
             if (autoInstall) {
                 require(family == "language-planner") { "Only the language planner may be auto-installed." }
                 autoInstallCount += 1
@@ -94,6 +109,12 @@ object ModelManifestVerifier {
                 "Model $id has an invalid SHA-256 digest."
             }
             require(expectedBytes > 0L) { "Model $id has an invalid file size." }
+            require(minimumRamMb in 0L..131072L) { "Model $id has an invalid minimum RAM requirement." }
+            require(recommendedRamMb in minimumRamMb..131072L) { "Model $id has an invalid recommended RAM requirement." }
+            require(minimumFreeStorageMb in 1L..1048576L) { "Model $id has an invalid free-storage requirement." }
+            require(runtime.matches(Regex("[a-zA-Z0-9._+-]{1,64}"))) { "Model $id has an invalid runtime identifier." }
+            require(format.matches(Regex("[a-zA-Z0-9._+-]{1,64}"))) { "Model $id has an invalid model format." }
+            require(modality.matches(Regex("[a-zA-Z0-9._+-]{1,64}"))) { "Model $id has an invalid modality." }
             require(licenseId.isNotBlank()) { "Model $id has no licence identifier." }
             require(licenseUri.scheme == "https" && !licenseUri.host.isNullOrBlank()) {
                 "Model $id must include an HTTPS licence reference."
@@ -123,9 +144,13 @@ object ModelManifestVerifier {
                 fileName = fileName,
                 downloadUrl = downloadUrl,
                 expectedSha256 = sha256,
-                expectedBytes = expectedBytes
+                expectedBytes = expectedBytes,
+                minimumFreeBytes = minimumFreeStorageMb * 1024L * 1024L
             )
-            verified += VerifiedModelPack(pack, licenseId, licenseUrl, minimumAndroidApi, abis, family, autoInstall)
+            verified += VerifiedModelPack(
+                pack, licenseId, licenseUrl, minimumAndroidApi, abis, family, autoInstall,
+                minimumRamMb, recommendedRamMb, minimumFreeStorageMb, runtime, format, modality
+            )
         }
 
         return verified
