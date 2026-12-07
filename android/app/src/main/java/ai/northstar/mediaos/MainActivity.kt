@@ -409,8 +409,74 @@ private fun MiniLabScreen() {
                     else "No saved checkpoint yet",
                     style = MaterialTheme.typography.labelSmall
                 )
+                OutlinedButton(
+                    onClick = {
+                        if (running) return@OutlinedButton
+                        running = true
+                        scope.launch {
+                            val downloaded = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val zipFile = java.io.File(context.cacheDir, "uci-banknote.zip")
+                                    val dataFile = java.io.File(context.cacheDir, "uci-banknote.txt")
+                                    val connection = java.net.URL("https://archive.ics.uci.edu/static/public/267/banknote+authentication.zip").openConnection()
+                                    connection.connectTimeout = 15000
+                                    connection.readTimeout = 30000
+                                    connection.getInputStream().use { input ->
+                                        zipFile.outputStream().use { output ->
+                                            val buffer = ByteArray(8192)
+                                            var total = 0L
+                                            while (true) {
+                                                val n = input.read(buffer)
+                                                if (n < 0) break
+                                                total += n
+                                                require(total <= 2L * 1024L * 1024L) { "UCI archive exceeded the 2 MB safety limit." }
+                                                output.write(buffer, 0, n)
+                                            }
+                                        }
+                                    }
+                                    var found = false
+                                    java.util.zip.ZipInputStream(zipFile.inputStream()).use { zip ->
+                                        while (true) {
+                                            val entry = zip.nextEntry ?: break
+                                            if (!entry.isDirectory && entry.name.substringAfterLast('/') == "data_banknote_authentication.txt") {
+                                                dataFile.outputStream().use { output ->
+                                                    val buffer = ByteArray(8192)
+                                                    var total = 0L
+                                                    while (true) {
+                                                        val n = zip.read(buffer)
+                                                        if (n < 0) break
+                                                        total += n
+                                                        require(total <= 10L * 1024L * 1024L) { "Dataset exceeded the 10 MB limit." }
+                                                        output.write(buffer, 0, n)
+                                                    }
+                                                }
+                                                found = true
+                                                break
+                                            }
+                                            zip.closeEntry()
+                                        }
+                                    }
+                                    zipFile.delete()
+                                    require(found && dataFile.length() > 0) { "Expected UCI banknote dataset was not found in the archive." }
+                                    dataFile
+                                }
+                            }
+                            downloaded.onSuccess {
+                                datasetPath = it.absolutePath
+                                datasetName = "UCI Banknote Authentication · CC BY 4.0 · 1,372 rows"
+                                rightsConfirmed = false
+                                trainingResult = "Dataset downloaded from UCI. Attribute the dataset to Volker Lohweg and UCI before redistributing derived dataset material."
+                            }.onFailure {
+                                trainingResult = it.message ?: "UCI dataset download failed."
+                            }
+                            running = false
+                        }
+                    },
+                    enabled = !running
+                ) { Text(if (running) "Downloading…" else "Download free UCI dataset") }
+                Text("UCI Banknote Authentication · 1,372 rows · CC BY 4.0 · attribution required", style = MaterialTheme.typography.labelSmall)
                 OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, enabled = !running) {
-                    Text("Import feature CSV")
+                    Text("Import another feature CSV")
                 }
                 Text(datasetName, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
