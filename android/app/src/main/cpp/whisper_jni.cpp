@@ -70,7 +70,7 @@ static bool read_pcm_wav_16k_mono(const std::string& path, std::vector<float>& s
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_ai_northstar_mediaos_WhisperRuntime_transcribeNative(
+Java_ai_northstar_mediaos_WhisperNative_transcribeNative(
     JNIEnv* env, jobject /* thiz */, jstring modelPath, jstring wavPath, jint threads) {
     const std::string model = jstring_to_utf8(env, modelPath);
     const std::string wav = jstring_to_utf8(env, wavPath);
