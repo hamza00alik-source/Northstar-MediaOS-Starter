@@ -23,14 +23,17 @@ fn parse(path:&Path)->Result<Vec<Sample>,String>{
  let meta=fs::metadata(path).map_err(|e|format!("Cannot read dataset: {e}"))?;
  if meta.len()>MAX_BYTES{return Err("CSV exceeds 10 MB".into())}
  let raw=fs::read_to_string(path).map_err(|_|"Dataset must be UTF-8 CSV")?;
- let mut lines=raw.lines();let h=lines.next().unwrap_or("").trim().trim_start_matches('\u{feff}');
- if h!="x1,x2,label"{return Err("CSV header must be exactly x1,x2,label".into())}
+ let mut lines=raw.lines();
+ let first=lines.next().unwrap_or("").trim().trim_start_matches('\u{feff}');
+ let canonical=first=="x1,x2,label";
+ let all_lines:Vec<&str>=if canonical{lines.collect()}else{std::iter::once(first).chain(lines).collect()};
  let mut rows=Vec::new();
- for (i,l) in lines.enumerate(){if l.trim().is_empty(){continue} if rows.len()>=20_000{return Err("CSV exceeds the 20,000-row mobile training limit".into())}
-  let c:Vec<_>=l.split(',').collect();if c.len()!=3{return Err(format!("Invalid CSV row {}",i+2))}
-  let x:f32=c[0].trim().parse().map_err(|_|format!("Invalid x1 in row {}",i+2))?;
-  let z:f32=c[1].trim().parse().map_err(|_|format!("Invalid x2 in row {}",i+2))?;
-  let y:usize=c[2].trim().parse().map_err(|_|format!("Invalid label in row {}",i+2))?;
+ for (i,l) in all_lines.into_iter().enumerate(){if l.trim().is_empty(){continue} if rows.len()>=20_000{return Err("CSV exceeds the 20,000-row mobile training limit".into())}
+  let c:Vec<_>=l.split(',').collect();
+  let (x_col,z_col,y_col)=if canonical{(0,1,2)}else if c.len()==5{(0,1,4)}else{return Err(format!("Expected x1,x2,label CSV or five-column UCI banknote rows at row {}",i+1))};
+  let x:f32=c[x_col].trim().parse().map_err(|_|format!("Invalid first feature in row {}",i+1))?;
+  let z:f32=c[z_col].trim().parse().map_err(|_|format!("Invalid second feature in row {}",i+1))?;
+  let y:usize=c[y_col].trim().parse().map_err(|_|format!("Invalid binary label in row {}",i+1))?;
   if !x.is_finite()||!z.is_finite()||y>1{return Err(format!("Invalid feature or label in row {}",i+2))}
   rows.push(Sample{x:[x,z],y});
  }
@@ -85,4 +88,11 @@ pub fn train_csv(csv:&Path,checkpoint:&Path)->Result<String,String>{
   assert!(Model::decode(&fs::read_to_string(&ck).unwrap()).is_ok());let _=fs::remove_file(p);let _=fs::remove_file(ck);
  }
  #[test]fn rejects_wrong_header(){let p=std::env::temp_dir().join(format!("northstar-bad-{}.csv",std::process::id()));fs::write(&p,"a,b,c\n1,2,0").unwrap();assert!(parse(&p).is_err());let _=fs::remove_file(p);}
+ #[test]fn accepts_uci_banknote_five_column_rows(){
+  let p=std::env::temp_dir().join(format!("northstar-uci-banknote-{}.txt",std::process::id()));
+  let mut data=String::new();
+  for i in 0..40{let y=i%2;let f=if y==0{-1.0}else{1.0};data.push_str(&format!("{f},{f},0.2,0.1,{y}\n"))}
+  fs::write(&p,data).unwrap();let rows=parse(&p).unwrap();assert_eq!(rows.len(),40);
+  let _=fs::remove_file(p);
+ }
 }
