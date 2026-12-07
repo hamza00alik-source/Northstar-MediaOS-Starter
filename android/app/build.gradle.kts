@@ -39,6 +39,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.3")
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
