@@ -51,9 +51,13 @@ class ModelPackManager(context: Context) {
     private val preferences =
         appContext.getSharedPreferences("northstar_model_downloads", Context.MODE_PRIVATE)
 
-    private val modelDirectory: File =
-        File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "northstar-models")
-            .apply { if (!exists()) mkdirs() }
+    private fun modelDirectory(): File {
+        val downloadsRoot = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IllegalStateException("App-specific external storage is unavailable.")
+        return File(downloadsRoot, "northstar-models").apply {
+            if (!exists() && !mkdirs()) throw IllegalStateException("Cannot create model directory.")
+        }
+    }
 
     @Synchronized
     fun enqueue(pack: ModelPack): Long {
@@ -64,7 +68,7 @@ class ModelPackManager(context: Context) {
         }
         if (target.exists()) target.delete()
 
-        val usable = modelDirectory.usableSpace
+        val usable = modelDirectory().usableSpace
         val required = maxOf(pack.minimumFreeBytes, pack.expectedBytes)
         require(usable >= required) {
             "Not enough free storage. Need at least $required bytes; available $usable bytes."
@@ -171,8 +175,8 @@ class ModelPackManager(context: Context) {
     }
 
     private fun targetFile(pack: ModelPack): File {
-        val file = File(modelDirectory, pack.fileName)
-        require(file.canonicalFile.parentFile == modelDirectory.canonicalFile) {
+        val file = File(modelDirectory(), pack.fileName)
+        require(file.canonicalFile.parentFile == modelDirectory().canonicalFile) {
             "Model path escapes the private model directory."
         }
         return file
