@@ -32,6 +32,6 @@ object NorthstarLlamaRuntime {
 
     @JvmStatic private external fun nativeEngineInfo(): String
     @JvmStatic private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int): Long
-    @JvmStatic private external fun nativeGenerateQwen3(handle: Long, prompt: String, maxTokens: Int): String
+    @JvmStatic private external fun nativeGenerateChatMl(handle: Long, prompt: String, maxTokens: Int): String
     @JvmStatic private external fun nativeCloseModel(handle: Long)
 }
