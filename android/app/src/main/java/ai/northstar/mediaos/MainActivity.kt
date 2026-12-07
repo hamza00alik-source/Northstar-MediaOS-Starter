@@ -68,6 +68,7 @@ private fun NorthstarApp() {
     val learningStore = remember { LocalLearningStore(context) }
     val projectStore = remember { ProjectStore(context) }
     val textRuntime = remember { LocalTextRuntime(context) }
+    val whisperRuntime = remember { WhisperRuntime(context) }
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val datasetStore = remember { LocalDatasetStore(context) }
     val videoComposer = remember { LocalVideoComposer(context) }
@@ -113,6 +114,22 @@ private fun NorthstarApp() {
     var datasetSourceName by remember { mutableStateOf("") }
     var datasetLicenseId by remember { mutableStateOf("") }
     var activeTextModel by remember { mutableStateOf<LocalModel?>(null) }
+    var pendingWhisperModel by remember { mutableStateOf<LocalModel?>(null) }
+    var whisperBusy by remember { mutableStateOf(false) }
+    var whisperOutput by remember { mutableStateOf("") }
+    val whisperAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val selectedModel = pendingWhisperModel
+        if (uri != null && selectedModel != null) {
+            whisperBusy = true
+            whisperOutput = "Running Whisper locally on this phone…"
+            whisperRuntime.transcribe(selectedModel.path, uri).whenComplete { result, error ->
+                mainHandler.post {
+                    whisperBusy = false
+                    whisperOutput = if (error == null) result else "Transcription failed: ${error.cause?.message ?: error.message}"
+                }
+            }
+        }
+    }
     var pendingExport by remember { mutableStateOf<LocalTextDeliverable?>(null) }
     var pendingTrainingArchive by remember { mutableStateOf<java.io.File?>(null) }
     var pendingVideoExport by remember { mutableStateOf<java.io.File?>(null) }
@@ -898,6 +915,18 @@ private fun NorthstarApp() {
                                 OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.CPU) }) { Text("CPU") }
                                 OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.GPU) }) { Text("GPU") }
                                 OutlinedButton(onClick = { loadLocalModel(model, LocalAccelerator.NPU) }) { Text("NPU") }
+                            }
+                        } else if (model.format == "bin" && model.fileName.contains("whisper", ignoreCase = true)) {
+                            Text("Input requirement: WAV · PCM 16-bit · mono · 16 kHz. Transcription runs offline on CPU.")
+                            OutlinedButton(
+                                onClick = {
+                                    pendingWhisperModel = model
+                                    whisperAudioPicker.launch("audio/*")
+                                },
+                                enabled = !whisperBusy
+                            ) { Text(if (whisperBusy) "Transcribing…" else "Choose audio and transcribe locally") }
+                            if (whisperOutput.isNotBlank()) {
+                                Text(whisperOutput, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
