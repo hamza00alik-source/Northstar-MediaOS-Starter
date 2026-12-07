@@ -134,6 +134,7 @@ private object StudioProjectStore {
         val source = root.getJSONArray("projects")
         require(source.length() <= 1000) { "Backup contains too many projects." }
         val restored = LinkedHashMap<Long, StudioProject>()
+        load(context).forEach { restored[it.id] = it }
         for (i in 0 until source.length()) {
             val o = source.getJSONObject(i)
             val id = o.getLong("id")
@@ -195,7 +196,7 @@ private fun CreativeStudioScreen() {
             }
             result.onSuccess { count ->
                 refreshProjectsAfterBackup(context) { projects = it }
-                backupMessage = "Restored $count projects. Existing Studio projects were replaced by this backup."
+                backupMessage = "Imported $count projects. Existing projects were preserved; matching IDs were updated."
             }.onFailure { backupMessage = it.message ?: "Backup restore failed." }
         }
     }
