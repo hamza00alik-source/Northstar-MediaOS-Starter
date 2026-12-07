@@ -13,9 +13,11 @@ object WhisperNative {
     external fun transcribeNative(modelPath: String, wavPath: String, threads: Int): String
 }
 
-class WhisperRuntime(context: Context) {
+class WhisperRuntime(context: Context) : AutoCloseable {
     private val app = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
+
+    override fun close() { executor.shutdownNow() }
 
     fun transcribe(modelPath: String, audioUri: Uri): CompletableFuture<String> =
         CompletableFuture.supplyAsync({
