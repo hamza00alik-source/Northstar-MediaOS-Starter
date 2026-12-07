@@ -121,7 +121,8 @@ class ModelPackManager(context: Context) {
                 when (state) {
                     ModelDownloadState.VERIFYING -> "Download complete; SHA-256 verification is required"
                     ModelDownloadState.FAILED -> "Download failed; inspect Android download status"
-                    else -> "")
+                    else -> ""
+                })
         }
     }
 
