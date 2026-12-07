@@ -7,7 +7,7 @@ Last updated: 2026-12-07
 - Native Kotlin + Jetpack Compose Android application shell; no WebView dependency.
 - Android home navigation, Model Center screen and MiniLab status screen.
 - Device profile probe: manufacturer/model, reported SoC, Android version, ABI, CPU cores, RAM and free app-specific storage.
-- Ten specialist model-family candidates with rough device-tier classifications.
+- Sixteen specialist model-family candidates spanning language, vision, OCR, image, video, speech, audio, motion, search, translation, safety and subtitles.
 - App-specific model-pack download manager using Android DownloadManager.
 - HTTPS URL checks, expected byte-count checks, SHA-256 verification, free-space checks, safe filenames and app-specific model storage.
 - Download state inspection, verified-file lookup and model removal.
@@ -24,7 +24,7 @@ Last updated: 2026-12-07
 - No model checkpoint is bundled in the APK.
 - No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. Both build properties default to empty, so catalogue loading and downloads remain disabled until a trusted public key and HTTPS endpoint are configured.
 - A bounded HTTPS catalogue fetcher now verifies signed manifests before the Model Center accepts entries. Verified entries are connected to ModelPackManager with download progress, cancellation, removal and post-download SHA-256 verification. A signed catalogue may mark exactly one language-planner pack for automatic installation when the user first opens Model Center; all other packs remain manual. There is no offline manifest cache yet.
-- No local Qwen, vision, image, audio or Wan inference runtime is integrated.
+- No local Qwen, vision, image, audio or Wan inference runtime is integrated. A device-resource gate is now part of signed pack metadata: minimum/recommended RAM, free storage, runtime, format and modality. The gate prevents downloads that exceed declared device requirements; it is not a substitute for inference benchmarking.
 - The APK build and Python test suite both passed for commit `868b43561194c1cd2c0252b818909001445bc257`. The current debug APK artifact was uploaded successfully.
 - Training feedback capture is a local primitive; production jobs do not yet automatically call it.
 - A starter public tabular dataset is integrated, but no general multi-source dataset crawler, media feature extractor, training scheduler, quantization or model release workflow is integrated in Android.
