@@ -370,7 +370,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         )
     }
     var verifiedPacks by remember { mutableStateOf<List<VerifiedModelPack>>(emptyList()) }
-    var inferenceMessage by remember { mutableStateOf("Install a signed Qwen GGUF pack to test local CPU inference.") }
+    var inferenceMessage by remember { mutableStateOf("Install a verified ChatML GGUF pack to test local CPU inference.") }
     var inferenceRunning by remember { mutableStateOf(false) }
     val localRuntimeInfo = remember { NorthstarLlamaRuntime.engineInfo() }
     var onnxInspectionMessage by remember { mutableStateOf("ONNX specialists can be inspected when a signed ONNX pack is installed.") }
@@ -551,7 +551,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                                                     file.absolutePath, 1024, device.cpuCores.coerceIn(1, 4)
                                                 )
                                                 try {
-                                                    NorthstarLlamaRuntime.generateQwen3(
+                                                    NorthstarLlamaRuntime.generateChatMl(
                                                         handle,
                                                         "Write one short creative campaign idea for a small business.",
                                                         96
