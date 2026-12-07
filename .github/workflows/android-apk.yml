@@ -1,5 +1,4 @@
 name: Northstar Android APK
-
 on:
   push:
     paths:
@@ -12,14 +11,17 @@ on:
       - 'rust/northstar-minilab-mobile/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
-
+    inputs:
+      release_apk:
+        description: Build a production-signed release APK (requires signing secrets)
+        required: true
+        type: boolean
+        default: false
 concurrency:
   group: northstar-android-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   debug-apk:
     runs-on: ubuntu-latest
@@ -49,7 +51,7 @@ jobs:
           workspaces: rust/northstar-minilab-mobile
       - name: Install Rust Android targets
         run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-unknown-linux-android
           cargo install cargo-ndk --locked
       - name: Build native MiniLab libraries
         working-directory: rust/northstar-minilab-mobile
@@ -71,4 +73,35 @@ jobs:
         with:
           name: northstar-mediaos-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Validate release signing secrets and write temporary keystore
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NORTHSTAR_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NORTHSTAR_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NORTHSTAR_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NORTHSTAR_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Missing NORTHSTAR_RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "Missing NORTHSTAR_RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing NORTHSTAR_RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing NORTHSTAR_RELEASE_KEY_PASSWORD"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/northstar-release.jks"
+          test -s "$RUNNER_TEMP/northstar-release.jks"
+      - name: Assemble signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
+        working-directory: android
+        env:
+          NORTHSTAR_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/northstar-release.jks
+          NORTHSTAR_RELEASE_STORE_PASSWORD: ${{ secrets.NORTHSTAR_RELEASE_STORE_PASSWORD }}
+          NORTHSTAR_RELEASE_KEY_ALIAS: ${{ secrets.NORTHSTAR_RELEASE_KEY_ALIAS }}
+          NORTHSTAR_RELEASE_KEY_PASSWORD: ${{ secrets.NORTHSTAR_RELEASE_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease -PnorthstarVersionCode=${{ github.run_number }} -PnorthstarVersionName=0.1.${{ github.run_number }}
+      - name: Upload signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: northstar-mediaos-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
