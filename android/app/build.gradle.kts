@@ -3,16 +3,19 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
 val modelCatalogPublicKey = providers.gradleProperty("modelCatalogPublicKey").orElse("").get()
 val modelCatalogUrl = providers.gradleProperty("modelCatalogUrl").orElse("").get()
 val northstarVersionCode = providers.gradleProperty("northstarVersionCode").orElse("1").get().toInt()
 val northstarVersionName = providers.gradleProperty("northstarVersionName").orElse("0.1.0").get()
+val releaseKeystorePath = System.getenv("NORTHSTAR_RELEASE_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("NORTHSTAR_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("NORTHSTAR_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("NORTHSTAR_RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
 android {
     namespace = "ai.northstar.mediaos"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "ai.northstar.mediaos"
         minSdk = 26
@@ -23,15 +26,24 @@ android {
         buildConfigField("String", "MODEL_CATALOG_PUBLIC_KEY_X509_BASE64", "\"$modelCatalogPublicKey\"")
         buildConfigField("String", "MODEL_CATALOG_URL", "\"$modelCatalogUrl\"")
     }
-
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("northstarRelease") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("northstarRelease")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -44,13 +56,8 @@ android {
             version = "3.22.1"
         }
     }
-
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+    buildFeatures { compose = true; buildConfig = true }
 }
-
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
