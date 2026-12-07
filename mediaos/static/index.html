@@ -1,89 +1,25 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101827"><title>MediaOS · Northstar</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Northstar MediaOS</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--line:#26364d;--muted:#9aabc1;--ink:#edf4ff;--blue:#68a9ff;--green:#79d7ad;--amber:#f4c777}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-header{padding:22px max(18px,env(safe-area-inset-left));background:#101827;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
-.brand{font-size:20px;font-weight:750;letter-spacing:.02em}.sub{color:var(--muted);font-size:12px}
-main{max-width:980px;margin:auto;padding:18px 14px 48px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;min-width:0}
-h2{font-size:17px;margin:0 0 12px}h3{font-size:14px;margin:0 0 6px}
-label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}
-input,textarea,select{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#0c1626;color:var(--ink);font:inherit}
-textarea{min-height:76px;resize:vertical}button{border:0;border-radius:9px;background:var(--blue);color:#071426;font-weight:700;padding:11px 14px;font:inherit;cursor:pointer;margin-top:12px}
-button.secondary{background:#253750;color:var(--ink)}button:disabled{opacity:.5;cursor:wait}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row button{flex:1}
-.muted{color:var(--muted);font-size:12px}.status{padding:3px 8px;border:1px solid var(--line);border-radius:99px;font-size:11px;color:var(--amber)}
-.item{border-top:1px solid var(--line);padding:12px 0}.item:first-child{border-top:0}.item p{margin:5px 0;color:var(--muted);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
-#notice{padding:10px 12px;border-radius:9px;background:#16283a;color:var(--green);margin:12px 0;display:none}
-footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
-</style></head>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#edf4ff}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+main{max-width:620px;padding:28px;border:1px solid #26364d;border-radius:18px;background:#131e30}
+h1{margin-top:0;letter-spacing:.04em}p{line-height:1.6;color:#b8c7da}
+.tag{color:#79d7ad;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em}
+</style>
+</head>
 <body>
-<header><div class="brand">NORTHSTAR <span style="color:var(--blue)">/</span> MediaOS</div><div class="sub">Local production control · v1.5.0 · Internal working name</div></header>
 <main>
-<div id="notice" role="status" aria-live="polite"></div>
-<div class="grid">
-<section class="card"><h2>1 · Product knowledge</h2>
-<form id="productForm"><label>Product name</label><input name="name" required maxlength="120" placeholder="Himalayan pink salt">
-<label>Description</label><textarea name="description" placeholder="What is this product?"></textarea>
-<label>Target market</label><select name="market"><option value="global">Global</option><option value="pakistan">Pakistan</option><option value="international">International</option></select>
-<label>Verified facts (one per line)</label><textarea name="facts" placeholder="Only facts you have verified"></textarea>
-<button>Create product</button></form></section>
-<section class="card"><h2>2 · Story generation</h2>
-<label>Product</label><select id="productSelect"><option value="">Load products first</option></select>
-<div class="row"><div style="flex:1"><label>Draft count</label><input id="count" type="number" min="1" max="12" value="3"></div>
-<div style="flex:1"><label>Duration (seconds)</label><input id="duration" type="number" min="5" max="180" value="25"></div></div>
-<button id="generate">Generate story drafts</button><p class="muted">Uses verified product facts and the local deterministic story engine. No external AI calls.</p></section>
-<section class="card"><h2>3 · Production jobs</h2>
-<label>Approved story draft</label><select id="draftSelect"><option value="">Load drafts first</option></select>
-<button id="createJob">Create job from selected draft</button>
-<div class="muted">Jobs start as drafts. Move them through queued and preparing when ready for production.</div></section>
-<section class="card"><h2>4 · Automated production run</h2><button id="createRun">Build production plan</button><p class="muted">Creates a story, visual prompts and job locally. Pauses for story approval; no provider calls or rendering.</p></section>
-<section class="card"><h2>5 · Model lab</h2><div id="modelLab" class="muted">Loading model registry…</div><p class="muted">Catalogue and benchmark records only. Creating a record does not download weights or start inference. All models remain disabled until licensing and execution are separately approved.</p></section>
-<section class="card"><h2>6 · System status</h2><div id="health" class="muted">Checking local API…</div><button class="secondary" id="refresh">Refresh workspace</button>
-<p class="muted">Choose narrated manuscript generation (Agnes video + TTS + subtitles) or silent per-scene clips. Both require local Agnes setup, separate service-rights approval and explicit confirmation. No publishing is automatic.</p></section>
-</div>
-<div class="grid" style="margin-top:14px">
-<section class="card"><h2>Production runs</h2><div id="runs" class="muted">No runs yet.</div></section>
-<section class="card"><h2>Story drafts</h2><div id="drafts" class="muted">No drafts loaded.</div></section>
-<section class="card"><h2>Production jobs</h2><div id="jobs" class="muted">No jobs loaded.</div></section>
-<section class="card"><h2>Assets & rights review</h2><div id="assets" class="muted">No assets loaded.</div></section>
-</div>
-<footer>Local-first interface · No authentication · Do not expose this API to the public internet.</footer>
+<div class="tag">Native Android edition</div>
+<h1>Northstar MediaOS</h1>
+<p>The Android application is the primary product. This legacy browser dashboard has been retired while native studio, model management, production workflows and local inference are developed.</p>
+<p>AI inference is designed to run on-device. Internet access is reserved for research, model distribution, updates and user-authorized platform connections.</p>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-function notice(message,error=false){const n=$("notice");n.textContent=message;n.style.display="block";n.style.color=error?"#ffb4a9":"#79d7ad"}
-async function api(path,options={}){const r=await fetch(path,{headers:{"Content-Type":"application/json",...(options.headers||{})},...options});const body=await r.json().catch(()=>({}));if(!r.ok)throw new Error(body.detail||("HTTP "+r.status));return body}
-function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
-function action(label,fn,secondary=true){const b=el("button",secondary?"secondary":"",label);b.type="button";b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
-async function refresh(){
- const [health,products,drafts,jobs,assets,runs,models,benchmarks]=await Promise.all([api("/health"),api("/products"),api("/story-engine/drafts"),api("/jobs"),api("/assets"),api("/orchestration/runs"),api("/models"),api("/benchmarks"),api("/execution/comfyui/status")]);
- const lab=$("modelLab");lab.replaceChildren();const modelTitle=el("p","muted",models.models.length+" registered model candidates · "+models.execution_engines.length+" execution engines");lab.append(modelTitle,el("p","muted","ComfyUI: "+(comfyui.connected?"connected (read-only)":"not connected / disabled")+" · execution "+(comfyui.execution_enabled?"enabled":"disabled")));models.models.forEach(m=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",m.name),el("span","status",m.review_status));item.append(top,el("p","",m.modality.join(", ")+" · "+m.weights_license+" · "+m.hardware_notes));item.append(action("Create benchmark record",async()=>{await api("/benchmarks",{method:"POST",body:JSON.stringify({model_id:m.id})});notice("Benchmark record created. No model was executed.");await refresh()}));lab.append(item)});if(benchmarks.length){lab.append(el("h3","","Benchmark records"));benchmarks.slice().reverse().forEach(b=>{lab.append(el("p","muted",b.model_id+" · "+b.status+" · "+b.id.slice(0,8)))});}
- $("health").textContent=health.status+" · "+health.service+" · "+health.version+" · SQLite";
- const ps=$("productSelect"),old=ps.value;ps.replaceChildren();products.forEach(p=>{const o=el("option","",p.name);o.value=p.id;ps.append(o)});if(old)ps.value=old;
- const ds=$("draftSelect"),oldD=ds.value;ds.replaceChildren();drafts.filter(d=>d.status==="approved").forEach(d=>{const o=el("option","",d.title+" · "+d.target_duration_seconds+"s");o.value=d.id;ds.append(o)});if(oldD)ds.value=oldD;
- const draftBox=$("drafts");draftBox.replaceChildren();
- drafts.slice().reverse().forEach(d=>{const item=el("div","item");const top=el("div","row");top.append(el("strong","",d.title),el("span","status",d.status));item.append(top,el("p","",d.hook+"\n"+d.script));if(d.status==="draft"){item.append(action("Approve draft",async()=>{await api("/story-engine/drafts/"+d.id+"/approval",{method:"PATCH",body:JSON.stringify({decision:"approved"})});notice("Draft approved.");await refresh()},false))}draftBox.append(item)});
- if(!drafts.length)draftBox.textContent="No story drafts yet.";
- const jobBox=$("jobs");jobBox.replaceChildren();jobs.slice().reverse().forEach(j=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",j.story_title),el("span","status",j.status));item.append(top,el("p","",j.id));const next={draft:"queued",queued:"preparing"}[j.status];if(next)item.append(action("Move to "+next,async()=>{await api("/jobs/"+j.id+"/transition",{method:"POST",body:JSON.stringify({status:next,note:"Operator advanced from dashboard"})});notice("Job moved to "+next);await refresh()}));jobBox.append(item)});if(!jobs.length)jobBox.textContent="No jobs yet.";
- const runBox=$("runs");runBox.replaceChildren();runs.slice().reverse().forEach(r=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","","Run · "+r.id.slice(0,8)),el("span","status",r.stage));item.append(top,el("p","",r.blocker));if(["story_approval_required","visual_assets_required"].includes(r.stage)){item.append(action("Check / advance",async()=>{await api("/orchestration/runs/"+r.id+"/advance",{method:"POST"});notice("Run checked. Review its new stage and blocker.");await refresh()}))}
- if(["visual_assets_required","video_generation_partial"].includes(r.stage)){
- if(!(r.video_scenes||[]).length&&!r.narrated_task_id){item.append(action("Generate narrated AI video",async()=>{if(!window.confirm("This sends the approved script to your local Agnes service for AI video generation, TTS narration and subtitles. External model processing may occur. Continue?"))return;const result=await api("/orchestration/runs/"+r.id+"/submit-narrated-video",{method:"POST",body:JSON.stringify({confirm_external_generation:true,segment_duration_seconds:8,voice:"en-US-AriaNeural"})});await api("/orchestration/runs/"+r.id+"/start-video-worker",{method:"POST",body:JSON.stringify({})});notice("Narrated manuscript task submitted. Automatic local polling started.");await refresh()},false))}
- if((r.video_scenes||[]).length){item.append(action("Submit remaining silent clips",async()=>{if(!window.confirm("This submits missing scene prompts to Agnes. Continue?"))return;const result=await api("/orchestration/runs/"+r.id+"/submit-video",{method:"POST",body:JSON.stringify({confirm_external_generation:true})});await api("/orchestration/runs/"+r.id+"/start-video-worker",{method:"POST",body:JSON.stringify({})});notice(result.submitted_count+" scene task(s) submitted. Automatic polling started.");await refresh()},false))}
-}
- if(["video_generation_submitted","video_assembly_failed"].includes(r.stage)){item.append(action("Resume automatic polling",async()=>{const result=await api("/orchestration/runs/"+r.id+"/start-video-worker",{method:"POST",body:JSON.stringify({})});notice(result.note||result.status);await refresh()}));item.append(action("Check / assemble now",async()=>{const result=await api("/orchestration/runs/"+r.id+"/poll-video",{method:"POST"});notice(result.blocker||result.status);await refresh()}))}
- if(r.video_generation_status&&r.video_generation_status!=="not_started")item.append(el("p","muted","Video: "+r.video_generation_status+" · "+(r.video_scenes||[]).filter(s=>s.status==="downloaded").length+"/"+(r.video_scenes||[]).length+" clips downloaded"));
- if(r.final_video_path){const link=el("a","", "Open / download assembled MP4");link.href="/orchestration/runs/"+r.id+"/video";link.target="_blank";link.rel="noopener";item.append(link);item.append(el("p","muted","Audio: "+(r.audio_included?"narration included":"not included")+" · Captions: "+(r.subtitles_burned_in?"burned in":"SRT sidecar")) )}
- runBox.append(item)});if(!runs.length)runBox.textContent="No production runs yet.";
- const assetBox=$("assets");assetBox.replaceChildren();assets.slice().reverse().forEach(a=>{const item=el("div","item"),top=el("div","row");top.append(el("strong","",a.asset_type),el("span","status",a.approval+" · "+a.provenance.status+" · QA "+a.quality_status));item.append(top,el("p","",a.prompt_or_description));if(a.asset_type==="image_file"&&a.quality_status!=="passed")item.append(action("Run technical image QA",async()=>{await api("/assets/"+a.id+"/quality-check",{method:"POST"});notice("Technical image QA passed.");await refresh()}));if(a.quality_status==="passed"){item.append(el("p","muted",a.image_width+"×"+a.image_height+"px · "+Math.round(a.byte_size/1024)+" KB · SHA-256 "+a.sha256.slice(0,12)+"…"));item.append(el("p","muted","Visual scan: "+a.visual_inspection_status+(a.visual_flags&&a.visual_flags.length?" · Flags: "+a.visual_flags.join(", "):" · No obvious heuristic flags")));}if(a.approval==="pending")item.append(action("Approve for publication",async()=>{await api("/assets/"+a.id+"/approval",{method:"PATCH",body:JSON.stringify({decision:"approved",rights_reviewed:true,publication_allowed:true})});notice("Asset rights review recorded. Confirm only if rights are genuinely verified.");await refresh()}));assetBox.append(item)});if(!assets.length)assetBox.textContent="No assets registered.";
-}
-$("productForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api("/products",{method:"POST",body:JSON.stringify({name:f.get("name"),description:f.get("description"),market:f.get("market"),verified_facts:String(f.get("facts")).split("\n").map(s=>s.trim()).filter(Boolean)})});e.target.reset();notice("Product saved.");await refresh()}catch(err){notice(err.message,true)}};
-$("generate").onclick=async()=>{try{if(!$("productSelect").value)throw new Error("Create or select a product first.");await api("/story-engine/generate",{method:"POST",body:JSON.stringify({product_id:$("productSelect").value,count:Number($("count").value),duration_seconds:Number($("duration").value)})});notice("Story drafts generated.");await refresh()}catch(e){notice(e.message,true)}};
-$("createRun").onclick=async()=>{try{if(!$("productSelect").value)throw new Error("Create or select a product first.");await api("/orchestration/runs",{method:"POST",body:JSON.stringify({product_id:$("productSelect").value,duration_seconds:Number($("duration").value)})});notice("Production plan created. Approve its story draft to continue.");await refresh()}catch(e){notice(e.message,true)}};\n$("createJob").onclick=async()=>{try{const d=await api("/story-engine/drafts");const selected=d.find(x=>x.id===$("draftSelect").value);if(!selected)throw new Error("Select an approved draft.");await api("/jobs",{method:"POST",body:JSON.stringify({product_id:selected.product_id,story_title:selected.title,target_duration_seconds:selected.target_duration_seconds})});notice("Production job created.");await refresh()}catch(e){notice(e.message,true)}};
-$("refresh").onclick=()=>refresh().catch(e=>notice(e.message,true));
-refresh().catch(e=>notice("Dashboard could not connect to the API: "+e.message,true));
-</script></body></html>
+<script>document.documentElement.dataset.northstarEdition = "android";</script>
+</body>
+</html>
