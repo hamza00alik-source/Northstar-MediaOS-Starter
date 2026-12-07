@@ -40,7 +40,15 @@ std::string jstringToUtf8(JNIEnv * env, jstring value) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_ai_northstar_mediaos_NorthstarLlamaRuntime_nativeEngineInfo(JNIEnv * env, jclass) {
-    return env->NewStringUTF("llama.cpp CPU backend · Android arm64");
+#if defined(__aarch64__)
+    return env->NewStringUTF("llama.cpp CPU backend · Android arm64-v8a");
+#elif defined(__arm__)
+    return env->NewStringUTF("llama.cpp CPU backend · Android armeabi-v7a");
+#elif defined(__x86_64__)
+    return env->NewStringUTF("llama.cpp CPU backend · Android x86_64");
+#else
+    return env->NewStringUTF("llama.cpp CPU backend · Android unknown ABI");
+#endif
 }
 
 extern "C" JNIEXPORT jlong JNICALL
