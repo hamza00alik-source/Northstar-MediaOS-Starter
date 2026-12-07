@@ -6,6 +6,8 @@ plugins {
 
 val modelCatalogPublicKey = providers.gradleProperty("modelCatalogPublicKey").orElse("").get()
 val modelCatalogUrl = providers.gradleProperty("modelCatalogUrl").orElse("").get()
+val northstarVersionCode = providers.gradleProperty("northstarVersionCode").orElse("1").get().toInt()
+val northstarVersionName = providers.gradleProperty("northstarVersionName").orElse("0.1.0").get()
 
 android {
     namespace = "ai.northstar.mediaos"
@@ -15,8 +17,8 @@ android {
         applicationId = "ai.northstar.mediaos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = northstarVersionCode
+        versionName = northstarVersionName
         buildConfigField("String", "MODEL_CATALOG_PUBLIC_KEY_X509_BASE64", "\"$modelCatalogPublicKey\"")
         buildConfigField("String", "MODEL_CATALOG_URL", "\"$modelCatalogUrl\"")
     }
