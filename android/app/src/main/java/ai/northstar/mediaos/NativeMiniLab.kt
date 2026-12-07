@@ -11,4 +11,5 @@ internal object NativeMiniLab {
 
     @JvmStatic external fun engineInfo(): String
     @JvmStatic external fun trainCpuDemo(checkpointPath: String): String
+    @JvmStatic external fun trainCsvDataset(csvPath: String, checkpointPath: String): String
 }
