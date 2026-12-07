@@ -79,7 +79,8 @@ object ModelManifestVerifier {
                 require(family == "language-planner") { "Only the language planner may be auto-installed." }
                 autoInstallCount += 1
                 require(autoInstallCount <= 1) { "Only one starter pack may be auto-installed." }
-            }\n            val uri = Uri.parse(downloadUrl)
+            }
+            val uri = Uri.parse(downloadUrl)
             val licenseUri = Uri.parse(licenseUrl)
 
             require(version.isNotBlank()) { "Model $id has no version." }
