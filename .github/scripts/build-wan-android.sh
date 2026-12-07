@@ -13,6 +13,7 @@ sudo apt-get install -y ninja-build glslc
 # ggml's Vulkan backend requires a SPIRV-Headers CMake target. Create a
 # small imported-target package that points at the official Khronos headers.
 git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git "$WORK/SPIRV-Headers"
+git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$WORK/Vulkan-Headers"
 mkdir -p "$WORK/spirv-headers-cmake"
 cat > "$WORK/spirv-headers-cmake/SPIRV-HeadersConfig.cmake" <<EOF
 if(NOT TARGET SPIRV-Headers::SPIRV-Headers)
@@ -85,7 +86,7 @@ cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
   -DSD_WEBP=ON \
   -DSD_WEBM=ON \
   -DGGML_OPENMP=OFF \
-  -DVulkan_INCLUDE_DIR="$SYSROOT/usr/include" \
+  -DVulkan_INCLUDE_DIR="$WORK/Vulkan-Headers/include" \
   -DVulkan_LIBRARY="$VULKAN_LIB" \
   -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)"
 
