@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ggml-org/llama.cpp
-          ref: master
+          ref: b3dceabe756c8720ebaf771e2c4dc3d0f80fb71e
           path: android/third_party/llama.cpp
       - uses: actions/setup-java@v4
         with:
