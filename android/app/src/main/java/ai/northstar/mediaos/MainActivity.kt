@@ -27,6 +27,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +68,7 @@ private fun NorthstarApp() {
                     Text("Your local-first AI media company", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Home", "Models", "MiniLab").forEach { screen ->
+                        listOf("Home", "Studio", "Models", "MiniLab").forEach { screen ->
                             if (activeScreen == screen) {
                                 Button(onClick = { activeScreen = screen }) { Text(screen) }
                             } else {
@@ -77,9 +78,128 @@ private fun NorthstarApp() {
                     }
                 }
                 when (activeScreen) {
+                    "Studio" -> CreativeStudioScreen()
                     "Models" -> ModelCenterScreen(device)
                     "MiniLab" -> MiniLabScreen()
-                    else -> HomeScreen(device, onOpenModels = { activeScreen = "Models" }, onOpenMiniLab = { activeScreen = "MiniLab" })
+                    else -> HomeScreen(device, onOpenModels = { activeScreen = "Models" }, onOpenMiniLab = { activeScreen = "MiniLab" }, onOpenStudio = { activeScreen = "Studio" })
+                }
+            }
+        }
+    }
+}
+
+
+private data class StudioProject(val id: Long, val title: String, val brief: String, val audience: String, val platform: String, val script: String, val storyboard: String, val updatedAt: Long)
+
+private object StudioProjectStore {
+    private const val PREFS = "northstar_studio_projects"
+    private const val KEY = "projects"
+    fun load(context: android.content.Context): List<StudioProject> {
+        val raw = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val array = org.json.JSONArray(raw)
+        return (0 until array.length()).mapNotNull { i -> runCatching {
+            val o = array.getJSONObject(i)
+            StudioProject(o.getLong("id"), o.getString("title"), o.getString("brief"), o.getString("audience"), o.getString("platform"), o.getString("script"), o.getString("storyboard"), o.getLong("updatedAt"))
+        }.getOrNull() }.sortedByDescending { it.updatedAt }
+    }
+    fun save(context: android.content.Context, project: StudioProject) {
+        val all = (load(context).filterNot { it.id == project.id } + project).sortedByDescending { it.updatedAt }
+        val array = org.json.JSONArray()
+        all.forEach { p -> array.put(org.json.JSONObject().apply {
+            put("id", p.id); put("title", p.title); put("brief", p.brief); put("audience", p.audience)
+            put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
+        }) }
+        check(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()) { "Could not save project." }
+    }
+    fun delete(context: android.content.Context, id: Long) {
+        val array = org.json.JSONArray()
+        load(context).filterNot { it.id == id }.forEach { p -> array.put(org.json.JSONObject().apply {
+            put("id", p.id); put("title", p.title); put("brief", p.brief); put("audience", p.audience)
+            put("platform", p.platform); put("script", p.script); put("storyboard", p.storyboard); put("updatedAt", p.updatedAt)
+        }) }
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()
+    }
+}
+
+@Composable
+private fun CreativeStudioScreen() {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var brief by remember { mutableStateOf("") }
+    var audience by remember { mutableStateOf("General audience") }
+    var platform by remember { mutableStateOf("Instagram Reels") }
+    var script by remember { mutableStateOf("") }
+    var storyboard by remember { mutableStateOf("") }
+    var projects by remember { mutableStateOf(StudioProjectStore.load(context)) }
+    var message by remember { mutableStateOf("Create a brief and storyboard. Projects are stored locally on this phone.") }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
+    fun refresh() { projects = StudioProjectStore.load(context) }
+    fun buildStoryboard(): String {
+        val subject = brief.trim().ifBlank { title.trim().ifBlank { "your product" } }
+        return listOf(
+            "SHOT 1 · HOOK (0–3s)\nVisual: Close-up reveal of $subject.\nText: Stop scrolling — discover something different.\nCamera: Fast push-in.",
+            "SHOT 2 · PROOF (3–8s)\nVisual: Show the product, material or process clearly.\nText: Quality starts at the source.\nCamera: Detail shots with natural movement.",
+            "SHOT 3 · VALUE (8–15s)\nVisual: Demonstrate a practical benefit for $audience.\nText: Made to meet real-world needs.\nCamera: Medium shot with supporting details.",
+            "SHOT 4 · CALL TO ACTION (15–20s)\nVisual: Product hero frame with brand space.\nText: Message us to learn more.\nCamera: Slow pull-back."
+        ).joinToString("\n\n")
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Creative Studio", style = MaterialTheme.typography.headlineSmall)
+        Text("Offline campaign workspace. Drafts and projects persist on this device.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = brief, onValueChange = { brief = it }, label = { Text("Product / campaign brief") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+        OutlinedTextField(value = audience, onValueChange = { audience = it }, label = { Text("Target audience") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = platform, onValueChange = { platform = it }, label = { Text("Target platform") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (brief.isBlank() && title.isBlank()) message = "Enter a project name or brief first."
+                else {
+                    storyboard = buildStoryboard()
+                    script = "HOOK: Discover \${title.ifBlank { "this product" }}.\n\nVALUE: \${brief.ifBlank { "Show what makes this product useful and distinctive." }}\n\nCALL TO ACTION: Message us to discuss details."
+                    message = "Starter script and four-shot storyboard created. Review and edit before publishing."
+                }
+            }) { Text("Build storyboard") }
+            OutlinedButton(onClick = {
+                title = ""; brief = ""; audience = "General audience"; platform = "Instagram Reels"
+                script = ""; storyboard = ""; selectedId = null; message = "New project form cleared."
+            }) { Text("New") }
+        }
+        if (script.isNotBlank()) {
+            Text("Draft script", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(value = script, onValueChange = { script = it }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+        }
+        if (storyboard.isNotBlank()) {
+            Text("Multi-shot storyboard", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(value = storyboard, onValueChange = { storyboard = it }, modifier = Modifier.fillMaxWidth(), minLines = 10)
+        }
+        Button(onClick = {
+            if (title.isBlank()) message = "Give this project a name before saving."
+            else try {
+                val id = selectedId ?: System.currentTimeMillis()
+                StudioProjectStore.save(context, StudioProject(id, title.trim(), brief, audience, platform, script, storyboard, System.currentTimeMillis()))
+                selectedId = id; refresh(); message = "Project saved on this device."
+            } catch (e: Exception) { message = e.message ?: "Save failed." }
+        }, enabled = title.isNotBlank()) { Text("Save project") }
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Text("Saved projects (\${projects.size})", style = MaterialTheme.typography.titleMedium)
+        if (projects.isEmpty()) Text("No saved projects yet.")
+        projects.forEach { p ->
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(p.title, style = MaterialTheme.typography.titleMedium)
+                    Text("\${p.platform} · \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(p.updatedAt))}", style = MaterialTheme.typography.bodySmall)
+                    Text(p.brief, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            selectedId = p.id; title = p.title; brief = p.brief; audience = p.audience
+                            platform = p.platform; script = p.script; storyboard = p.storyboard
+                            message = "Project loaded. Edit and save to update it."
+                        }) { Text("Open") }
+                        OutlinedButton(onClick = {
+                            StudioProjectStore.delete(context, p.id); refresh()
+                            if (selectedId == p.id) selectedId = null
+                        }) { Text("Delete") }
+                    }
                 }
             }
         }
@@ -90,7 +210,8 @@ private fun NorthstarApp() {
 private fun HomeScreen(
     device: DeviceProfile,
     onOpenModels: () -> Unit,
-    onOpenMiniLab: () -> Unit
+    onOpenMiniLab: () -> Unit,
+    onOpenStudio: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -107,7 +228,7 @@ private fun HomeScreen(
         }
         Text("Company modules", style = MaterialTheme.typography.titleMedium)
         ModuleCard("Research Desk", "Live trends, sources, competitor research and fact checks", "Planned")
-        ModuleCard("Creative Studio", "Briefs, scripts, storyboards, images, video and audio", "Foundation")
+        ModuleCard("Creative Studio", "Create and save campaign briefs, scripts and multi-shot storyboards", "Open Studio", onOpenStudio)
         ModuleCard("Publishing", "Platform connections, schedules, captions and upload status", "Not connected")
         ModuleCard("Analytics", "Campaign results, performance and recommendations", "Not connected")
         ModuleCard("Model Center", "Compatible model families, installation and storage", "Open Models", onOpenModels)
