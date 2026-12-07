@@ -2,6 +2,8 @@ package ai.northstar.mediaos
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -334,6 +337,44 @@ private fun MiniLabScreen() {
     var nativeStatus by remember { mutableStateOf("Checking native Rust runtime…") }
     var trainingResult by remember { mutableStateOf("Run the CPU demo to train a tiny model from scratch on this phone.") }
     var running by remember { mutableStateOf(false) }
+    var datasetPath by remember { mutableStateOf<String?>(null) }
+    var datasetName by remember { mutableStateOf("No dataset selected") }
+    var rightsConfirmed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val file = java.io.File(context.cacheDir, "northstar-import.csv")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            var total = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                require(total <= 10L * 1024L * 1024L) { "CSV exceeds the 10 MB limit." }
+                                output.write(buffer, 0, n)
+                            }
+                        }
+                    } ?: error("Could not open selected file.")
+                    require(file.length() > 0) { "Selected CSV is empty." }
+                    file
+                }
+            }
+            result.onSuccess {
+                datasetPath = it.absolutePath
+                datasetName = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported CSV"
+                rightsConfirmed = false
+                trainingResult = "CSV imported. Confirm usage rights before training."
+            }.onFailure {
+                datasetPath = null
+                datasetName = "Import failed"
+                trainingResult = it.message ?: "Dataset import failed."
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         nativeStatus = runCatching { NativeMiniLab.engineInfo() }
@@ -368,6 +409,28 @@ private fun MiniLabScreen() {
                     else "No saved checkpoint yet",
                     style = MaterialTheme.typography.labelSmall
                 )
+                OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, enabled = !running) {
+                    Text("Import feature CSV")
+                }
+                Text(datasetName, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = rightsConfirmed, onCheckedChange = { rightsConfirmed = it })
+                    Text("I own or have permission to use this dataset for training", style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = {
+                        val path = datasetPath ?: return@Button
+                        running = true
+                        scope.launch {
+                            trainingResult = withContext(Dispatchers.IO) {
+                                NativeMiniLab.trainCsvDataset(path, checkpointFile.absolutePath)
+                            }
+                            running = false
+                        }
+                    },
+                    enabled = !running && datasetPath != null && rightsConfirmed && nativeStatus.startsWith("Northstar Rust MiniLab")
+                ) { Text(if (running) "Training dataset…" else "Train and evaluate CSV") }
+                Text("CSV columns must be x1,x2,label. Binary labels 0/1, at least 12 rows, at least 4 examples per class, maximum 10 MB. A deterministic stratified split keeps test data out of training.", style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Local learning pipeline status", style = MaterialTheme.typography.titleMedium)
