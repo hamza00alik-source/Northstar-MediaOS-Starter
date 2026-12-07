@@ -4,11 +4,12 @@ from mediaos.api import app
 client = TestClient(app)
 
 
-def test_dashboard_is_served():
+def test_dashboard_is_served_as_native_app_notice():
     response = client.get("/dashboard")
     assert response.status_code == 200
-    assert "MediaOS" in response.text
-    assert "productForm" in response.text
+    assert "Northstar MediaOS" in response.text
+    assert "Native Android edition" in response.text
+    assert "productForm" not in response.text
 
 
 def test_root_points_to_dashboard_and_docs():
