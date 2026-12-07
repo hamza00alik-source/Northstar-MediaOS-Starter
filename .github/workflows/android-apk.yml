@@ -41,6 +41,8 @@ jobs:
           packages: 'platforms;android-36 ndk;27.2.12479018'
       - name: Build pinned Wan2.1 Android ARM64 Vulkan engine
         run: bash .github/scripts/build-wan-android.sh
+      - name: Build pinned Whisper.cpp CPU runtime for Android ARM64
+        run: bash .github/scripts/build-whisper-android.sh
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
       - name: Build Rust core for Android ARM64
@@ -60,9 +62,12 @@ jobs:
           assert "android.permission.ACCESS_NETWORK_STATE" in manifest
           assert 'usesCleartextTraffic="false"' in manifest
           assert 'usesCleartextTraffic="true"' not in manifest
-          wan = pathlib.Path("android/app/src/main/jniLibs/arm64-v8a/libquartz-wan.so")
+          native = pathlib.Path("android/app/src/main/jniLibs/arm64-v8a")
+          wan = native / "libquartz-wan.so"
+          whisper = native / "libnorthstar_whisper.so"
           assert wan.is_file() and wan.stat().st_size > 10_000_000
-          print(f"HTTPS boundary verified; local Wan engine packaged ({wan.stat().st_size} bytes).")
+          assert whisper.is_file() and whisper.stat().st_size > 100_000
+          print(f"HTTPS boundary verified; Wan ({wan.stat().st_size} bytes) and Whisper CPU runtime ({whisper.stat().st_size} bytes) packaged.")
           PY
       - uses: actions/upload-artifact@v4
         with:
