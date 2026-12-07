@@ -11,13 +11,12 @@ data class ModelFamilyInfo(
 )
 
 /**
- * Department discovery catalogue. These are candidate families, not downloadable
- * packs. A model becomes installable only after a signed manifest supplies exact
- * source, version, byte count, SHA-256, licence, runtime and hardware requirements.
+ * Department discovery catalogue. Candidate families describe the roadmap; actual
+ * downloadable packs are listed separately by the trusted built-in or signed catalogue.
  */
 object ModelCatalog {
     val families = listOf(
-        ModelFamilyInfo("language-planner", "Language & planning", "Local briefs, scripts, captions and production reasoning", "Qwen3 0.6B/1.7B GGUF; other small Apache-licensed text models after verification", "A / B / C", "llama.cpp CPU runtime integrated; weights not provisioned"),
+        ModelFamilyInfo("language-planner", "Language & planning", "Local briefs, scripts, captions and production reasoning", "Qwen3 0.6B Q3_K_M GGUF starter; more small Apache-licensed models after verification", "A / B / C", "Qwen3 starter pack downloadable; llama.cpp CPU runtime integrated"),
         ModelFamilyInfo("vision-language", "Vision understanding", "Analyse reference images, products, frames and scenes", "SmolVLM2 256M/500M; compact Qwen-VL variants", "B / C", "ONNX runtime available for exported graphs; VLM runtime adapters pending"),
         ModelFamilyInfo("document-ocr", "OCR & documents", "Read labels, posters, invoices, scripts and screenshots", "PaddleOCR PP-OCR mobile detector + language-specific recognizers", "A / B / C", "ONNX runtime integrated; OCR preprocessing/postprocessing adapter pending"),
         ModelFamilyInfo("image-generation", "Image generation", "Generate campaign artwork, thumbnails and visual assets", "Stable Diffusion 1.5; SD-Turbo/LCM; compact mobile diffusion research", "B / C", "Research · diffusion runtime and model packs not integrated"),
