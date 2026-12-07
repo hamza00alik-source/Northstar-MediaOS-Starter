@@ -816,6 +816,22 @@ private fun NorthstarApp() {
                         }) { Text("Review model licence") }
                     }
                     Spacer(Modifier.height(14.dp))
+                    Text("Lightweight AI model families", style = MaterialTheme.typography.titleMedium)
+                    Text("Northstar selects models by RAM, storage and supported runtime. A model is only downloadable and runnable when its package and Android adapter are verified.")
+                    LightweightModelRegistry.families.forEach { family ->
+                        val deviceCompatible = device.totalRamMb >= family.minimumRamMb
+                        MetricCard(
+                            family.name,
+                            "${family.modality} · ${family.approximatePackage}\nRuntime: ${family.runtime}\nStatus: ${family.status}\n${family.deviceNote}"
+                        )
+                        if (!deviceCompatible) {
+                            Text(
+                                "This phone has ${device.totalRamMb} MB RAM; this family recommends at least ${family.minimumRamMb} MB.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                     Text("WAN 2.1 · Local neural video generation", style = MaterialTheme.typography.titleMedium)
                     MetricCard(
                         "Wan2.1 T2V 1.3B · Q4",
