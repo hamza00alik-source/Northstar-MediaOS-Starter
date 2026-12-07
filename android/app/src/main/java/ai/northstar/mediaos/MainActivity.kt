@@ -1,6 +1,7 @@
 package ai.northstar.mediaos
 
 import android.net.Uri
+import android.media.MediaPlayer
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -69,6 +70,7 @@ private fun NorthstarApp() {
     val projectStore = remember { ProjectStore(context) }
     val textRuntime = remember { LocalTextRuntime(context) }
     val whisperRuntime = remember { WhisperRuntime(context) }
+    val kokoroRuntime = remember { KokoroTtsRuntime(context) }
     val textRanker = remember { LocalTextPreferenceRanker(context) }
     val datasetStore = remember { LocalDatasetStore(context) }
     val videoComposer = remember { LocalVideoComposer(context) }
@@ -117,6 +119,11 @@ private fun NorthstarApp() {
     var pendingWhisperModel by remember { mutableStateOf<LocalModel?>(null) }
     var whisperBusy by remember { mutableStateOf(false) }
     var whisperOutput by remember { mutableStateOf("") }
+    var voiceText by remember { mutableStateOf("") }
+    var voiceSpeakerId by remember { mutableIntStateOf(0) }
+    var voiceBusy by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf("Install the Kokoro voice package from Models to enable offline voiceovers.") }
+    var voiceOutputFile by remember { mutableStateOf<java.io.File?>(null) }
     val whisperAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val selectedModel = pendingWhisperModel
         if (uri != null && selectedModel != null) {
@@ -179,6 +186,10 @@ private fun NorthstarApp() {
 
     DisposableEffect(whisperRuntime) {
         onDispose { whisperRuntime.close() }
+    }
+
+    DisposableEffect(kokoroRuntime) {
+        onDispose { kokoroRuntime.close() }
     }
 
     DisposableEffect(wanVideoRuntime) {
@@ -421,7 +432,7 @@ private fun NorthstarApp() {
             Text(status, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(14.dp))
             TabRow(selectedTabIndex = selectedTab) {
-                listOf("Studio", "Models", "Learning", "Trends").forEachIndexed { index, title ->
+                listOf("Studio", "Models", "Learning", "Trends", "Voice").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -1072,6 +1083,70 @@ private fun NorthstarApp() {
                         }.onFailure { status = "Dataset build failed: ${it.message}" }
                     }) { Text("Build and export training snapshot") }
                     Text("The preference model is a small learned quality/ranking model; it does not alter Qwen's generative weights. Modality-specific generative trainers are added separately.")
+                }
+                4 -> {
+                    Text("Kokoro · Offline neural voice", style = MaterialTheme.typography.titleLarge)
+                    Text("Generate narration on this phone with the downloaded INT8 model. No cloud voice API is used.")
+                    Spacer(Modifier.height(8.dp))
+                    val installedKokoro = models.firstOrNull {
+                        it.sha256.equals("259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c", ignoreCase = true)
+                    }
+                    if (installedKokoro == null) {
+                        MetricCard("Kokoro voice model not installed", "Open Models and download Kokoro 82M INT8 · Multilingual voice. The package is about 140 MiB.")
+                    } else {
+                        Text("Kokoro package installed and checksum verified", color = MaterialTheme.colorScheme.primary)
+                    }
+                    OutlinedTextField(
+                        value = voiceText,
+                        onValueChange = { voiceText = it },
+                        label = { Text("Voiceover script") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 4,
+                        maxLines = 8
+                    )
+                    OutlinedTextField(
+                        value = voiceSpeakerId.toString(),
+                        onValueChange = { voiceSpeakerId = it.toIntOrNull()?.coerceIn(0, 102) ?: 0 },
+                        label = { Text("Speaker ID (0–102)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val output = java.io.File(
+                                context.filesDir,
+                                "voiceovers/kokoro-" + System.currentTimeMillis() + ".wav"
+                            )
+                            voiceBusy = true
+                            voiceStatus = "Generating voice locally on CPU…"
+                            kokoroRuntime.generate(installedKokoro!!, voiceText, voiceSpeakerId, output)
+                                .whenComplete { file, error ->
+                                    mainHandler.post {
+                                        voiceBusy = false
+                                        if (error != null) {
+                                            voiceStatus = "Voice generation failed: " + (error.cause?.message ?: error.message)
+                                        } else {
+                                            voiceOutputFile = file
+                                            voiceStatus = "Voiceover generated and saved locally: " + file.name
+                                        }
+                                    }
+                                }
+                        },
+                        enabled = installedKokoro != null && voiceText.isNotBlank() && !voiceBusy
+                    ) { Text(if (voiceBusy) "Generating…" else "Generate voiceover") }
+                    Text(voiceStatus, style = MaterialTheme.typography.bodySmall)
+                    voiceOutputFile?.let { file ->
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                val player = MediaPlayer()
+                                player.setDataSource(file.absolutePath)
+                                player.setOnCompletionListener { it.release() }
+                                player.prepare()
+                                player.start()
+                                voiceStatus = "Playing generated voiceover"
+                            }.onFailure { voiceStatus = "Playback failed: " + it.message }
+                        }) { Text("Play generated WAV") }
+                        Text("Saved in Northstar app storage: " + file.absolutePath, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
