@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'android/**'
+      - 'rust/northstar-minilab-mobile/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
