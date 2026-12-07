@@ -1,7 +1,8 @@
-mod dataset;
 //! Dependency-light Rust CPU MiniLab for Android.
 //! This tiny classifier demonstrates native training, checkpoint persistence and reload evaluation.
 //! It is not a production language, image, audio or video model.
+
+mod dataset;
 
 use jni::objects::{JClass, JString};
 use jni::sys::jstring;
