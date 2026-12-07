@@ -363,9 +363,9 @@ private fun ModelCenterScreen(device: DeviceProfile) {
     var message by remember {
         mutableStateOf(
             if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
-                "This build has no signed catalogue endpoint configured."
+                "Loading built-in free model catalogue…"
             } else {
-                "Checking the signed catalogue…"
+                "Checking the signed online catalogue…"
             }
         )
     }
@@ -380,7 +380,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
     suspend fun refreshCatalogue() {
         if (loading) return
         loading = true
-        message = "Fetching and verifying signed catalogue…"
+        message = if (BuildConfig.MODEL_CATALOG_URL.isBlank()) "Loading built-in verified model catalogue…" else "Fetching and verifying signed online catalogue…"
         try {
             val found = withContext(Dispatchers.IO) { ModelCatalogRepository.fetchVerified() }
             verifiedPacks = found
@@ -423,9 +423,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         }
     }
 
-    LaunchedEffect(BuildConfig.MODEL_CATALOG_URL) {
-        if (BuildConfig.MODEL_CATALOG_URL.isNotBlank()) refreshCatalogue()
-    }
+    LaunchedEffect(Unit) { refreshCatalogue() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -443,18 +441,18 @@ private fun ModelCenterScreen(device: DeviceProfile) {
             Spacer(Modifier.height(4.dp))
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Signed model catalogue", style = MaterialTheme.typography.titleMedium)
-                    Text("Only packs signed by the public key pinned into this build can appear here. Every download is checked against its declared size and SHA-256.")
+                    Text("Trusted model catalogue", style = MaterialTheme.typography.titleMedium)
+                    Text(if (BuildConfig.MODEL_CATALOG_URL.isBlank()) "This build includes a source-pinned Qwen starter pack. Its downloaded file is checked against a pinned SHA-256 digest before use." else "Online packs must pass the public-key signature check. Every downloaded file is checked against its declared size and SHA-256.")
                     Text(message, style = MaterialTheme.typography.bodySmall)
                     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = { scope.launch { refreshCatalogue() } },
-                        enabled = !loading && BuildConfig.MODEL_CATALOG_URL.isNotBlank()
+                        enabled = !loading
                     ) {
-                        Text(if (loading) "Checking…" else "Refresh signed catalogue")
+                        Text(if (loading) "Checking…" else "Refresh model catalogue")
                     }
                     if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
-                        Text("Catalogue endpoint is not configured. No model downloads are enabled in this build.", style = MaterialTheme.typography.bodySmall)
+                        Text("Built-in starter: Qwen3 0.6B Q3_K_M · approximately 414 MB · Apache-2.0. The model downloads only once and remains in app storage.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -469,7 +467,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                     Text(entry.pack.id, style = MaterialTheme.typography.titleMedium)
                     Text("Family: ${entry.family} · Version: ${entry.pack.version}", style = MaterialTheme.typography.bodySmall)
                     Text("Licence: ${entry.licenseId}", style = MaterialTheme.typography.bodySmall)
-                    Text("Size: ${entry.pack.expectedBytes / (1024 * 1024)} MB · ABI: ${entry.supportedAbis.joinToString().ifBlank { "Any supported ABI" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Size: ${if (entry.pack.expectedBytes > 0L) "${entry.pack.expectedBytes / (1024 * 1024)} MB" else "about 414 MB (exact size checked by SHA-256)"} · ABI: ${entry.supportedAbis.joinToString().ifBlank { "Any supported ABI" }}", style = MaterialTheme.typography.bodySmall)
                     Text("Type: ${entry.modality} · Format: ${entry.format} · Runtime: ${entry.runtime}", style = MaterialTheme.typography.bodySmall)
                     Text("RAM: minimum ${entry.minimumRamMb} MB · recommended ${entry.recommendedRamMb} MB · free storage: ${entry.minimumFreeStorageMb} MB", style = MaterialTheme.typography.bodySmall)
                     val ramCompatible = device.totalRamMb >= entry.minimumRamMb
