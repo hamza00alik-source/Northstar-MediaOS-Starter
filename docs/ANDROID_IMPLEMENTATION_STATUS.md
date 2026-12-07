@@ -22,8 +22,8 @@ Last updated: 2026-12-07
 ## Not implemented / not yet verified
 
 - No model checkpoint is bundled in the APK.
-- No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. The default key is intentionally empty, so manifest verification rejects all catalogues until a trusted key is pinned.
-- The signed-manifest verifier is not yet connected to a manifest fetch/cache service, Model Center UI or ModelPackManager. Model Center therefore remains candidate/status-only; there are no working model download buttons yet.
+- No real production signing key, pinned release key, signed model manifest, production manifest URL, verified model URL/size/hash or licence approval has been provisioned. Both build properties default to empty, so catalogue loading and downloads remain disabled until a trusted public key and HTTPS endpoint are configured.
+- A bounded HTTPS catalogue fetcher now verifies signed manifests before the Model Center accepts entries. Verified entries are connected to ModelPackManager with download progress, cancellation, removal and post-download SHA-256 verification. There is no offline manifest cache yet.
 - No local Qwen, vision, image, audio or Wan inference runtime is integrated.
 - The APK build is verified at the cited commit; later commits changing Gradle key configuration and documentation are still subject to their own CI runs.
 - Training feedback capture is a local primitive; production jobs do not yet automatically call it.
@@ -46,7 +46,7 @@ Last updated: 2026-12-07
 
 1. Provision a protected ECDSA signing keypair and pin its public key in the release build.
 2. Publish a signed catalogue containing only model packs with verified licences, URLs, sizes and hashes.
-3. Connect catalogue fetch/cache, signature verification, Model Center, download progress and post-download verification.
+3. Provision and publish a signed model catalogue, then test real model downloads, cancellation, checksum failures and install lifecycle.
 4. Integrate the first small local language runtime and test inference with networking disabled.
 5. Connect the feedback journal to production jobs, then add approved-data export, training and held-out evaluation.
 6. Add Rust Android target, JNI bridge and parity tests.
