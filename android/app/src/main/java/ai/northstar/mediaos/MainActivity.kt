@@ -22,7 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +36,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NorthstarApp() {
+    val context = LocalContext.current
+    val device = remember(context) { DeviceProfile.detect(context) }
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             LazyColumn(
@@ -73,7 +77,19 @@ private fun NorthstarApp() {
                     Text("Models run on this device. Internet is used for research, model downloads and platform connections—not cloud inference.", style = MaterialTheme.typography.bodyMedium)
                 }
                 item {
-                    OutlinedButton(onClick = { }) { Text("Device compatibility · Initializing") }
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Device profile · Initial screening", style = MaterialTheme.typography.titleMedium)
+                            Text("${device.manufacturer} ${device.device}")
+                            Text("SoC: ${device.soc}")
+                            Text("Android ${device.androidVersion} · ${device.cpuCores} CPU cores")
+                            Text("RAM: ${device.totalRamMb / 1024} GB total · ${device.availableRamMb / 1024} GB available")
+                            Text("Free app storage: ${device.freeStorageMb / 1024} GB")
+                            Text("ABI: ${device.supportedAbis.firstOrNull() ?: "Unknown"}")
+                            Text(device.tier, color = MaterialTheme.colorScheme.primary)
+                            Text("Final model compatibility requires per-model runtime and accelerator tests.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
