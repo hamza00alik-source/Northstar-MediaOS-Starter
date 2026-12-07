@@ -4,7 +4,7 @@ Last updated: 2026-12-07
 
 ## Current count and what it means
 
-Northstar Model Center now lists **18 specialist model departments**. These are department-level candidates, not 18 installed or downloadable model packs. A family can later contain multiple model packs (for example, tiny, small, multilingual, or device-accelerated variants), so there is no fixed total-download limit.
+Northstar Model Center now lists **18 specialist model departments**. These are department-level candidates, not 18 installed or downloadable model packs; candidate slots are not unique approved downloads. A family can later contain multiple model packs (for example, tiny, small, multilingual, or device-accelerated variants), so there is no fixed total-download limit.
 
 **Currently downloadable model packs: zero by default.** The repository has no production catalogue URL, pinned catalogue public key, real pack URLs, verified file hashes/sizes, or completed licence approvals. Do not display a research candidate as a ready-to-download model. The signed catalogue mechanism must approve each exact pack before the app offers it.
 
@@ -27,7 +27,7 @@ Northstar Model Center now lists **18 specialist model departments**. These are 
 | Semantic search | Small multilingual sentence-embedding models | Find briefs, media assets and past work by meaning | Research candidate |
 | Translation | Small multilingual translation models / Qwen | Localize captions, scripts and subtitles | Research candidate |
 | Safety & rights review | Compact text/image moderation models + deterministic checks | Flag outputs for human review | Research candidate; never replaces human review |
-| Subtitle alignment | Whisper timestamps / forced-alignment specialists | Timed subtitle tracks and audio-text alignment | Research candidate |
+| Subtitle alignment | Whisper timestamps / forced-alignment specialists | Timed subtitle tracks and audio-text alignment | Research candidate |\n| Workflow/code assistance | Qwen2.5-Coder 0.5B / small code models | Structured production workflow assistance | Research candidate |\n| Creative QA and analytics | Northstar MiniLab classifiers / small language model | Export checks, variant ranking and campaign summaries | Partial Rust foundation |
 
 ## Practical pretrained-model shortlist
 
