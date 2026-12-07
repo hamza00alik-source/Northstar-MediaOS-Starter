@@ -42,7 +42,7 @@ jobs:
             --platform 26 \
             build --release \
             --manifest-path Cargo.toml \
-            --out ../../android/app/src/main/jniLibs
+            -o ../../android/app/src/main/jniLibs
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
