@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'rust/northstar-minilab-mobile/**'
       - '.github/workflows/android-apk.yml'
   pull_request:
     paths:
@@ -40,9 +41,9 @@ jobs:
             --target armeabi-v7a \
             --target x86_64 \
             --platform 26 \
+            -o ../../android/app/src/main/jniLibs \
             build --release \
-            --manifest-path Cargo.toml \
-            -o ../../android/app/src/main/jniLibs
+            --manifest-path Cargo.toml
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
