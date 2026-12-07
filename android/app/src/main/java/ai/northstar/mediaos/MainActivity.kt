@@ -308,7 +308,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("10 specialist model families", style = MaterialTheme.typography.titleMedium)
+            Text("18 model departments · research candidates", style = MaterialTheme.typography.titleMedium)
             Text("Only signed packs above are installable. Research candidates are not download sources.", style = MaterialTheme.typography.bodySmall)
         }
         items(ModelCatalog.families, key = { "family-${it.id}" }) { family ->
