@@ -46,6 +46,12 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 
+private data class StoryboardShot(
+    val id: String,
+    val title: String,
+    val prompt: String,
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,6 +123,15 @@ private fun NorthstarApp() {
     var wanDownloadLabel by remember { mutableStateOf("Not downloaded") }
     var wanDownloadProgress by remember { mutableFloatStateOf(0f) }
     var wanPrompt by remember { mutableStateOf("") }
+    var storyboardShots by remember {
+        mutableStateOf(
+            listOf(
+                StoryboardShot("shot-1", "Shot 1 · Opening", ""),
+                StoryboardShot("shot-2", "Shot 2 · Main action", ""),
+                StoryboardShot("shot-3", "Shot 3 · Closing", "")
+            )
+        )
+    }
     var wanStatus by remember { mutableStateOf("Wan2.1 text-to-video is ready to set up") }
 
     // Every reviewed result triggers a bounded local learning attempt.
@@ -484,58 +499,143 @@ private fun NorthstarApp() {
                         }
                     }
 
-                    Text("WAN 2.1 · Neural text-to-video", style = MaterialTheme.typography.titleMedium)
-                    Text("Generates real video frames with the local Wan2.1 diffusion model. No cloud inference. Download the model pack from Models first.")
+                    Text("WAN 2.1 · Multi-shot storyboard", style = MaterialTheme.typography.titleMedium)
+                    Text("Create a sequence of separately generated neural video shots. Northstar generates them in storyboard order, saves each shot to the selected project, then joins them into one MP4. Keep the shared description consistent to help preserve the subject and visual style.")
                     OutlinedTextField(
                         value = wanPrompt,
                         onValueChange = { wanPrompt = it },
-                        label = { Text("Describe the video to generate") },
+                        label = { Text("Shared subject, setting and visual style") },
                         modifier = Modifier.fillMaxWidth(),
-                        minLines = 3
+                        minLines = 2
                     )
+                    storyboardShots.forEachIndexed { index, shot ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(shot.title, style = MaterialTheme.typography.titleSmall)
+                                    Spacer(Modifier.weight(1f))
+                                    if (storyboardShots.size > 1) {
+                                        TextButton(onClick = {
+                                            storyboardShots = storyboardShots.filterNot { it.id == shot.id }
+                                        }) { Text("Remove") }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = shot.title,
+                                    onValueChange = { value ->
+                                        storyboardShots = storyboardShots.map {
+                                            if (it.id == shot.id) it.copy(title = value) else it
+                                        }
+                                    },
+                                    label = { Text("Shot title") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = shot.prompt,
+                                    onValueChange = { value ->
+                                        storyboardShots = storyboardShots.map {
+                                            if (it.id == shot.id) it.copy(prompt = value) else it
+                                        }
+                                    },
+                                    label = { Text("What happens in this shot?") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = 2
+                                )
+                                Text("Shot ${index + 1} · 17 frames · 8 fps · generated independently", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (storyboardShots.size < 8) {
+                                    val number = storyboardShots.size + 1
+                                    storyboardShots = storyboardShots + StoryboardShot(
+                                        "shot-${System.currentTimeMillis()}",
+                                        "Shot $number",
+                                        ""
+                                    )
+                                }
+                            },
+                            enabled = storyboardShots.size < 8 && !wanGenerating
+                        ) { Text("Add shot") }
+                        Text("${storyboardShots.size} / 8 shots", style = MaterialTheme.typography.bodySmall)
+                    }
                     MetricCard("Wan engine", wanStatus)
                     Button(
                         onClick = {
-                            runCatching { wanModelManager.installedDirectory() }
-                                .onFailure { wanStatus = "Wan model pack is not installed. Open Models to download it." }
-                                .onSuccess { pack ->
-                                    wanGenerating = true
-                                    wanStatus = "Starting local Wan2.1 inference…"
-                                    wanVideoRuntime.generate(pack, wanPrompt) { line ->
-                                        mainHandler.post { wanStatus = line }
-                                    }.whenComplete { file, error ->
-                                        mainHandler.post {
-                                            wanGenerating = false
-                                            if (error != null) {
-                                                wanStatus = "Wan generation failed: ${error.cause?.message ?: error.message}"
-                                            } else {
-                                                val projectId = selectedProjectId
-                                                if (projectId != null) {
-                                                    runCatching {
-                                                        projectStore.importGeneratedAsset(projectId, file, "video", "video/webm")
-                                                        projectAssets = projectStore.listAssets(projectId)
-                                                    }.onFailure { wanStatus = "Generated video, but project import failed: ${it.message}" }
-                                                }
-                                                pendingWanVideoExport = file
-                                                wanVideoExportPicker.launch(file.name)
-                                                wanStatus = "WAN generated a real local video · ${file.length() / (1024 * 1024)} MB"
-                                            }
-                                        }
+                            val pack = runCatching { wanModelManager.installedDirectory() }
+                                .getOrElse {
+                                    wanStatus = "Wan model pack is not installed. Open Models to download it."
+                                    return@Button
+                                }
+                            val projectId = selectedProjectId
+                            if (projectId == null) {
+                                wanStatus = "Create or select a project before generating a storyboard."
+                                return@Button
+                            }
+                            val shots = storyboardShots.toList()
+                            if (wanPrompt.isBlank() || shots.any { it.prompt.isBlank() || it.title.isBlank() }) {
+                                wanStatus = "Enter the shared visual description and a title and prompt for every shot."
+                                return@Button
+                            }
+                            wanGenerating = true
+                            wanStatus = "Preparing ${shots.size} storyboard shots…"
+                            CompletableFuture.supplyAsync {
+                                val generatedAssets = mutableListOf<LocalMediaAsset>()
+                                shots.forEachIndexed { index, shot ->
+                                    val fullPrompt = "${wanPrompt.trim()}. Shot: ${shot.prompt.trim()}"
+                                    mainHandler.post {
+                                        wanStatus = "Generating shot ${index + 1}/${shots.size}: ${shot.title}"
+                                    }
+                                    val clip = wanVideoRuntime.generate(pack, fullPrompt) { line ->
+                                        mainHandler.post { wanStatus = "Shot ${index + 1}/${shots.size}: $line" }
+                                    }.get()
+                                    val asset = projectStore.importGeneratedAsset(
+                                        projectId, clip, "video", "video/webm"
+                                    )
+                                    generatedAssets += asset
+                                    mainHandler.post {
+                                        projectAssets = projectStore.listAssets(projectId)
+                                        wanStatus = "Shot ${index + 1}/${shots.size} generated and saved"
                                     }
                                 }
+                                val stamp = System.currentTimeMillis()
+                                val output = java.io.File(context.filesDir, "exports/northstar-storyboard-$stamp.mp4")
+                                mainHandler.post { wanStatus = "Joining ${generatedAssets.size} shots into the final MP4…" }
+                                videoComposer.exportProject(generatedAssets, output).get()
+                            }.whenComplete { file, error ->
+                                mainHandler.post {
+                                    wanGenerating = false
+                                    if (error != null) {
+                                        wanStatus = "Storyboard stopped: ${error.cause?.message ?: error.message}. Completed shots remain saved in the project."
+                                    } else {
+                                        pendingVideoExport = file
+                                        wanStatus = "Storyboard complete · ${shots.size} generated shots · ${file.length() / (1024 * 1024)} MB MP4"
+                                        videoExportPicker.launch(file.name)
+                                    }
+                                }
+                            }
                         },
                         enabled = wanPackReady && !wanGenerating && !wanDownloading &&
-                            wanPrompt.isNotBlank() && Build.VERSION.SDK_INT >= 28 && device.totalRamMb >= 12_288L &&
+                            wanPrompt.isNotBlank() && storyboardShots.isNotEmpty() &&
+                            storyboardShots.all { it.title.isNotBlank() && it.prompt.isNotBlank() } &&
+                            selectedProjectId != null && Build.VERSION.SDK_INT >= 28 &&
+                            device.totalRamMb >= 12_288L &&
                             device.supportedAbis.any { it == "arm64-v8a" }
-                    ) { Text(if (wanGenerating) "Generating locally…" else "Generate video with Wan2.1") }
+                    ) { Text(if (wanGenerating) "Generating storyboard…" else "Generate all shots and export MP4") }
                     if (wanGenerating) {
                         OutlinedButton(onClick = {
                             wanVideoRuntime.cancel()
                             wanGenerating = false
-                            wanStatus = "Wan generation cancellation requested"
-                        }) { Text("Cancel generation") }
+                            wanStatus = "Wan generation cancellation requested. Already completed shots remain saved."
+                        }) { Text("Cancel storyboard") }
                     }
-                    Text("Initial mobile profile: 416×240, 17 frames, 8 fps. High-end ARM64 Android devices with Vulkan and at least 12 GB RAM are required. Longer videos can be assembled from generated shots.")
+                    Text("Mobile profile: each shot is 416×240, 17 frames at 8 fps. This produces a short sequence; longer projects can use more shots. WAN requires ARM64, Vulkan and at least 12 GB RAM. Visual identity between independently generated shots is prompt-guided, not guaranteed frame-locked continuity.")
                     Spacer(Modifier.height(12.dp))
 
                     MetricCard("Native Rust engine", nativeCoreVersion)
