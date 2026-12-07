@@ -31,8 +31,8 @@ object LightweightModelRegistry {
         ),
         LightweightModelFamily(
             "kokoro-82m", "Kokoro 82M", "Text-to-speech / voiceover",
-            "~90–150 MB model files", 2048, "sherpa-onnx", "Adapter pending",
-            "Compact neural speech synthesis; voice and language packs are separate."
+            "~334 MiB download · ~383 MiB installed", 3072, "sherpa-onnx", "Adapter pending",
+            "Kokoro model.onnx is about 310–330 MB plus voices, tokens and phonemizer data; too large to treat as a tiny model. English and multilingual packs are available upstream."
         ),
         LightweightModelFamily(
             "pose-landmarker-lite", "Pose Landmarker Lite", "Motion / pose tracking",
