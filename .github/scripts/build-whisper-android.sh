@@ -8,7 +8,7 @@ NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_HOME:-}/ndk/27.2.12479018
 if [[ -z "$NDK" ]]; then echo "Android NDK path not found" >&2; exit 2; fi
 mkdir -p "$WORK" "$OUT"
 if [[ ! -d "$SRC/.git" ]]; then
-  git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git "$SRC"
+  git clone --depth 1 --recurse-submodules --shallow-submodules --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git "$SRC"
 fi
 cmake -S "$ROOT/android/app/src/main/cpp" -B "$WORK/build" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
