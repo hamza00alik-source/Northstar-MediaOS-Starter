@@ -256,6 +256,21 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                     Text("Family: ${entry.family} · Version: ${entry.pack.version}", style = MaterialTheme.typography.bodySmall)
                     Text("Licence: ${entry.licenseId}", style = MaterialTheme.typography.bodySmall)
                     Text("Size: ${entry.pack.expectedBytes / (1024 * 1024)} MB · ABI: ${entry.supportedAbis.joinToString().ifBlank { "Any supported ABI" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Type: ${entry.modality} · Format: ${entry.format} · Runtime: ${entry.runtime}", style = MaterialTheme.typography.bodySmall)
+                    Text("RAM: minimum ${entry.minimumRamMb} MB · recommended ${entry.recommendedRamMb} MB · free storage: ${entry.minimumFreeStorageMb} MB", style = MaterialTheme.typography.bodySmall)
+                    val ramCompatible = device.totalRamMb >= entry.minimumRamMb
+                    val storageCompatible = device.freeStorageMb >= entry.minimumFreeStorageMb
+                    val deviceCompatible = ramCompatible && storageCompatible
+                    Text(
+                        when {
+                            !ramCompatible -> "Not suitable: this device has ${device.totalRamMb} MB total RAM."
+                            !storageCompatible -> "Not enough free storage: ${device.freeStorageMb} MB available."
+                            device.totalRamMb < entry.recommendedRamMb -> "Compatible, but below recommended RAM."
+                            else -> "Device resource requirements met."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (deviceCompatible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
                     Text("Licence details: ${entry.licenseUrl}", style = MaterialTheme.typography.bodySmall)
                     Text(
                         status?.let { "${it.state} · ${it.progressPercent}%" } ?: "Not downloaded",
@@ -297,7 +312,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                                     }
                                 }
                             },
-                            enabled = status?.state != ModelDownloadState.RUNNING &&
+                            enabled = deviceCompatible &&
+                                status?.state != ModelDownloadState.RUNNING &&
                                 status?.state != ModelDownloadState.QUEUED &&
                                 status?.state != ModelDownloadState.VERIFYING
                         ) { Text("Download model") }
@@ -308,7 +324,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("18 model departments · research candidates", style = MaterialTheme.typography.titleMedium)
+            Text("${ModelCatalog.families.size} model departments · research candidates", style = MaterialTheme.typography.titleMedium)
             Text("Only signed packs above are installable. Research candidates are not download sources.", style = MaterialTheme.typography.bodySmall)
         }
         items(ModelCatalog.families, key = { "family-${it.id}" }) { family ->
