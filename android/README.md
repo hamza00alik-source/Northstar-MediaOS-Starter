@@ -33,7 +33,7 @@ GitHub Actions workflow: `.github/workflows/android-apk.yml`. It builds and uplo
 - ECDSA/SHA-256 signed catalogue verifier and build-time public-key property.
 - Local training-feedback metadata journal with training eligibility disabled by default.
 
-The catalogue verifier and downloader are not yet connected to the Model Center. No real signing key, signed catalogue or verified model pack is configured, so the app does not currently offer model downloads. No inference runtime is integrated yet.
+The Model Center now fetches a bounded HTTPS manifest, verifies its ECDSA/SHA-256 signature, and exposes only compatible signed packs to the downloader. Download progress, cancellation, removal and post-download SHA-256 verification are wired. No production key, endpoint or signed model catalogue is configured in the repository, so the default build correctly offers no downloads. No inference runtime is integrated yet.
 
 ## Product rules
 
