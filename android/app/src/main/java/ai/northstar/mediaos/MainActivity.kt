@@ -422,10 +422,17 @@ private fun MiniLabScreen() {
                         val path = datasetPath ?: return@Button
                         running = true
                         scope.launch {
-                            trainingResult = withContext(Dispatchers.Default) {
-                                NativeMiniLab.trainCsvDataset(path, checkpointFile.absolutePath)
+                            trainingResult = try {
+                                withContext(Dispatchers.Default) {
+                                    NativeMiniLab.trainCsvDataset(path, checkpointFile.absolutePath)
+                                }
+                            } finally {
+                                withContext(Dispatchers.IO) { java.io.File(path).delete() }
+                                datasetPath = null
+                                datasetName = "Imported CSV removed after training"
+                                rightsConfirmed = false
+                                running = false
                             }
-                            running = false
                         }
                     },
                     enabled = !running && datasetPath != null && rightsConfirmed && nativeStatus.startsWith("Northstar Rust MiniLab")
