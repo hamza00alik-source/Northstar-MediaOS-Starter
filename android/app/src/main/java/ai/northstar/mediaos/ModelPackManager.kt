@@ -69,7 +69,7 @@ class ModelPackManager(context: Context) {
         if (target.exists()) target.delete()
 
         val usable = modelDirectory().usableSpace
-        val required = maxOf(pack.minimumFreeBytes, pack.expectedBytes)
+        val required = maxOf(pack.minimumFreeBytes, pack.expectedBytes.coerceAtLeast(0L))
         require(usable >= required) {
             "Not enough free storage. Need at least $required bytes; available $usable bytes."
         }
@@ -80,7 +80,7 @@ class ModelPackManager(context: Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
-            .setDestinationUri(Uri.fromFile(target))
+            .setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, "northstar-models/${pack.fileName}")
 
         val id = downloadManager.enqueue(request)
         preferences.edit().putLong(key(pack.id), id).apply()
@@ -89,7 +89,7 @@ class ModelPackManager(context: Context) {
 
     fun status(pack: ModelPack): ModelDownloadStatus {
         val target = targetFile(pack)
-        if (target.exists() && target.length() == pack.expectedBytes &&
+        if (target.exists() && (pack.expectedBytes <= 0L || target.length() == pack.expectedBytes) &&
             sha256(target).equals(pack.expectedSha256, ignoreCase = true)
         ) {
             return ModelDownloadStatus(pack.id, preferences.getLong(key(pack.id), -1L),
@@ -131,8 +131,10 @@ class ModelPackManager(context: Context) {
         validate(pack)
         val target = targetFile(pack)
         require(target.isFile) { "Model file has not been downloaded." }
-        require(target.length() == pack.expectedBytes) {
-            "Model file size mismatch: expected ${pack.expectedBytes}, got ${target.length()}."
+        if (pack.expectedBytes > 0L) {
+            require(target.length() == pack.expectedBytes) {
+                "Model file size mismatch: expected ${pack.expectedBytes}, got ${target.length()}."
+            }
         }
         val actual = sha256(target)
         require(actual.equals(pack.expectedSha256, ignoreCase = true)) {
@@ -144,7 +146,7 @@ class ModelPackManager(context: Context) {
 
     fun installedFile(pack: ModelPack): File? {
         val file = targetFile(pack)
-        return if (file.isFile && file.length() == pack.expectedBytes &&
+        return if (file.isFile && (pack.expectedBytes <= 0L || file.length() == pack.expectedBytes) &&
             sha256(file).equals(pack.expectedSha256, ignoreCase = true)
         ) file else null
     }
@@ -166,7 +168,7 @@ class ModelPackManager(context: Context) {
         require(uri.scheme == "https" && !uri.host.isNullOrBlank()) {
             "Model downloads must use HTTPS."
         }
-        require(pack.expectedBytes > 0L) { "Expected model size must be positive." }
+        require(pack.expectedBytes == -1L || pack.expectedBytes > 0L) { "Expected model size must be positive or -1 when the source does not publish an exact byte count." }
         require(pack.expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
             "A valid SHA-256 digest is required."
         }
