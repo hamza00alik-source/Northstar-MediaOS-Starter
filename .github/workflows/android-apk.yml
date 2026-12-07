@@ -1,0 +1,76 @@
+name: Android APK
+
+concurrency:
+  group: northstar-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [mobile-first-offline-ai]
+    paths:
+      - "android/**"
+      - "rust/**"
+      - ".github/workflows/android-apk.yml"
+      - ".github/scripts/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "rust/**"
+      - ".github/workflows/android-apk.yml"
+      - ".github/scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 ndk;27.2.12479018'
+      - name: Build pinned Wan2.1 Android ARM64 Vulkan engine
+        run: bash .github/scripts/build-wan-android.sh
+      - name: Build pinned Whisper.cpp CPU runtime for Android ARM64
+        run: bash .github/scripts/build-whisper-android.sh
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build Rust core for Android ARM64
+        working-directory: rust/northstar-core
+        run: cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs build --release
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Assemble online-enabled, local-inference debug APK
+        run: gradle -p android :app:assembleDebug
+      - name: Verify online distribution and local inference boundary
+        run: |
+          python - <<'PY'
+          import pathlib
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml").read_text()
+          assert "android.permission.INTERNET" in manifest
+          assert "android.permission.ACCESS_NETWORK_STATE" in manifest
+          assert 'usesCleartextTraffic="false"' in manifest
+          assert 'usesCleartextTraffic="true"' not in manifest
+          native = pathlib.Path("android/app/src/main/jniLibs/arm64-v8a")
+          wan = native / "libquartz-wan.so"
+          whisper = native / "libnorthstar_whisper.so"
+          assert wan.is_file() and wan.stat().st_size > 10_000_000
+          assert whisper.is_file() and whisper.stat().st_size > 100_000
+          print(f"HTTPS boundary verified; Wan ({wan.stat().st_size} bytes) and Whisper CPU runtime ({whisper.stat().st_size} bytes) packaged.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: northstar-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

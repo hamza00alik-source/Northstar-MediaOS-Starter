@@ -137,6 +137,60 @@ impl LinearClassifier {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> { serde_json::from_str(json) }
 }
 
+/// Train a tiny three-class motion bootstrap model on deterministic synthetic
+/// feature vectors. Replace/augment this seed corpus with reviewed video-derived
+/// motion features before claiming real-world motion accuracy.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MotionBootstrapReport {
+    pub model_id: String,
+    pub feature_names: Vec<String>,
+    pub training_examples: usize,
+    pub validation_examples: usize,
+    pub validation_accuracy: f32,
+    pub parameter_count: usize,
+    pub checkpoint: LinearClassifier,
+}
+
+fn synthetic_motion_example(label: usize, index: usize, offset: usize) -> Example {
+    let base: [f32; 6] = match label {
+        0 => [0.02, 0.01, 0.02, 0.01, 0.01, 0.02], // still
+        1 => [0.35, 0.12, 0.20, 0.55, 0.18, 0.72], // walk
+        _ => [0.78, 0.26, 0.61, 0.88, 0.42, 0.91], // run
+    };
+    let features = base.iter().enumerate().map(|(feature, value)| {
+        let noise_seed = (index * 17 + offset * 13 + feature * 7) % 11;
+        let noise = (noise_seed as f32 - 5.0) * 0.004;
+        (value + noise).max(0.0)
+    }).collect();
+    Example { features, label }
+}
+
+/// Deterministic CPU training entry point used by the Android APK.
+pub fn train_motion_bootstrap_json() -> Result<String, String> {
+    let training: Vec<Example> = (0..3).flat_map(|label| {
+        (0..40).map(move |index| synthetic_motion_example(label, index, 0))
+    }).collect();
+    let validation: Vec<Example> = (0..3).flat_map(|label| {
+        (0..12).map(move |index| synthetic_motion_example(label, index, 1000))
+    }).collect();
+    let mut model = LinearClassifier::new(6, 3).map_err(|error| error.to_string())?;
+    model.train(&training, &TrainingConfig::default()).map_err(|error| error.to_string())?;
+    let accuracy = model.accuracy(&validation).map_err(|error| error.to_string())?;
+    let report = MotionBootstrapReport {
+        model_id: "northstar-motion-bootstrap-v1".into(),
+        feature_names: vec![
+            "mean_speed".into(), "speed_variance".into(), "acceleration".into(),
+            "cadence".into(), "vertical_oscillation".into(), "periodicity".into(),
+        ],
+        training_examples: training.len(),
+        validation_examples: validation.len(),
+        validation_accuracy: accuracy,
+        parameter_count: model.weights.len() + model.biases.len(),
+        checkpoint: model,
+    };
+    serde_json::to_string_pretty(&report).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,4 +233,15 @@ mod tests {
         assert_eq!(model.train(&toy_data(), &TrainingConfig { epochs: 0, ..Default::default() }), Err(MiniLabError::InvalidConfig));
         assert_eq!(model.predict(&[1.0]), Err(MiniLabError::InvalidFeatureCount));
     }
+    #[test]
+    fn motion_bootstrap_trains_and_serializes_a_small_model() {
+        let json = train_motion_bootstrap_json().unwrap();
+        let report: MotionBootstrapReport = serde_json::from_str(&json).unwrap();
+        assert_eq!(report.model_id, "northstar-motion-bootstrap-v1");
+        assert_eq!(report.training_examples, 120);
+        assert_eq!(report.validation_examples, 36);
+        assert_eq!(report.parameter_count, 21);
+        assert!(report.validation_accuracy >= 0.90);
+    }
+
 }

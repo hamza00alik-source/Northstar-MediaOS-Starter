@@ -1,93 +1,104 @@
-# Northstar — MediaOS + Research Lab
+# Northstar MediaOS
 
-**Language decision (2026-12-02): Northstar is migrating to a Rust-first, ultimately Python-free application runtime.** The existing Python v1.8.0 implementation remains the legacy baseline until every capability is ported and verified. See [docs/RUST_MIGRATION.md](docs/RUST_MIGRATION.md) and [rust/README.md](rust/README.md). The first dependency-free Rust domain crate and Rust CI workflow are now present; this is a migration foundation, not yet a complete runtime replacement.
+**Northstar is becoming a native, mobile-first, offline AI media studio.**
 
-**Northstar is an internal working name only; public brand clearance is pending.**
+The Android phone is a first-class compute device. Northstar uses its CPU, GPU,
+supported NPU/AI accelerator, media codecs, RAM and storage through
+hardware-aware local runtimes. Windows support will follow on the same Rust
+core and project format.
 
-An independent AI-native media and technology venture with two separated divisions: Studios (commercial media production) and Research (model evaluation, dataset governance, fine-tuning experiments and future proprietary model development).
+## Non-negotiable architecture
 
-MediaOS uses replaceable model providers and does not claim to own a video foundation model. Hosted inference, GPU execution, publishing, contracts and external commitments are not part of the active production path; external commitments require explicit approval.
+- No cloud inference or hosted AI APIs.
+- No Cloudflare, Supabase or Agnes dependency.
+- No paid inference services.
+- Native Android APK, not a hosted page.
+- Rust-first production, timeline, dataset and model-management core.
+- Small specialist models for language, vision, image, video, speech, audio and motion.
+- Local model import and local SQLite storage.
+- Training data captured from real production outcomes from day one.
+- Generated outputs are not automatically treated as ground truth. Only
+  rights-cleared, human-reviewed, high-quality examples enter training.
+- Windows support later, reusing the same core.
 
-## System-first architecture
+## Repository map
 
-Northstar is being built as a runtime-independent production and research system. Android app, server, hosting and deployment choices are deliberately deferred until the core system is complete. See [docs/SYSTEM_FIRST_ARCHITECTURE.md](docs/SYSTEM_FIRST_ARCHITECTURE.md) for system boundaries, lifecycle, completion criteria and implementation order.
+- `android/` — native Kotlin/Jetpack Compose APK foundation.
+- `rust/northstar-core/` — Rust production, queue, media, timeline, learning
+  and dataset core.
+- `mediaos/` — legacy Python control plane retained during migration.
+- `research/` — model evaluation, experiments and small-model research.
+- `docs/MOBILE_FIRST_LOCAL_ARCHITECTURE.md` — full mobile-first blueprint.
+- `docs/MODEL_EVALUATION.md` — model/license/hardware research.
 
-## Current milestone — v1.8.0 (interruption recovery)
-Northstar now recovers interrupted local FFmpeg renders from their deterministic output path. If a process stops after the MP4 is written or the asset is saved, the next execution validates the existing file, verifies its digest, and finalizes the run without rerendering or duplicating the asset. Ambiguous, missing or changed artifacts fail closed for operator review. `GET /recovery/report` provides a read-only reconciliation report across runs, queue tasks, local video files and persisted provider task IDs; it never starts work or contacts a provider. This is layered on v1.7's fenced lease heartbeats and durable SQLite queue. Recovered videos remain pending for human review; publication and training rights stay disabled. No always-on worker or external provider is enabled. See [docs/INTERRUPTED_PRODUCTION_RECOVERY.md](docs/INTERRUPTED_PRODUCTION_RECOVERY.md) and [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
+## Android foundation status
 
-## Previous milestone — v1.5.1 (Agnes integration baseline)
-MediaOS now supports two gated Agnes video paths: per-scene AI clips with persisted task tracking and FFmpeg assembly, or a manuscript workflow that submits the approved Northstar script for AI scenes, TTS narration and subtitles. A local background poller can complete tasks without repeated manual polling. All provider and TTS calls remain disabled until separate service terms, commercial rights and explicit approval are confirmed. Completed videos are probed with FFprobe, and video rights approval is blocked unless technical QA passes. See docs/AGNES_INTEGRATION.md and docs/PRODUCTION_VERIFICATION.md.
+The current Android foundation includes:
+- Compose Studio / Models / Learning screens.
+- Device RAM, CPU, storage and ABI profile.
+- Local model import for GGUF, LiteRT-LM, TFLite, ExecuTorch and ONNX files.
+- HTTPS internet access for model catalogue refresh/downloads and Google Trends RSS; cached models and trend snapshots remain available offline.
+- App-private model storage and SHA-256 verification.
+- LiteRT-LM text inference with selectable CPU, GPU or NPU backend.
+- Local project create/edit/delete and persistence.
+- Local Wan2.1 T2V 1.3B text-to-video integration using a quantized multi-file model pack and native stable-diffusion.cpp Vulkan engine (high-end ARM64 devices only; build and physical-device verification pending).
+- Local Media3 video assembly from imported stills and footage, with optional background audio and MP4 export. This is deterministic editing/assembly, not neural video generation.
+- SQLite capture of actual model outputs, model revision, prompt, hashes and source group.
+- Human ratings, explicit training-rights review, source-disjoint dataset snapshots and preference pairs.
+- A small on-device text preference ranker trained from reviewed real outputs.
+- Internet access is restricted to HTTPS distribution/research workflows; inference, projects, learning and editing stay local. Cleartext HTTP is disabled.
 
-## ComfyUI execution bridge (read-only phase)
-MediaOS exposes `GET /execution/comfyui/status` and a mobile dashboard status indicator. It is loopback-only, disabled by default, and only performs GET requests to `/system_stats` and `/queue`. It does not submit workflows, execute custom nodes, download weights or start inference. A specific vetted workflow template and model checkpoint are required before generation can be implemented.
+This is an early operational Android foundation, not yet a completed media studio.
+The Rust ARM64 JNI library is packaged, but deeper project/timeline operations are
+not yet connected through JNI. Local text inference and deterministic MP4 assembly
+are implemented; neural image/video/audio generation, category-specific trainers,
+full timeline editing and production automation remain active work. Social publishing
+and analytics are not implemented yet and will require official provider APIs and
+user-authorized accounts.
 
-## Model registry and benchmark API
-The read-only model catalogue is available at `GET /models` and `GET /models/{model_id}`. `POST /models/{model_id}/eligibility-check` is a dry-run fail-closed policy check and never starts inference. Create and list persistent benchmark records at `POST /benchmarks` and `GET /benchmarks`; score records at `POST /benchmarks/{id}/score` with a SHA-256 digest of the output. The API records the supplied digest but does not verify the file bytes; `output_evidence_verified` therefore remains false. Benchmark records calculate a weighted score (1–5) and a quality screen from the fixed rubric. The screen is only a triage aid; it cannot grant publication or training rights. Supplied output hashes are recorded but not independently verified. No model execution is wired to these endpoints.
+## Build
 
-## CPU-only production path
-
-Northstar production is GPU-free by design. The Rust core includes a deterministic CPU artwork and FFmpeg/libx264 motion-graphics renderer; it requires no CUDA, GPU, Kaggle accelerator or hosted generation provider. It creates original procedural crystal visuals and animated scenes, with optional offline eSpeak NG narration and embedded captions, not neural text-to-video footage. See [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md) and the [verified 24-second sample report](docs/CPU_SAMPLE_VERIFICATION.md). The [CPU-only sample workflow](.github/workflows/cpu-video-sample.yml) renders and validates a real MP4 on a standard CPU runner, then uploads it as a downloadable workflow artifact.
-
-## Open model evaluation
-
-See [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) for the current open-weight model register, model-vs-code license distinctions, hardware requirements, territory restrictions, zero-cost feasibility assessment and the common Himalayan pink salt benchmark. Desk research only: no new model has been downloaded or run, and no additional provider is enabled. The machine-readable, fail-closed candidate list is [`research/model_registry.json`](research/model_registry.json); all model and execution-engine entries remain disabled.
-
-## Independent generation engine (research milestone)
-
-The Rust core defines a provider-independent generation contract and a working CPU-only procedural motion-graphics engine connected to its durable SQLite queue. GPU-based CogVideoX workers, Kaggle notebooks and GPU workflows have been retired from the repository. Northstar does not claim neural text-to-video generation; see [docs/CPU_ONLY_MEDIA_ENGINE.md](docs/CPU_ONLY_MEDIA_ENGINE.md).
-
-## Video-first production engine
-
-The scene-clip assembler now normalizes mixed source clips into a consistent portrait MP4 timeline (1080x1920, 30 fps by default), with configurable contain/cover framing and subtitle burn-in. This is a media-editing improvement, not a video-generation model. See [docs/VIDEO_ENGINE.md](docs/VIDEO_ENGINE.md) for the current pipeline, verification boundaries and next milestones.
-
-## First Studios sample
-
-The first Khewra pink rock salt video has a fact-checked pre-production brief at [`docs/FIRST_PINK_SALT_VIDEO_BRIEF.md`](docs/FIRST_PINK_SALT_VIDEO_BRIEF.md). It is not yet generated media; the Agnes external-generation and rights gates remain closed.
-
-## Production verification
-A local simulated HTTP contract test now exercises the real Agnes adapter through manuscript submission, task polling, MP4-shaped download, asset registration, idempotent polling and the human rights gate. It does not contact Agnes or generate real media. See [`docs/PRODUCTION_VERIFICATION.md`](docs/PRODUCTION_VERIFICATION.md) for the evidence boundary and real-production acceptance checklist. The first genuine AI video still requires an explicitly authorized, terms-reviewed provider run and human output inspection.
-
-## Production orchestration
-POST /orchestration/runs creates one local story draft, production job and visual prompt plan. Runs pause for human story approval. Advancing local stages does not call a provider. Read and advance runs through the orchestration endpoints.
-
-## Asset quality and visual triage
-- Images are decoded and checked for PNG/JPEG/WebP format, single-frame still image, dimensions (256–8192 px per side) and a 25 MB size cap.
-- SHA-256, byte size, dimensions and shot number are persisted.
-- Visual inspection flags near-uniform/low-contrast images, very low detail, almost-black/bright images, extreme aspect ratios and very few detected edges.
-- Flags are triage hints only. They do not prove aesthetic quality, factual accuracy, correct product identity or publishability.
-- Scene generation can resume by passing shot numbers already completed and persisted. Verify existing files and checksums before passing them. Provider retries remain disabled.
-- Technical QA, visual triage, rights review and human creative approval remain separate.
-
-## Local setup
-Requires Python 3.11+.
+Use Android Studio with JDK 17, Android SDK 36 and NDK 27.2.12479018. The project
+uses AGP 8.10.1, Gradle 8.11.1 and Kotlin 2.3.0. Build the Rust ARM64 library
+before assembling the APK:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-uvicorn mediaos.api:app --reload
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+cd rust/northstar-core
+cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs build --release
+cd ../..
+gradle -p android :app:assembleDebug
 ```
 
-Open http://127.0.0.1:8000/dashboard or http://127.0.0.1:8000/docs. Run tests with pytest. Database defaults to mediaos.db; set MEDIAOS_DB_PATH for another local path.
+Open the `android/` folder in Android Studio after the native library is built.
 
-## Proprietary model research
+The APK has HTTPS network access for model catalogue refreshes, Wi-Fi-only model
+downloads, public trend research and future official social-platform APIs. Model
+inference, project storage, learning and media editing remain on-device. Cleartext
+HTTP and remote AI inference are disabled. The starter model is installed only
+after the user chooses to download it; its file size and SHA-256 are checked.
 
-Northstar Research now includes StoryScore, a small supervised editorial model,
-and Northstar Mind v0.1, a byte-level causal Transformer trained from random
-initialization. Mind has a CPU-only training script and an optional PyTorch extra.
-It is not yet a useful general-purpose language model: a rights-cleared corpus,
-training run, held-out evaluation and human quality review are still required.
-See `research/NORTHSTAR_MIND.md`. No paid compute or external model service is enabled.
+## Rust core
 
-## Provider safety
-The Cloudflare FLUX.1 schnell image adapter and Agnes video adapter are blocked by default. Agnes must run separately on loopback; MediaOS does not store its API key. The Agnes adapter is connected to persisted multi-scene and manuscript workflows, task polling, downloads, background recovery and final video delivery. Manuscript mode requests Agnes-generated narration and subtitles; silent clip mode burns Northstar script captions into the MP4. No provider credentials or live generation are configured. No external provider requests or paid services are enabled.
+From `rust/northstar-core`:
 
-## Limitations and security
-The story engine is template-based, not a trained language model. Visual inspection uses basic image statistics, not a vision-language model. It cannot reliably detect wrong products, hallucinated scenes, text artifacts, brand misuse, factual errors or aesthetic problems. Human visual and rights review remain mandatory. The local still-image renderer creates motion graphics, not genuine AI-generated video. The Agnes route can assemble genuine AI-generated clips when a separately running Agnes service is explicitly enabled. Live video, voice and subtitle quality have not been verified. TTS requires its own terms and commercial-rights gate; no publication is automatic.
+```bash
+cargo test --locked
+```
 
-The API has no authentication and must only be run in a trusted local environment; do not expose it to the public internet.
+The Rust dataset store is rights-aware and modality-specific. It requires
+training rights, human review and a minimum quality score, and prevents source
+groups from leaking across train/validation/test splits.
 
-## Durable work queue
+## Learning from real work
 
-A host-independent SQLite queue supports idempotent enqueue, transactional claims, fenced leases, active lease renewal for long tasks, bounded retries, crash recovery and audited task transitions. The explicitly invoked worker executes registered local handlers only; no always-on service or provider generation is enabled. See [docs/DURABLE_WORK_QUEUE.md](docs/DURABLE_WORK_QUEUE.md).
+Northstar captures every local generation receipt with model revision,
+input/output hashes, project/source group, license, feedback and rights state.
+Only approved examples can enter training snapshots. The first small text
+preference model can train locally from reviewed positive and negative results.
+Category-specific generative trainers will update small adapters or student
+models only after sufficient examples and held-out evaluation. No self-training loop may promote its own
+outputs without independent evaluation.
 
+See [the mobile-first architecture](docs/MOBILE_FIRST_LOCAL_ARCHITECTURE.md).

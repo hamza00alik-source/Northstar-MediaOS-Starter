@@ -1,31 +1,18 @@
-import pytest
+from fastapi.testclient import TestClient
 
-from mediaos.providers import (
-    CostClass,
-    ProviderBlocked,
-    ProviderPolicy,
-    assert_provider_allowed,
-)
+from mediaos import api
+from mediaos.repository import Repository
 
 
-def test_unknown_cost_is_blocked_without_approval():
-    policy = ProviderPolicy(CostClass.UNKNOWN, True, True, False)
-    with pytest.raises(ProviderBlocked):
-        assert_provider_allowed(policy)
+def test_provider_catalog_is_empty_in_offline_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", Repository(tmp_path / "offline.sqlite3"))
+    response = TestClient(api.app).get("/providers")
+    assert response.status_code == 200
+    assert response.json()["providers"] == []
+    assert response.json()["generation_enabled"] is False
 
 
-def test_unreviewed_terms_are_blocked():
-    policy = ProviderPolicy(CostClass.FREE, False, True, False)
-    with pytest.raises(ProviderBlocked):
-        assert_provider_allowed(policy)
-
-
-def test_commercial_use_must_be_confirmed():
-    policy = ProviderPolicy(CostClass.FREE, True, False, False)
-    with pytest.raises(ProviderBlocked):
-        assert_provider_allowed(policy)
-
-
-def test_reviewed_free_provider_passes():
-    policy = ProviderPolicy(CostClass.FREE, True, True, False)
-    assert_provider_allowed(policy)
+def test_provider_check_route_is_not_exposed(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", Repository(tmp_path / "offline.sqlite3"))
+    response = TestClient(api.app).post("/providers/remote/check", json={})
+    assert response.status_code == 404

@@ -75,10 +75,10 @@ def generate_scene_assets(draft, job_id: UUID, provider: ImageProvider, output_d
             visual_inspection_status=quality["visual_inspection_status"],
             visual_flags=quality["visual_flags"],
             provenance=AssetProvenance(
-                source="Cloudflare Workers AI hosted inference", rights_holder="Unknown",
-                licence_basis="Hosted inference output; model licence alone does not establish hosted-service output rights",
+                source="Northstar local model runtime", rights_holder="Unknown",
+                licence_basis="Exact model, component and output rights require review",
                 publication_allowed=False, training_allowed=False, status=RightsStatus.UNREVIEWED,
-                notes=f"Model: @cf/black-forest-labs/flux-1-schnell; prompt: {scene.prompt}"),
+                notes=f"Local model: {getattr(provider, 'model_id', 'unregistered')}; prompt: {scene.prompt}. No training or publication rights are implied."),
             approval=ApprovalState.PENDING)
         assets.append(asset)
         if on_asset is not None:

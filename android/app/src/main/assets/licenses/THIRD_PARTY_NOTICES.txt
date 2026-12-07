@@ -1,0 +1,87 @@
+THIRD-PARTY NOTICES
+
+1. stable-diffusion.cpp
+
+Northstar's Android Wan2.1 inference executable is built from:
+https://github.com/leejet/stable-diffusion.cpp
+Pinned source commit:
+e31a86ce9110b11a98bd5990c329093244c2d1e3
+Northstar applies build-time Android compatibility changes for K-quantized
+UMT5 embedding rows, parameter tensor release, and CPU graph-cut memory
+budgeting. The reproducible patch is in .github/scripts/build-wan-android.sh;
+the upstream repository is not modified.
+
+Copyright (c) 2023 leejet
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. Wan2.1 model files (downloaded separately by the user)
+
+Base model: Wan-AI/Wan2.1-T2V-1.3B
+https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B
+
+Quantized GGUF conversion:
+https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF
+
+Companion text encoder and VAE:
+https://huggingface.co/off-grid-ai/Video-Companions-GGUF
+https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+
+The Wan2.1 model and the listed companion weights are identified by their
+upstream repositories as Apache-2.0. The GGUF file is a quantized conversion;
+the original model authors retain credit for the model. Model files are not
+bundled in the Northstar APK. They are downloaded from the linked repositories
+only after the user explicitly starts the model download. Review each source
+repository's current LICENSE and NOTICE files before commercial redistribution.
+
+3. whisper.cpp Android CPU runtime
+
+Northstar's local speech recognition adapter statically links whisper.cpp:
+https://github.com/ggml-org/whisper.cpp
+Pinned source tag: v1.7.6
+
+MIT License
+Copyright (c) 2023-2024 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+4. Whisper Tiny Q5_1 model weights (downloaded separately)
+
+Source: https://huggingface.co/ggerganov/whisper.cpp
+File: ggml-tiny-q5_1.bin
+The model weights are distributed under the MIT license as identified by the
+upstream model repository. The model is not bundled in the Northstar APK.

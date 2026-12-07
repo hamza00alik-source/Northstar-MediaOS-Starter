@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "catalogue_id": "northstar-android-starter-2026-12",
+  "models": [
+    {
+      "id": "qwen3-0-6b-litertlm-int8",
+      "name": "Qwen3 0.6B LiteRT-LM (INT8)",
+      "description": "Starter on-device language model for scripts, briefs and planning. Inference runs locally after download.",
+      "modality": [
+        "text",
+        "planning"
+      ],
+      "format": "litertlm",
+      "download_url": "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm",
+      "file_name": "Qwen3-0.6B.litertlm",
+      "size_bytes": 614000000,
+      "sha256": "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/litert-community/Qwen3-0.6B",
+      "minimum_android_api": 26,
+      "minimum_ram_mb": 3072,
+      "minimum_free_storage_mb": 1400,
+      "runtime": "LiteRT-LM 0.18.1",
+      "tier": "starter",
+      "recommended": true
+    },
+    {
+      "id": "whisper-tiny-q5-1",
+      "name": "Whisper Tiny Q5_1 · Speech recognition",
+      "description": "32.2 MB quantized multilingual speech-to-text weights. Local CPU transcription adapter is included. Requires a PCM16 mono 16 kHz WAV input; APK build and device verification are pending.",
+      "modality": [
+        "audio",
+        "speech-to-text",
+        "captions"
+      ],
+      "format": "bin",
+      "download_url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+      "file_name": "ggml-tiny-q5_1.bin",
+      "size_bytes": 32200000,
+      "sha256": "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+      "license": "MIT",
+      "license_url": "https://huggingface.co/ggerganov/whisper.cpp",
+      "minimum_android_api": 26,
+      "minimum_ram_mb": 1024,
+      "minimum_free_storage_mb": 96,
+      "runtime": "whisper.cpp Android ARM64 · adapter pending",
+      "tier": "lightweight",
+      "recommended": false
+    },
+    {
+      "id": "kokoro-int8-multilang-v1_1",
+      "name": "Kokoro 82M INT8 · Multilingual voice",
+      "description": "Offline neural voice generation for English and Chinese. Northstar verifies the package SHA-256 and extracts model, voices, tokens and phonemizer data locally.",
+      "modality": [
+        "audio",
+        "text-to-speech",
+        "voiceover"
+      ],
+      "format": "tar.bz2",
+      "download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2",
+      "file_name": "kokoro-int8-multi-lang-v1_1.tar.bz2",
+      "size_bytes": 147052523,
+      "sha256": "259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",
+      "minimum_android_api": 26,
+      "minimum_ram_mb": 3072,
+      "minimum_free_storage_mb": 600,
+      "runtime": "sherpa-onnx 2.0.3 · CPU",
+      "tier": "lightweight",
+      "recommended": false
+    }
+  ]
+}
