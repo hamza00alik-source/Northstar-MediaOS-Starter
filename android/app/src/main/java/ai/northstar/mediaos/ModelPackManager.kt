@@ -93,7 +93,7 @@ class ModelPackManager(context: Context) {
             sha256(target).equals(pack.expectedSha256, ignoreCase = true)
         ) {
             return ModelDownloadStatus(pack.id, preferences.getLong(key(pack.id), -1L),
-                ModelDownloadState.INSTALLED, target.length(), pack.expectedBytes, "SHA-256 verified")
+                ModelDownloadState.INSTALLED, target.length(), if (pack.expectedBytes > 0L) pack.expectedBytes else target.length(), "SHA-256 verified")
         }
 
         val id = preferences.getLong(key(pack.id), -1L)
