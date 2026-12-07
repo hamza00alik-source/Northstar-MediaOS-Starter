@@ -20,7 +20,7 @@ android {
         applicationId = "ai.northstar.mediaos"
         minSdk = 26
         targetSdk = 35
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         versionCode = northstarVersionCode
         versionName = northstarVersionName
         buildConfigField("String", "MODEL_CATALOG_PUBLIC_KEY_X509_BASE64", "\"$modelCatalogPublicKey\"")
