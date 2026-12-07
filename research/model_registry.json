@@ -241,6 +241,32 @@
       "runtime_adapter": "not_selected_android_adapter",
       "runtime_status": "research_only_mobile_demo_claim_not_android_runtime_verified",
       "review_status": "official_android_port_required_third_party_port_rejected_pending_reproducible_validation_and_component_license_review"
+    },
+    {
+      "id": "wan2-1-vace-1-3b",
+      "name": "Wan2.1 VACE 1.3B (archived research reference)",
+      "modality": [
+        "video_editing",
+        "video_generation"
+      ],
+      "organization": "Wan-AI",
+      "repository": "https://github.com/Wan-Video/Wan2.1",
+      "model_card": "https://github.com/Wan-Video/Wan2.1",
+      "checkpoint": "Historical benchmark identifier only; not the active Northstar T2V checkpoint.",
+      "code_license": "MIT (upstream repository; component review required)",
+      "weights_license": "not_verified",
+      "commercial_use": "blocked_pending_exact_checkpoint_and_component_license_review",
+      "output_training": "not_assumed_requires_separate_rights_review",
+      "territory": "not_reviewed",
+      "hardware_notes": "Archived compatibility identifier retained for historical benchmark records. Not available for download or execution; use the separately catalogued Wan2.1 T2V 1.3B Q4 candidate for current research.",
+      "evaluation_priority": 99,
+      "enabled": false,
+      "generation_allowed": false,
+      "publication_allowed": false,
+      "training_allowed": false,
+      "review_status": "archived_legacy_identifier_not_approved_for_execution",
+      "runtime_adapter": "none",
+      "runtime_status": "metadata_only_archived"
     }
   ],
   "execution_engines": []
