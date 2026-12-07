@@ -422,7 +422,7 @@ private fun MiniLabScreen() {
                         val path = datasetPath ?: return@Button
                         running = true
                         scope.launch {
-                            trainingResult = withContext(Dispatchers.IO) {
+                            trainingResult = withContext(Dispatchers.Default) {
                                 NativeMiniLab.trainCsvDataset(path, checkpointFile.absolutePath)
                             }
                             running = false
@@ -430,7 +430,7 @@ private fun MiniLabScreen() {
                     },
                     enabled = !running && datasetPath != null && rightsConfirmed && nativeStatus.startsWith("Northstar Rust MiniLab")
                 ) { Text(if (running) "Training dataset…" else "Train and evaluate CSV") }
-                Text("CSV columns must be x1,x2,label. Binary labels 0/1, at least 12 rows, at least 4 examples per class, maximum 10 MB. A deterministic stratified split keeps test data out of training.", style = MaterialTheme.typography.labelSmall)
+                Text("CSV columns must be x1,x2,label. Binary labels 0/1, at least 12 rows, at least 4 examples per class, maximum 10 MB and 20,000 rows. A deterministic stratified split keeps test data out of training.", style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Local learning pipeline status", style = MaterialTheme.typography.titleMedium)
