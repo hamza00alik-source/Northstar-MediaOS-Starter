@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -115,23 +116,104 @@ private fun HomeScreen(
     }
 }
 
+private suspend fun downloadAndVerifyPack(
+    entry: VerifiedModelPack,
+    manager: ModelPackManager,
+    onStatus: (ModelDownloadStatus) -> Unit
+): String {
+    withContext(Dispatchers.IO) { manager.enqueue(entry.pack) }
+    while (true) {
+        val current = withContext(Dispatchers.IO) { manager.status(entry.pack) }
+        onStatus(current)
+        when (current.state) {
+            ModelDownloadState.VERIFYING -> {
+                withContext(Dispatchers.IO) { manager.verifyAndInstall(entry.pack) }
+                val installed = withContext(Dispatchers.IO) { manager.status(entry.pack) }
+                onStatus(installed)
+                return if (installed.state == ModelDownloadState.INSTALLED) {
+                    "${entry.pack.id} downloaded and SHA-256 verified."
+                } else {
+                    "Model file downloaded but installation verification is incomplete."
+                }
+            }
+            ModelDownloadState.INSTALLED -> return "${entry.pack.id} is installed and verified."
+            ModelDownloadState.FAILED -> return current.message.ifBlank { "Model download failed." }
+            ModelDownloadState.MISSING -> return current.message.ifBlank { "Model download record is missing." }
+            else -> delay(900)
+        }
+    }
+}
+
 @Composable
 private fun ModelCenterScreen(device: DeviceProfile) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember(context) { ModelPackManager(context) }
+    val preferences = remember(context) {
+        context.getSharedPreferences("northstar_model_center", android.content.Context.MODE_PRIVATE)
+    }
     var loading by remember { mutableStateOf(false) }
     var message by remember {
         mutableStateOf(
             if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
                 "This build has no signed catalogue endpoint configured."
             } else {
-                "Refresh the signed catalogue to discover compatible model packs."
+                "Checking the signed catalogue…"
             }
         )
     }
     var verifiedPacks by remember { mutableStateOf<List<VerifiedModelPack>>(emptyList()) }
     val statuses = remember { mutableStateMapOf<String, ModelDownloadStatus>() }
+
+    suspend fun refreshCatalogue() {
+        if (loading) return
+        loading = true
+        message = "Fetching and verifying signed catalogue…"
+        try {
+            val found = withContext(Dispatchers.IO) { ModelCatalogRepository.fetchVerified() }
+            verifiedPacks = found
+            statuses.clear()
+            found.forEach { entry ->
+                statuses[entry.pack.id] = withContext(Dispatchers.IO) { manager.status(entry.pack) }
+            }
+
+            val starter = found.singleOrNull { it.autoInstallOnFirstLaunch }
+            if (starter != null) {
+                val existing = statuses[starter.pack.id]
+                if (existing?.state == ModelDownloadState.INSTALLED) {
+                    preferences.edit().putBoolean("starter_model_installed", true).apply()
+                } else if (preferences.getBoolean("starter_model_installed", false)) {
+                    message = "Starter model was previously installed. Optional packs remain available below."
+                } else if (existing?.state in setOf(
+                        ModelDownloadState.QUEUED,
+                        ModelDownloadState.RUNNING,
+                        ModelDownloadState.PAUSED,
+                        ModelDownloadState.VERIFYING
+                    )
+                ) {
+                    message = "The compatible starter model is already downloading or being verified."
+                } else {
+                    message = "Installing the one compatible starter language model…"
+                    message = downloadAndVerifyPack(starter, manager) { statuses[starter.pack.id] = it }
+                    if (statuses[starter.pack.id]?.state == ModelDownloadState.INSTALLED) {
+                        preferences.edit().putBoolean("starter_model_installed", true).apply()
+                    }
+                }
+            } else if (found.isEmpty()) {
+                message = "Signature verified, but no packs match this device's Android version and ABI."
+            } else {
+                message = "${found.size} signed, compatible model pack(s) verified."
+            }
+        } catch (error: Exception) {
+            message = error.message ?: "Catalogue verification failed."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(BuildConfig.MODEL_CATALOG_URL) {
+        if (BuildConfig.MODEL_CATALOG_URL.isNotBlank()) refreshCatalogue()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -145,37 +227,11 @@ private fun ModelCenterScreen(device: DeviceProfile) {
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Signed model catalogue", style = MaterialTheme.typography.titleMedium)
-                    Text("Only packs from a catalogue signed by the public key pinned into this build can appear here. Each pack is checked against its declared size and SHA-256 after download.")
+                    Text("Only packs signed by the public key pinned into this build can appear here. Every download is checked against its declared size and SHA-256.")
                     Text(message, style = MaterialTheme.typography.bodySmall)
                     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Button(
-                        onClick = {
-                            scope.launch {
-                                loading = true
-                                message = "Fetching and verifying signed catalogue…"
-                                try {
-                                    val found = withContext(Dispatchers.IO) {
-                                        ModelCatalogRepository.fetchVerified()
-                                    }
-                                    verifiedPacks = found
-                                    statuses.clear()
-                                    found.forEach { entry ->
-                                        statuses[entry.pack.id] = withContext(Dispatchers.IO) {
-                                            manager.status(entry.pack)
-                                        }
-                                    }
-                                    message = if (found.isEmpty()) {
-                                        "Signature verified, but no packs match this device's Android version and ABI."
-                                    } else {
-                                        "${found.size} signed, compatible model pack(s) verified."
-                                    }
-                                } catch (error: Exception) {
-                                    message = error.message ?: "Catalogue verification failed."
-                                } finally {
-                                    loading = false
-                                }
-                            }
-                        },
+                        onClick = { scope.launch { refreshCatalogue() } },
                         enabled = !loading && BuildConfig.MODEL_CATALOG_URL.isNotBlank()
                     ) {
                         Text(if (loading) "Checking…" else "Refresh signed catalogue")
@@ -232,30 +288,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                             onClick = {
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) { manager.enqueue(entry.pack) }
-                                        while (true) {
-                                            val current = withContext(Dispatchers.IO) { manager.status(entry.pack) }
-                                            statuses[entry.pack.id] = current
-                                            when (current.state) {
-                                                ModelDownloadState.VERIFYING -> {
-                                                    withContext(Dispatchers.IO) { manager.verifyAndInstall(entry.pack) }
-                                                    statuses[entry.pack.id] = withContext(Dispatchers.IO) {
-                                                        manager.status(entry.pack)
-                                                    }
-                                                    message = "${entry.pack.id} downloaded and SHA-256 verified."
-                                                    break
-                                                }
-                                                ModelDownloadState.INSTALLED,
-                                                ModelDownloadState.FAILED,
-                                                ModelDownloadState.MISSING -> {
-                                                    if (current.state == ModelDownloadState.FAILED) {
-                                                        message = current.message
-                                                    }
-                                                    break
-                                                }
-                                                else -> delay(900)
-                                            }
-                                        }
+                                        message = downloadAndVerifyPack(entry, manager) { statuses[entry.pack.id] = it }
                                     } catch (error: Exception) {
                                         message = error.message ?: "Model download failed."
                                     }
@@ -273,7 +306,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         item {
             Spacer(Modifier.height(4.dp))
             Text("10 specialist model families", style = MaterialTheme.typography.titleMedium)
-            Text("Research candidates below are not installable until they are represented in the signed catalogue.", style = MaterialTheme.typography.bodySmall)
+            Text("Only signed packs above are installable. Research candidates are not download sources.", style = MaterialTheme.typography.bodySmall)
         }
         items(ModelCatalog.families, key = { "family-${it.id}" }) { family ->
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
