@@ -4,7 +4,7 @@ Last updated: 2026-12-07
 
 ## Current count and what it means
 
-Northstar Model Center now lists **16 specialist model families**. These are department-level candidates, not 16 installed or downloadable models. A family can later contain multiple model packs (for example, tiny, small, multilingual, or device-accelerated variants), so there is no fixed total-download limit.
+Northstar Model Center now lists **18 specialist model departments**. These are department-level candidates, not 18 installed or downloadable model packs. A family can later contain multiple model packs (for example, tiny, small, multilingual, or device-accelerated variants), so there is no fixed total-download limit.
 
 **Currently downloadable model packs: zero by default.** The repository has no production catalogue URL, pinned catalogue public key, real pack URLs, verified file hashes/sizes, or completed licence approvals. Do not display a research candidate as a ready-to-download model. The signed catalogue mechanism must approve each exact pack before the app offers it.
 
