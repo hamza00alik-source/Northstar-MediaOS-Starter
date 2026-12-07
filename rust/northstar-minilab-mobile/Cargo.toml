@@ -1,0 +1,13 @@
+[package]
+name = "northstar-minilab-mobile"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Dependency-light Rust CPU MiniLab JNI bridge for Northstar Android"
+
+[lib]
+name = "northstar_minilab"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
