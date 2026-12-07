@@ -14,7 +14,7 @@ object ModelCatalogRepository {
      */
     fun fetchVerified(): List<VerifiedModelPack> {
         val endpoint = BuildConfig.MODEL_CATALOG_URL.trim()
-        require(endpoint.isNotEmpty()) { "No model catalogue endpoint is configured in this build." }
+        if (endpoint.isEmpty()) return builtInStarterPacks()
         val parsed = URL(endpoint)
         require(parsed.protocol.equals("https", ignoreCase = true) && parsed.host.isNotBlank()) {
             "The model catalogue endpoint must use HTTPS."
