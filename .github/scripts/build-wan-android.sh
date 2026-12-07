@@ -87,6 +87,7 @@ cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
   -DSD_WEBM=ON \
   -DGGML_OPENMP=OFF \
   -DVulkan_INCLUDE_DIR="$WORK/Vulkan-Headers/include" \
+  -DCMAKE_CXX_FLAGS="-I$WORK/SPIRV-Headers/include" \
   -DVulkan_LIBRARY="$VULKAN_LIB" \
   -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)"
 
