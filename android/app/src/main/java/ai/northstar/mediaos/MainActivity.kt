@@ -177,6 +177,10 @@ private fun NorthstarApp() {
         onDispose { textRuntime.close() }
     }
 
+    DisposableEffect(whisperRuntime) {
+        onDispose { whisperRuntime.close() }
+    }
+
     DisposableEffect(wanVideoRuntime) {
         onDispose { wanVideoRuntime.close(); wanModelManager.cancelDownload() }
     }
@@ -921,7 +925,7 @@ private fun NorthstarApp() {
                             OutlinedButton(
                                 onClick = {
                                     pendingWhisperModel = model
-                                    whisperAudioPicker.launch("audio/*")
+                                    whisperAudioPicker.launch("audio/wav")
                                 },
                                 enabled = !whisperBusy
                             ) { Text(if (whisperBusy) "Transcribing…" else "Choose audio and transcribe locally") }
