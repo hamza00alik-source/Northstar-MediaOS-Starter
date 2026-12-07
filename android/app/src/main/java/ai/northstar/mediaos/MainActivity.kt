@@ -329,6 +329,8 @@ private fun ModelCenterScreen(device: DeviceProfile) {
 
 @Composable
 private fun MiniLabScreen() {
+    val context = LocalContext.current
+    val checkpointFile = remember(context) { java.io.File(context.filesDir, "northstar-minilab-demo.chk") }
     var nativeStatus by remember { mutableStateOf("Checking native Rust runtime…") }
     var trainingResult by remember { mutableStateOf("Run the CPU demo to train a tiny model from scratch on this phone.") }
     var running by remember { mutableStateOf(false) }
@@ -354,13 +356,18 @@ private fun MiniLabScreen() {
                 LaunchedEffect(running) {
                     if (running) {
                         trainingResult = withContext(Dispatchers.Default) {
-                            runCatching { NativeMiniLab.trainCpuDemo() }
+                            runCatching { NativeMiniLab.trainCpuDemo(checkpointFile.absolutePath) }
                                 .getOrElse { "Training failed: ${it.message ?: "unknown error"}" }
                         }
                         running = false
                     }
                 }
                 Text(trainingResult, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (checkpointFile.exists()) "Saved checkpoint: ${checkpointFile.length()} bytes · app-private storage"
+                    else "No saved checkpoint yet",
+                    style = MaterialTheme.typography.labelSmall
+                )
             }
         }
         Text("Local learning pipeline status", style = MaterialTheme.typography.titleMedium)
