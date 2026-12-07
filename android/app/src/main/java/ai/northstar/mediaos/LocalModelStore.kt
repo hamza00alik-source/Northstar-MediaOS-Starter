@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import java.io.BufferedInputStream
 import java.io.File
 import java.security.MessageDigest
 
@@ -19,14 +22,14 @@ data class LocalModel(
 
 class LocalModelStore(private val context: Context) {
     private val root = File(context.filesDir, "models").apply { mkdirs() }
-    private val allowed = setOf("gguf", "tflite", "litertlm", "pte", "onnx", "bin")
+    private val allowed = setOf("gguf", "tflite", "litertlm", "pte", "onnx", "bin", "tar.bz2")
 
     fun importModel(uri: Uri): LocalModel {
-        val name = queryName(uri) ?: "model-${System.currentTimeMillis()}.bin"
-        val ext = name.substringAfterLast('.', "").lowercase()
-        require(ext in allowed) { "Unsupported model format .$ext. Supported: ${allowed.joinToString()}" }
+        val name = queryName(uri) ?: "model-" + System.currentTimeMillis() + ".bin"
+        val ext = fileFormat(name)
+        require(ext in allowed) { "Unsupported model format .$ext. Supported: " + allowed.joinToString() }
 
-        val target = File(root, "${System.currentTimeMillis()}-$name")
+        val target = File(root, System.currentTimeMillis().toString() + "-" + name)
         val digest = MessageDigest.getInstance("SHA-256")
         var count = 0L
         context.contentResolver.openInputStream(uri).use { input ->
@@ -44,23 +47,15 @@ class LocalModelStore(private val context: Context) {
         }
         require(count > 0) { "Selected model file is empty" }
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        val model = LocalModel(
-            id = sha.take(16), fileName = name, format = ext, bytes = count,
-            sha256 = sha, importedAt = System.currentTimeMillis(), path = target.absolutePath
-        )
-        File(root, "${model.id}.json").writeText(JSONObject().apply {
-            put("id", model.id); put("fileName", model.fileName); put("format", model.format)
-            put("bytes", model.bytes); put("sha256", model.sha256); put("importedAt", model.importedAt)
-            put("path", model.path)
-        }.toString())
+        val model = LocalModel(sha.take(16), name, ext, count, sha, System.currentTimeMillis(), target.absolutePath)
+        writeManifest(model)
         return model
     }
-
 
     fun importDownloadedModel(source: File, fileName: String, expectedSha256: String): LocalModel {
         require(source.isFile && source.length() > 0) { "Downloaded model file is missing or empty" }
         val digest = MessageDigest.getInstance("SHA-256")
-        val target = File(root, "${System.currentTimeMillis()}-$fileName")
+        val target = File(root, System.currentTimeMillis().toString() + "-" + fileName)
         var count = 0L
         source.inputStream().buffered().use { input ->
             target.outputStream().buffered().use { output ->
@@ -79,17 +74,24 @@ class LocalModelStore(private val context: Context) {
             target.delete()
             error("Installed model SHA-256 mismatch")
         }
-        val format = fileName.substringAfterLast('.', "").lowercase()
+        val format = fileFormat(fileName)
         require(format in allowed) { "Unsupported model format .$format" }
-        val model = LocalModel(sha.take(16), fileName, format, count, sha,
-            System.currentTimeMillis(), target.absolutePath)
-        File(root, "${model.id}.json").writeText(JSONObject().apply {
-            put("id", model.id); put("fileName", model.fileName); put("format", model.format)
-            put("bytes", model.bytes); put("sha256", model.sha256); put("importedAt", model.importedAt)
-            put("path", model.path)
-        }.toString())
+        if (format == "tar.bz2") {
+            try {
+                extractTarBz2(target, File(root, "packages/" + sha.take(16)))
+            } catch (error: Throwable) {
+                target.delete()
+                File(root, "packages/" + sha.take(16)).deleteRecursively()
+                throw IllegalStateException("Model package extraction failed: " + error.message, error)
+            }
+        }
+        val model = LocalModel(sha.take(16), fileName, format, count, sha, System.currentTimeMillis(), target.absolutePath)
+        writeManifest(model)
         return model
     }
+
+    fun packageDirectory(model: LocalModel): File =
+        File(root, "packages/" + model.id)
 
     fun list(): List<LocalModel> = root.listFiles { file -> file.extension == "json" }
         ?.mapNotNull { file ->
@@ -101,6 +103,50 @@ class LocalModelStore(private val context: Context) {
                     json.getLong("bytes"), json.getString("sha256"), json.getLong("importedAt"), path)
             }.getOrNull()
         }?.sortedByDescending { it.importedAt } ?: emptyList()
+
+    private fun writeManifest(model: LocalModel) {
+        File(root, model.id + ".json").writeText(JSONObject().apply {
+            put("id", model.id); put("fileName", model.fileName); put("format", model.format)
+            put("bytes", model.bytes); put("sha256", model.sha256); put("importedAt", model.importedAt)
+            put("path", model.path)
+        }.toString())
+    }
+
+    private fun fileFormat(name: String): String =
+        if (name.lowercase().endsWith(".tar.bz2")) "tar.bz2" else name.substringAfterLast('.', "").lowercase()
+
+    /** Extracts only regular files/directories and rejects traversal, absolute paths and links. */
+    private fun extractTarBz2(archive: File, destination: File) {
+        destination.deleteRecursively()
+        require(destination.mkdirs() || destination.isDirectory) { "Cannot create model package directory" }
+        val canonicalRoot = destination.canonicalFile
+        TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(archive.inputStream()))).use { tar ->
+            while (true) {
+                val entry = tar.nextTarEntry ?: break
+                require(!entry.isSymbolicLink && !entry.isLink) { "Links are not allowed in model archives" }
+                val output = File(canonicalRoot, entry.name).canonicalFile
+                require(output.path == canonicalRoot.path ||
+                    output.path.startsWith(canonicalRoot.path + File.separator)) {
+                    "Unsafe path in model archive"
+                }
+                if (entry.isDirectory) {
+                    require(output.mkdirs() || output.isDirectory) { "Cannot create package folder" }
+                } else if (entry.isFile) {
+                    output.parentFile?.mkdirs()
+                    output.outputStream().buffered().use { sink -> tar.copyTo(sink) }
+                }
+            }
+        }
+        val files = destination.walkTopDown().filter { it.isFile }.toList()
+        require(files.any { it.name == "model.onnx" } &&
+            files.any { it.name == "voices.bin" } &&
+            files.any { it.name == "tokens.txt" }) {
+            "Kokoro package is missing required model, voice or token files"
+        }
+        require(destination.walkTopDown().any { it.isDirectory && it.name == "espeak-ng-data" }) {
+            "Kokoro package is missing espeak-ng phonemizer data"
+        }
+    }
 
     private fun queryName(uri: Uri): String? =
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
