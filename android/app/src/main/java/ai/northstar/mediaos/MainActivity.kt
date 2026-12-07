@@ -184,7 +184,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                     preferences.edit().putBoolean("starter_model_installed", true).apply()
                 } else if (preferences.getBoolean("starter_model_installed", false)) {
                     message = "Starter model was previously installed. Optional packs remain available below."
-                } else if (existing?.state in setOf(
+                } else if (existing != null && existing.state in setOf(
                         ModelDownloadState.QUEUED,
                         ModelDownloadState.RUNNING,
                         ModelDownloadState.PAUSED,
