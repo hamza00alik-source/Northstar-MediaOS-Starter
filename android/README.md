@@ -17,7 +17,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 To pin the model-catalogue public key in a trusted build:
 
 ```bash
-gradle --no-daemon -PmodelCatalogPublicKey="$MODEL_CATALOG_PUBLIC_KEY" :app:assembleDebug
+gradle --no-daemon \\\n  -PmodelCatalogPublicKey="$MODEL_CATALOG_PUBLIC_KEY" \\\n  -PmodelCatalogUrl="$MODEL_CATALOG_URL" \\\n  :app:assembleDebug
 ```
 
 The public key is an X.509 SubjectPublicKeyInfo DER value encoded as Base64. Never commit the private signing key. Without a pinned public key, the signed catalogue verifier rejects manifests.
