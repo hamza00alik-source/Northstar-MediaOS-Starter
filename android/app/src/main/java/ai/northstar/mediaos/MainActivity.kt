@@ -155,7 +155,7 @@ private fun CreativeStudioScreen() {
                 if (brief.isBlank() && title.isBlank()) message = "Enter a project name or brief first."
                 else {
                     storyboard = buildStoryboard()
-                    script = "HOOK: Discover \${title.ifBlank { "this product" }}.\n\nVALUE: \${brief.ifBlank { "Show what makes this product useful and distinctive." }}\n\nCALL TO ACTION: Message us to discuss details."
+                    script = "HOOK: Discover ${title.ifBlank { "this product" }}.\n\nVALUE: ${brief.ifBlank { "Show what makes this product useful and distinctive." }}\n\nCALL TO ACTION: Message us to discuss details."
                     message = "Starter script and four-shot storyboard created. Review and edit before publishing."
                 }
             }) { Text("Build storyboard") }
@@ -181,13 +181,13 @@ private fun CreativeStudioScreen() {
             } catch (e: Exception) { message = e.message ?: "Save failed." }
         }, enabled = title.isNotBlank()) { Text("Save project") }
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        Text("Saved projects (\${projects.size})", style = MaterialTheme.typography.titleMedium)
+        Text("Saved projects (${projects.size})", style = MaterialTheme.typography.titleMedium)
         if (projects.isEmpty()) Text("No saved projects yet.")
         projects.forEach { p ->
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(p.title, style = MaterialTheme.typography.titleMedium)
-                    Text("\${p.platform} · \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(p.updatedAt))}", style = MaterialTheme.typography.bodySmall)
+                    Text("${p.platform} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(p.updatedAt))}", style = MaterialTheme.typography.bodySmall)
                     Text(p.brief, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
