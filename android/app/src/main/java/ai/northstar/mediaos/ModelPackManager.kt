@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Environment
 import java.io.File
 import java.io.FileInputStream
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -89,17 +88,11 @@ class ModelPackManager(context: Context) {
 
     fun status(pack: ModelPack): ModelDownloadStatus {
         val target = targetFile(pack)
-        if (target.exists()) {
-            if (target.length() == pack.expectedBytes &&
-                sha256(target).equals(pack.expectedSha256, ignoreCase = true)
-            ) {
-                return ModelDownloadStatus(pack.id, preferences.getLong(key(pack.id), -1L), ModelDownloadState.INSTALLED,
-                    target.length(), pack.expectedBytes, "SHA-256 verified")
-            }
-            if (target.length() > 0L) {
-                return ModelDownloadStatus(pack.id, preferences.getLong(key(pack.id), -1L), ModelDownloadState.VERIFYING,
-                    target.length(), pack.expectedBytes, "Downloaded file requires integrity verification")
-            }
+        if (target.exists() && target.length() == pack.expectedBytes &&
+            sha256(target).equals(pack.expectedSha256, ignoreCase = true)
+        ) {
+            return ModelDownloadStatus(pack.id, preferences.getLong(key(pack.id), -1L),
+                ModelDownloadState.INSTALLED, target.length(), pack.expectedBytes, "SHA-256 verified")
         }
 
         val id = preferences.getLong(key(pack.id), -1L)
@@ -113,10 +106,10 @@ class ModelPackManager(context: Context) {
             if (!it.moveToFirst()) return ModelDownloadStatus(
                 pack.id, id, ModelDownloadState.MISSING, message = "Download record not found"
             )
-            val status = it.getIntColumn(DownloadManager.COLUMN_STATUS)
+            val downloadStatus = it.getIntColumn(DownloadManager.COLUMN_STATUS)
             val downloaded = it.getLongColumn(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
             val total = it.getLongColumn(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-            val state = when (status) {
+            val state = when (downloadStatus) {
                 DownloadManager.STATUS_PENDING -> ModelDownloadState.QUEUED
                 DownloadManager.STATUS_RUNNING -> ModelDownloadState.RUNNING
                 DownloadManager.STATUS_PAUSED -> ModelDownloadState.PAUSED
@@ -124,7 +117,10 @@ class ModelPackManager(context: Context) {
                 else -> ModelDownloadState.FAILED
             }
             return ModelDownloadStatus(pack.id, id, state, downloaded, total,
-                if (state == ModelDownloadState.FAILED) "Download failed; inspect Android download status" else "")
+                when (state) {
+                    ModelDownloadState.VERIFYING -> "Download complete; SHA-256 verification is required"
+                    ModelDownloadState.FAILED -> "Download failed; inspect Android download status"
+                    else -> "")
         }
     }
 
