@@ -48,3 +48,4 @@ Last updated: 2026-12-07
 6. Add Rust Android target, JNI bridge and parity tests.
 7. Add image/video/audio runtimes and device-specific MobileWan research.
 8. Add trend discovery, OAuth publishing and analytics adapters.
+\n## Latest Android UI pass\n\nThe Model Center currently shows 10 model families and explicitly marks every family as not installed. It does not fabricate download buttons or model URLs. The MiniLab screen explains that feedback capture and rights approval exist, while dataset construction, on-device training, evaluation, quantization and release remain outstanding. The Android APK must still pass CI before this UI is considered build-verified.\n
