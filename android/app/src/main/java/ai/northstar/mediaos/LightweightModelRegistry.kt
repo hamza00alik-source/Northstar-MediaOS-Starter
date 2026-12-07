@@ -26,13 +26,13 @@ object LightweightModelRegistry {
         ),
         LightweightModelFamily(
             "whisper-tiny", "Whisper tiny", "Speech-to-text / captions",
-            "32.2 MB Q5_1", 1024, "whisper.cpp ARM64", "CPU adapter implemented · build verification pending",
+            "32.2 MB Q5_1", 1024, "whisper.cpp ARM64", "CPU adapter implemented · dedicated native CI passed; APK/device QA pending",
             "Uses the local whisper.cpp ARM64 CPU JNI adapter. Accepts PCM16 mono 16 kHz WAV; broader audio decoding and device QA remain next steps."
         ),
         LightweightModelFamily(
             "kokoro-82m", "Kokoro 82M", "Text-to-speech / voiceover",
-            "~334 MiB download · ~383 MiB installed", 3072, "sherpa-onnx", "Adapter pending",
-            "Kokoro model.onnx is about 310–330 MB plus voices, tokens and phonemizer data; too large to treat as a tiny model. English and multilingual packs are available upstream."
+            "~334 MiB download · ~383 MiB installed", 3072, "sherpa-onnx", "Kotlin CPU adapter implemented · build verification pending",
+            "Verified INT8 multilingual archive is ~140 MiB compressed and includes model, voices, tokens and phonemizer data; requires about 420 MB free storage and 3 GB RAM."
         ),
         LightweightModelFamily(
             "pose-landmarker-lite", "Pose Landmarker Lite", "Motion / pose tracking",
