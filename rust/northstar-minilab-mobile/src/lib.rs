@@ -1,3 +1,4 @@
+mod dataset;
 //! Dependency-light Rust CPU MiniLab for Android.
 //! This tiny classifier demonstrates native training, checkpoint persistence and reload evaluation.
 //! It is not a production language, image, audio or video model.
@@ -154,4 +155,16 @@ mod tests {
     fn rejects_corrupt_checkpoint() {
         assert!(Model::decode("not-a-northstar-checkpoint").is_err());
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ai_northstar_mediaos_NativeMiniLab_trainCsvDataset(
+    mut env: JNIEnv, _class: JClass, csv_path: JString, checkpoint_path: JString,
+) -> jstring {
+    let result = (|| {
+        let csv: String = env.get_string(&csv_path).map_err(|e| format!("CSV path error: {e}"))?.into();
+        let checkpoint: String = env.get_string(&checkpoint_path).map_err(|e| format!("Checkpoint path error: {e}"))?.into();
+        dataset::train_csv(std::path::Path::new(&csv), std::path::Path::new(&checkpoint))
+    })().unwrap_or_else(|e| format!("Dataset training failed: {e}"));
+    env.new_string(result).map(JString::into_raw).unwrap_or(std::ptr::null_mut())
 }
