@@ -39,7 +39,7 @@ def assert_model_generation_allowed(
     """Fail closed; catalogue entries are metadata, not runtime authorization."""
     if not confirm:
         raise ModelRegistryError("Explicit confirmation is required before model execution.")
-    if not model.get("enabled") or not model.get("generation_allowed"):
+    if not isinstance(model, dict) or not model.get("enabled") or not model.get("generation_allowed"):
         raise ModelRegistryError("This model is disabled in the Northstar registry.")
     if model.get("review_status") != "approved":
         raise ModelRegistryError("Model license and service terms have not been approved.")
