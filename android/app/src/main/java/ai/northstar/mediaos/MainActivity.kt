@@ -166,6 +166,9 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         )
     }
     var verifiedPacks by remember { mutableStateOf<List<VerifiedModelPack>>(emptyList()) }
+    var inferenceMessage by remember { mutableStateOf("Install a signed Qwen GGUF pack to test local CPU inference.") }
+    var inferenceRunning by remember { mutableStateOf(false) }
+    val localRuntimeInfo = remember { NorthstarLlamaRuntime.engineInfo() }
     val statuses = remember { mutableStateMapOf<String, ModelDownloadStatus>() }
 
     suspend fun refreshCatalogue() {
@@ -226,6 +229,9 @@ private fun ModelCenterScreen(device: DeviceProfile) {
         item {
             Text("Model Center", style = MaterialTheme.typography.headlineSmall)
             Text("Device profile: ${device.tier}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Local inference runtime: $localRuntimeInfo", style = MaterialTheme.typography.bodySmall)
+            Text(inferenceMessage, style = MaterialTheme.typography.bodySmall)
+            if (inferenceRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -293,6 +299,47 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                             }
                         ) { Text("Cancel download") }
                     } else if (status?.state == ModelDownloadState.INSTALLED) {
+                        if (entry.family == "language-planner" &&
+                            entry.format.equals("GGUF", ignoreCase = true) &&
+                            entry.runtime == "llama.cpp"
+                        ) {
+                            Button(
+                                enabled = !inferenceRunning && NorthstarLlamaRuntime.isAvailable,
+                                onClick = {
+                                    scope.launch {
+                                        inferenceRunning = true
+                                        inferenceMessage = "Loading local model and running an offline test…"
+                                        try {
+                                            val result = withContext(Dispatchers.IO) {
+                                                val file = manager.installedFile(entry.pack)
+                                                    ?: error("Verified model file is no longer available.")
+                                                val handle = NorthstarLlamaRuntime.loadModel(
+                                                    file.absolutePath, 1024, device.cpuCores.coerceIn(1, 4)
+                                                )
+                                                try {
+                                                    NorthstarLlamaRuntime.generateQwen3(
+                                                        handle,
+                                                        "Write one short creative campaign idea for a small business.",
+                                                        96
+                                                    )
+                                                } finally {
+                                                    NorthstarLlamaRuntime.closeModel(handle)
+                                                }
+                                            }
+                                            inferenceMessage = if (result.isBlank()) {
+                                                "The model ran but returned no visible text."
+                                            } else {
+                                                "Offline model response: $result"
+                                            }
+                                        } catch (error: Exception) {
+                                            inferenceMessage = error.message ?: "Local inference failed."
+                                        } finally {
+                                            inferenceRunning = false
+                                        }
+                                    }
+                                }
+                            ) { Text("Test local inference") }
+                        }
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
