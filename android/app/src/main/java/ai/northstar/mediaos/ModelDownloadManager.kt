@@ -35,11 +35,22 @@ class ModelDownloadManager(
 ) {
     private val downloads = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
+    private fun bundledCatalogue(): List<CatalogModel> =
+        context.assets.open("model-catalog.json").bufferedReader().use { parseCatalogue(it.readText()) }
+
+    private fun mergeCatalogue(primary: List<CatalogModel>, fallback: List<CatalogModel>): List<CatalogModel> {
+        val merged = LinkedHashMap<String, CatalogModel>()
+        primary.forEach { merged[it.id] = it }
+        fallback.forEach { merged.putIfAbsent(it.id, it) }
+        return merged.values.toList()
+    }
+
     fun catalogue(): List<CatalogModel> {
+        val bundled = bundledCatalogue()
         val cached = context.getSharedPreferences("northstar-model-catalogue", Context.MODE_PRIVATE)
-            .getString("catalogue", null)
-        val json = cached ?: context.assets.open("model-catalog.json").bufferedReader().use { it.readText() }
-        return parseCatalogue(json)
+            .getString("catalogue", null) ?: return bundled
+        val online = runCatching { parseCatalogue(cached) }.getOrDefault(emptyList())
+        return mergeCatalogue(online, bundled)
     }
 
     /** Refreshes the signed-by-checksum catalogue over HTTPS; bundled catalogue remains the offline fallback. */
@@ -57,7 +68,7 @@ class ModelDownloadManager(
             val parsed = parseCatalogue(body)
             context.getSharedPreferences("northstar-model-catalogue", Context.MODE_PRIVATE)
                 .edit().putString("catalogue", body).apply()
-            return parsed
+            return mergeCatalogue(parsed, bundledCatalogue())
         } finally {
             connection.disconnect()
         }
