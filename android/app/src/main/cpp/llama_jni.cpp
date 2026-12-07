@@ -92,7 +92,7 @@ Java_ai_northstar_mediaos_NorthstarLlamaRuntime_nativeLoadModel(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_ai_northstar_mediaos_NorthstarLlamaRuntime_nativeGenerateQwen3(
+Java_ai_northstar_mediaos_NorthstarLlamaRuntime_nativeGenerateChatMl(
     JNIEnv * env, jclass, jlong handle, jstring userPrompt, jint maxTokens
 ) {
     auto * session = reinterpret_cast<Session *>(handle);
@@ -106,7 +106,7 @@ Java_ai_northstar_mediaos_NorthstarLlamaRuntime_nativeGenerateQwen3(
             throwJava(env, "Prompt cannot be empty.");
             return nullptr;
         }
-        // Qwen3's standard ChatML message boundary tokens.
+        // Standard ChatML message boundary tokens.
         const std::string prompt =
             "<|im_start|>system\nYou are Northstar, a concise creative production assistant. "
             "Give practical, accurate answers. Do not claim to browse or publish. "
