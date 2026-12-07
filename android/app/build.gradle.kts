@@ -17,6 +17,7 @@ android {
         applicationId = "ai.northstar.mediaos"
         minSdk = 26
         targetSdk = 35
+        ndk { abiFilters += listOf("arm64-v8a") }
         versionCode = northstarVersionCode
         versionName = northstarVersionName
         buildConfigField("String", "MODEL_CATALOG_PUBLIC_KEY_X509_BASE64", "\"$modelCatalogPublicKey\"")
@@ -37,6 +38,12 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].jniLibs.srcDir("src/main/jniLibs")
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     buildFeatures {
         compose = true
