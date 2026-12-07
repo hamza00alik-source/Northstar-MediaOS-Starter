@@ -456,7 +456,7 @@ private fun ModelCenterScreen(device: DeviceProfile) {
                         Text(if (loading) "Checking…" else "Refresh model catalogue")
                     }
                     if (BuildConfig.MODEL_CATALOG_URL.isBlank()) {
-                        Text("Built-in starter: Qwen3 0.6B Q3_K_M · approximately 414 MB · Apache-2.0. The model downloads only once and remains in app storage.", style = MaterialTheme.typography.bodySmall)
+                        Text("Built-in packs: Qwen3 0.6B Q3_K_M (~414 MB) and SmolLM2 360M Q4_K_M (~271 MB), both Apache-2.0. Qwen is the only first-launch automatic download; SmolLM2 is optional.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
