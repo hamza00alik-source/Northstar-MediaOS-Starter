@@ -1101,6 +1101,7 @@ private fun NorthstarApp() {
                     }
                     Text("24/7 AI Streamer · Local presenter", style = MaterialTheme.typography.titleLarge)
                     Text("Build and test an autonomous host locally. AI inference and voice generation remain on this phone.")
+                    PresenterAvatar(isSpeaking = streamerBusy && installedKokoroForStreamer != null, isLive = streamerSession, modifier = Modifier.align(Alignment.CenterHorizontally))
                     MetricCard("Session", if (streamerSession) "LOCAL PREVIEW ACTIVE" else "STOPPED")
                     MetricCard("AI brain", activeTextModel?.fileName ?: "No local language model loaded")
                     MetricCard("Voice", if (installedKokoroForStreamer != null) "Kokoro installed" else "Kokoro package not installed")
