@@ -262,12 +262,19 @@ class StreamerBroadcastService : Service(), ConnectChecker {
             val endpoint = currentEndpoint ?: return@post
             // A failed/disconnected RTMP stream is commonly no longer marked streaming.
             // Keep retrying while the session endpoint is active, not while encoder reports streaming.
-            if (reconnectRunnable != null) return@post
-            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-                updateNotification("Reconnect limit reached; start a new broadcast session")
-                stopBroadcast()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            if (!StreamerProtocol.shouldScheduleReconnect(
+                    sessionActive = currentEndpoint != null,
+                    retryPending = reconnectRunnable != null,
+                    attempts = reconnectAttempts,
+                    maxAttempts = MAX_RECONNECT_ATTEMPTS
+                )
+            ) {
+                if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+                    updateNotification("Reconnect limit reached; start a new broadcast session")
+                    stopBroadcast()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return@post
             }
             val delayMs = StreamerProtocol.reconnectDelayMs(reconnectAttempts)
