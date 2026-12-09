@@ -23,8 +23,6 @@ import com.pedro.library.util.sources.audio.AudioFileSource
 import com.pedro.library.util.sources.video.NoVideoSource
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -79,7 +77,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
                 cancelReconnect()
                 reconnectAttempts = 0
                 val endpoint = intent.getStringExtra(EXTRA_ENDPOINT)?.trim().orEmpty()
-                if (!endpoint.startsWith("rtmp://") && !endpoint.startsWith("rtmps://")) {
+                if (!StreamerProtocol.isValidEndpoint(endpoint)) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -211,21 +209,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         val sampleCount = SAMPLE_RATE
         val dataBytes = sampleCount * 2
         FileOutputStream(file).use { output ->
-            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-            header.put("RIFF".toByteArray(Charsets.US_ASCII))
-            header.putInt(36 + dataBytes)
-            header.put("WAVE".toByteArray(Charsets.US_ASCII))
-            header.put("fmt ".toByteArray(Charsets.US_ASCII))
-            header.putInt(16)
-            header.putShort(1)
-            header.putShort(1)
-            header.putInt(SAMPLE_RATE)
-            header.putInt(SAMPLE_RATE * 2)
-            header.putShort(2)
-            header.putShort(16)
-            header.put("data".toByteArray(Charsets.US_ASCII))
-            header.putInt(dataBytes)
-            output.write(header.array())
+            output.write(StreamerProtocol.silentWavHeader(SAMPLE_RATE, sampleCount))
             output.write(ByteArray(dataBytes))
         }
         return file
@@ -284,7 +268,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
                 stopSelf()
                 return@post
             }
-            val delayMs = (2_000L shl reconnectAttempts).coerceAtMost(30_000L)
+            val delayMs = StreamerProtocol.reconnectDelayMs(reconnectAttempts)
             reconnectAttempts++
             val task = Runnable {
                 reconnectRunnable = null
