@@ -1179,7 +1179,7 @@ private fun NorthstarApp() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             val endpoint = streamerRtmpUrl.trim()
-                            if (!endpoint.startsWith("rtmp://") && !endpoint.startsWith("rtmps://")) {
+                            if (!StreamerProtocol.isValidEndpoint(endpoint)) {
                                 streamerStatus = "Enter a complete rtmp:// or rtmps:// destination including its stream key."
                             } else {
                                 runCatching {
