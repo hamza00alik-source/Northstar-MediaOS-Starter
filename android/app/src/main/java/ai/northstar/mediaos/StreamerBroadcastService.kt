@@ -48,6 +48,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         private const val HEIGHT = 360
         private const val FPS = 15
         private const val SAMPLE_RATE = 24000
+        private const val MAX_RECONNECT_ATTEMPTS = 5
     }
 
     private var stream: RtmpStream? = null
@@ -58,6 +59,8 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     private var speechToken = 0
     private var currentEndpoint: String? = null
     private var streamWakeLock: PowerManager.WakeLock? = null
+    private var reconnectAttempts = 0
+    private var reconnectRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +76,8 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         }
         when (intent.action) {
             ACTION_START -> {
+                cancelReconnect()
+                reconnectAttempts = 0
                 val endpoint = intent.getStringExtra(EXTRA_ENDPOINT)?.trim().orEmpty()
                 if (!endpoint.startsWith("rtmp://") && !endpoint.startsWith("rtmps://")) {
                     stopSelf()
@@ -82,6 +87,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
                 startBroadcast(endpoint)
             }
             ACTION_STOP -> {
+                cancelReconnect()
                 stopBroadcast()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -262,7 +268,38 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         }
     }
 
+    private fun cancelReconnect() {
+        reconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        reconnectRunnable = null
+    }
+
+    private fun scheduleReconnect() {
+        mainHandler.post {
+            val endpoint = currentEndpoint ?: return@post
+            if (reconnectRunnable != null) return@post
+            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+                updateNotification("Reconnect limit reached; start a new broadcast session")
+                stopBroadcast()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return@post
+            }
+            val delayMs = (2_000L shl reconnectAttempts).coerceAtMost(30_000L)
+            reconnectAttempts++
+            val task = Runnable {
+                reconnectRunnable = null
+                if (currentEndpoint != endpoint) return@Runnable
+                stopBroadcast()
+                startBroadcast(endpoint)
+            }
+            reconnectRunnable = task
+            updateNotification("Connection lost; retry $reconnectAttempts/$MAX_RECONNECT_ATTEMPTS in ${delayMs / 1000}s")
+            mainHandler.postDelayed(task, delayMs)
+        }
+    }
+
     private fun stopBroadcast() {
+        currentEndpoint = null
         speechToken++
         renderer?.shutdownNow()
         renderer = null
@@ -276,6 +313,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onDestroy() {
+        cancelReconnect()
         stopBroadcast()
         super.onDestroy()
     }
@@ -285,16 +323,22 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onConnectionSuccess() {
-        updateNotification("LIVE • RTMP connection established")
+        mainHandler.post {
+            reconnectAttempts = 0
+            cancelReconnect()
+            updateNotification("LIVE • RTMP connection established")
+        }
     }
 
     override fun onConnectionFailed(reason: String) {
         // Do not expose endpoint or stream key in notifications/logs.
         updateNotification("Connection failed: ${reason.take(120)}")
+        scheduleReconnect()
     }
 
     override fun onDisconnect() {
         updateNotification("Broadcast disconnected")
+        scheduleReconnect()
     }
 
     override fun onAuthError() {
