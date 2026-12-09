@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Surface
 import android.content.pm.ServiceInfo
 import com.pedro.common.ConnectChecker
@@ -56,6 +57,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     private var silentAudioFile: File? = null
     private var speechToken = 0
     private var currentEndpoint: String? = null
+    private var streamWakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,6 +142,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
             check(rtmp.prepareVideo(WIDTH, HEIGHT, 850_000, FPS)) { "This phone cannot prepare an H.264 video encoder at 640×360." }
             check(rtmp.prepareAudio(SAMPLE_RATE, false, 64_000)) { "This phone cannot prepare a 24 kHz mono AAC audio encoder." }
             stream = rtmp
+            acquireStreamWakeLock()
             rtmp.startStream(endpoint)
             renderSurface = Surface(rtmp.getSurfaceTexture())
             startAvatarRenderer()
@@ -249,6 +252,16 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         }
     }
 
+    private fun acquireStreamWakeLock() {
+        val powerManager = getSystemService(PowerManager::class.java)
+        if (streamWakeLock?.isHeld != true) {
+            streamWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:NorthstarStreamer").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+    }
+
     private fun stopBroadcast() {
         speechToken++
         renderer?.shutdownNow()
@@ -256,6 +269,8 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         renderSurface?.release()
         renderSurface = null
         runCatching { stream?.release() }
+        streamWakeLock?.let { lock -> if (lock.isHeld) lock.release() }
+        streamWakeLock = null
         stream = null
         currentEndpoint = null
     }
