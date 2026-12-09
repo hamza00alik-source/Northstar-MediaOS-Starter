@@ -39,7 +39,12 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
-    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.3")
+    // The Android AAR already contains the sherpa JVM API classes.
+    // JitPack's aggregate metadata also brings in sherpa-onnx-jvm.jar;
+    // exclude that duplicate to keep D8/AGP duplicate-class checks clean.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.3") {
+        exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
+    }
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")
