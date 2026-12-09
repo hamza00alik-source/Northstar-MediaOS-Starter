@@ -143,9 +143,9 @@ class StreamerBroadcastService : Service(), ConnectChecker {
             silentAudioFile = silence
             val audio = AudioFileSource(this, Uri.fromFile(silence), true)
             val rtmp = RtmpStream(this, this, NoVideoSource(), audio)
+            stream = rtmp
             check(rtmp.prepareVideo(WIDTH, HEIGHT, 850_000, FPS)) { "This phone cannot prepare an H.264 video encoder at 640×360." }
             check(rtmp.prepareAudio(SAMPLE_RATE, false, 64_000)) { "This phone cannot prepare a 24 kHz mono AAC audio encoder." }
-            stream = rtmp
             acquireStreamWakeLock()
             rtmp.startStream(endpoint)
             renderSurface = Surface(rtmp.getSurfaceTexture())
