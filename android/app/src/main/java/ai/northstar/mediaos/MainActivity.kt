@@ -168,6 +168,40 @@ private fun NorthstarApp() {
     var streamerStatus by remember { mutableStateOf("Local presenter preview is ready. Load a text model and install Kokoro voice to enable AI speech.") }
     val streamerHistory = remember { mutableStateListOf<String>() }
     val streamerPrefs = remember { context.getSharedPreferences("northstar-streamer", Context.MODE_PRIVATE) }
+    var streamerSpeaking by remember { mutableStateOf(false) }
+    var streamerPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            streamerPlayer?.release()
+            streamerPlayer = null
+            streamerSpeaking = false
+        }
+    }
+    fun playStreamerAudio(file: java.io.File) {
+        runCatching {
+            streamerPlayer?.release()
+            val player = MediaPlayer()
+            streamerPlayer = player
+            player.setDataSource(file.absolutePath)
+            player.setOnCompletionListener {
+                streamerSpeaking = false
+                streamerPlayer = null
+                it.release()
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                streamerSpeaking = false
+                streamerPlayer = null
+                failed.release()
+                true
+            }
+            player.prepare()
+            player.start()
+            streamerSpeaking = true
+        }.onFailure {
+            streamerSpeaking = false
+            streamerStatus = "Speech playback failed: ${it.message}"
+        }
+    }
     if (streamerHistory.isEmpty()) streamerHistory.addAll(streamerPrefs.getStringSet("history", emptySet()).orEmpty().sorted())
 
     // Every reviewed result triggers a bounded local learning attempt.
@@ -1103,7 +1137,7 @@ private fun NorthstarApp() {
                     }
                     Text("24/7 AI Streamer · Local presenter", style = MaterialTheme.typography.titleLarge)
                     Text("Build and test an autonomous host locally. AI inference and voice generation remain on this phone.")
-                    PresenterAvatar(isSpeaking = streamerBusy && installedKokoroForStreamer != null, isLive = streamerSession, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    PresenterAvatar(isSpeaking = streamerSpeaking, isLive = streamerSession, modifier = Modifier.align(Alignment.CenterHorizontally))
                     MetricCard("Session", if (streamerSession) "LOCAL PREVIEW ACTIVE" else "STOPPED")
                     MetricCard("AI brain", activeTextModel?.fileName ?: "No local language model loaded")
                     MetricCard("Voice", if (installedKokoroForStreamer != null) "Kokoro installed" else "Kokoro package not installed")
@@ -1148,7 +1182,8 @@ private fun NorthstarApp() {
                                                         streamerBusy = false
                                                         if (voiceError == null) {
                                                             streamerVoiceFile = file
-                                                            streamerStatus = "AI host response and speech generated locally."
+                                                            streamerStatus = "AI host response generated locally; playing the spoken reply."
+                                                            playStreamerAudio(file)
                                                         } else streamerStatus = "Text response ready; voice failed: ${voiceError.cause?.message ?: voiceError.message}"
                                                     }
                                                 }
@@ -1166,14 +1201,8 @@ private fun NorthstarApp() {
                     streamerReply.takeIf { it.isNotBlank() }?.let { MetricCard("Latest host dialogue", it) }
                     streamerVoiceFile?.let { file ->
                         OutlinedButton(onClick = {
-                            runCatching {
-                                val player = MediaPlayer()
-                                player.setDataSource(file.absolutePath)
-                                player.setOnCompletionListener { it.release() }
-                                player.prepare()
-                                player.start()
-                                streamerStatus = "Playing generated host speech."
-                            }.onFailure { streamerStatus = "Speech playback failed: ${it.message}" }
+                            playStreamerAudio(file)
+                            streamerStatus = "Playing generated host speech."
                         }) { Text("Play host voice") }
                     }
                     Text(streamerStatus, style = MaterialTheme.typography.bodySmall)
