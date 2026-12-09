@@ -276,7 +276,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     private fun scheduleReconnect() {
         mainHandler.post {
             val endpoint = currentEndpoint ?: return@post
-            if (reconnectRunnable != null) return@post
+            if (stream?.isStreaming != true || reconnectRunnable != null) return@post
             if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
                 updateNotification("Reconnect limit reached; start a new broadcast session")
                 stopBroadcast()
