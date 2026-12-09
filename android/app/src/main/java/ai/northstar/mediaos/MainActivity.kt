@@ -1166,8 +1166,11 @@ private fun NorthstarApp() {
                             streamerPrefs.edit().putBoolean("session_requested", true).apply()
                         }, enabled = !streamerSession) { Text("Start presenter") }
                         OutlinedButton(onClick = {
+                            autonomousShowDirector?.close()
+                            autonomousShowDirector = null
+                            autonomousShowRunning = false
                             streamerSession = false
-                            streamerStatus = "Presenter session stopped."
+                            streamerStatus = "Presenter session and autonomous show stopped."
                             streamerPrefs.edit().putBoolean("session_requested", false).apply()
                         }, enabled = streamerSession) { Text("Stop") }
                     }
