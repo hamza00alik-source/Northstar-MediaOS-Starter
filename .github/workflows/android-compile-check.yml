@@ -28,4 +28,4 @@ jobs:
         with:
           gradle-version: "8.11.1"
       - name: Compile Android app Kotlin and resolve runtime dependencies
-        run: gradle -p android :app:compileDebugKotlin
+        run: gradle -p android :app:compileDebugKotlin :app:testDebugUnitTest
