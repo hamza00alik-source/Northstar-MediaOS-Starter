@@ -19,6 +19,10 @@ internal object StreamerProtocol {
         }.getOrDefault(false)
     }
 
+    fun shouldScheduleReconnect(sessionActive: Boolean, retryPending: Boolean, attempts: Int, maxAttempts: Int): Boolean {
+        return sessionActive && !retryPending && attempts < maxAttempts
+    }
+
     fun reconnectDelayMs(attemptIndex: Int): Long {
         require(attemptIndex >= 0) { "Reconnect attempt cannot be negative" }
         return (2_000L shl attemptIndex.coerceAtMost(4)).coerceAtMost(30_000L)
