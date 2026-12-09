@@ -1,0 +1,296 @@
+package ai.northstar.mediaos
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
+import android.content.pm.ServiceInfo
+import com.pedro.common.ConnectChecker
+import com.pedro.library.rtmp.RtmpStream
+import com.pedro.library.util.sources.audio.AudioFileSource
+import com.pedro.library.util.sources.video.NoVideoSource
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import kotlin.math.sin
+
+/**
+ * Foreground RTMP broadcaster. The outgoing picture is rendered locally into
+ * RootEncoder's SurfaceTexture; speech WAVs are encoded into the RTMP audio track.
+ * Endpoint/stream key are memory-only and are never persisted or logged.
+ */
+class StreamerBroadcastService : Service(), ConnectChecker {
+    companion object {
+        const val ACTION_START = "ai.northstar.mediaos.stream.START"
+        const val ACTION_STOP = "ai.northstar.mediaos.stream.STOP"
+        const val ACTION_SPEECH = "ai.northstar.mediaos.stream.SPEECH"
+        const val EXTRA_ENDPOINT = "endpoint"
+        const val EXTRA_AUDIO_FILE = "audio_file"
+        private const val CHANNEL_ID = "northstar_streamer"
+        private const val NOTIFICATION_ID = 7102
+        private const val WIDTH = 640
+        private const val HEIGHT = 360
+        private const val FPS = 15
+        private const val SAMPLE_RATE = 24000
+    }
+
+    private var stream: RtmpStream? = null
+    private var renderSurface: Surface? = null
+    private var renderer: ScheduledExecutorService? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var silentAudioFile: File? = null
+    private var speechToken = 0
+    private var currentEndpoint: String? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
+            ACTION_START -> {
+                val endpoint = intent.getStringExtra(EXTRA_ENDPOINT)?.trim().orEmpty()
+                if (!endpoint.startsWith("rtmp://") && !endpoint.startsWith("rtmps://")) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startForegroundCompat("Preparing local presenter stream")
+                startBroadcast(endpoint)
+            }
+            ACTION_STOP -> {
+                stopBroadcast()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            ACTION_SPEECH -> {
+                val path = intent.getStringExtra(EXTRA_AUDIO_FILE)
+                if (!path.isNullOrBlank()) playSpeech(File(path))
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundCompat(message: String) {
+        val notification = buildNotification(message)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Northstar live broadcast", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle("Northstar AI Streamer")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun startBroadcast(endpoint: String) {
+        if (stream?.isStreaming == true) return
+        currentEndpoint = endpoint
+        try {
+            val silence = ensureSilentWav()
+            silentAudioFile = silence
+            val audio = AudioFileSource(this, Uri.fromFile(silence), true)
+            val rtmp = RtmpStream(this, this, NoVideoSource(), audio)
+            check(rtmp.prepareVideo(WIDTH, HEIGHT, 850_000, FPS)) { "This phone cannot prepare an H.264 video encoder at 640×360." }
+            check(rtmp.prepareAudio(SAMPLE_RATE, false, 64_000)) { "This phone cannot prepare a 24 kHz mono AAC audio encoder." }
+            stream = rtmp
+            rtmp.startStream(endpoint)
+            renderSurface = Surface(rtmp.getSurfaceTexture())
+            startAvatarRenderer()
+            updateNotification("Connecting to RTMP server")
+        } catch (failure: Throwable) {
+            updateNotification("Stream setup failed: ${failure.message ?: "unknown error"}")
+            stopBroadcast()
+            stopSelf()
+        }
+    }
+
+    private fun startAvatarRenderer() {
+        val surface = renderSurface ?: return
+        renderer?.shutdownNow()
+        val startedAt = System.nanoTime()
+        renderer = Executors.newSingleThreadScheduledExecutor()
+        renderer?.scheduleAtFixedRate({
+            var canvas: Canvas? = null
+            try {
+                canvas = surface.lockCanvas(null)
+                drawAvatar(canvas, (System.nanoTime() - startedAt) / 1_000_000_000f)
+            } catch (_: Throwable) {
+                // A transient surface teardown is handled by stopBroadcast().
+            } finally {
+                if (canvas != null) {
+                    try { surface.unlockCanvasAndPost(canvas) } catch (_: Throwable) { }
+                }
+            }
+        }, 0, 1000L / FPS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun drawAvatar(canvas: Canvas, seconds: Float) {
+        canvas.drawColor(Color.rgb(13, 24, 42))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.rgb(27, 45, 68)
+        canvas.drawRoundRect(RectF(18f, 18f, WIDTH - 18f, HEIGHT - 18f), 24f, 24f, paint)
+        paint.color = Color.rgb(24, 139, 112)
+        canvas.drawCircle(WIDTH / 2f, 154f, 104f, paint)
+        paint.color = Color.rgb(231, 185, 149)
+        canvas.drawCircle(WIDTH / 2f, 154f, 94f, paint)
+        paint.color = Color.rgb(32, 41, 56)
+        canvas.drawCircle(WIDTH / 2f - 31f, 137f, 7f, paint)
+        canvas.drawCircle(WIDTH / 2f + 31f, 137f, 7f, paint)
+        paint.color = Color.rgb(116, 62, 67)
+        val mouth = 5f + (sin(seconds * 8f) + 1f) * 8f
+        canvas.drawOval(RectF(WIDTH / 2f - 18f, 187f - mouth / 2f, WIDTH / 2f + 18f, 187f + mouth / 2f), paint)
+        paint.color = Color.WHITE
+        paint.textSize = 22f
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText("NORTHSTAR • AI HOST", WIDTH / 2f, 316f, paint)
+        paint.textSize = 14f
+        paint.color = Color.rgb(160, 190, 205)
+        canvas.drawText("LIVE PRESENTER", WIDTH / 2f, 338f, paint)
+    }
+
+    private fun ensureSilentWav(): File {
+        val file = File(filesDir, "streamer/silence-24k-mono.wav")
+        if (file.isFile && file.length() >= 44L + SAMPLE_RATE) return file
+        file.parentFile?.mkdirs()
+        val sampleCount = SAMPLE_RATE
+        val dataBytes = sampleCount * 2
+        FileOutputStream(file).use { output ->
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray(Charsets.US_ASCII))
+            header.putInt(36 + dataBytes)
+            header.put("WAVE".toByteArray(Charsets.US_ASCII))
+            header.put("fmt ".toByteArray(Charsets.US_ASCII))
+            header.putInt(16)
+            header.putShort(1)
+            header.putShort(1)
+            header.putInt(SAMPLE_RATE)
+            header.putInt(SAMPLE_RATE * 2)
+            header.putShort(2)
+            header.putShort(16)
+            header.put("data".toByteArray(Charsets.US_ASCII))
+            header.putInt(dataBytes)
+            output.write(header.array())
+            output.write(ByteArray(dataBytes))
+        }
+        return file
+    }
+
+    private fun playSpeech(file: File) {
+        if (!file.isFile || file.length() <= 44L) return
+        val activeStream = stream ?: return
+        if (!activeStream.isStreaming) return
+        val token = ++speechToken
+        try {
+            val speechSource = AudioFileSource(this, Uri.fromFile(file), false) { isLoop ->
+                if (!isLoop && token == speechToken) {
+                    mainHandler.post {
+                        if (token == speechToken && stream?.isStreaming == true) {
+                            runCatching {
+                                val silence = AudioFileSource(this, Uri.fromFile(ensureSilentWav()), true)
+                                activeStream.changeAudioSource(silence)
+                            }.onFailure {
+                                updateNotification("Speech ended; silent audio reset failed")
+                            }
+                        }
+                    }
+                }
+            }
+            activeStream.changeAudioSource(speechSource)
+            updateNotification("Streaming AI host speech")
+        } catch (failure: Throwable) {
+            updateNotification("Could not queue host speech: ${failure.message ?: "audio error"}")
+        }
+    }
+
+    private fun stopBroadcast() {
+        speechToken++
+        renderer?.shutdownNow()
+        renderer = null
+        renderSurface?.release()
+        renderSurface = null
+        runCatching { stream?.release() }
+        stream = null
+        currentEndpoint = null
+    }
+
+    override fun onDestroy() {
+        stopBroadcast()
+        super.onDestroy()
+    }
+
+    override fun onConnectionStarted(url: String) {
+        updateNotification("Connecting to broadcast destination")
+    }
+
+    override fun onConnectionSuccess() {
+        updateNotification("LIVE • RTMP connection established")
+    }
+
+    override fun onConnectionFailed(reason: String) {
+        // Do not expose endpoint or stream key in notifications/logs.
+        updateNotification("Connection failed: ${reason.take(120)}")
+    }
+
+    override fun onDisconnect() {
+        updateNotification("Broadcast disconnected")
+    }
+
+    override fun onAuthError() {
+        updateNotification("Broadcast authentication failed; check the stream key")
+    }
+
+    override fun onAuthSuccess() {
+        updateNotification("Broadcast authentication accepted")
+    }
+
+    override fun onNewBitrate(bitrate: Long) {
+        updateNotification("LIVE • Upload bitrate ${bitrate / 1000} kbps")
+    }
+}
