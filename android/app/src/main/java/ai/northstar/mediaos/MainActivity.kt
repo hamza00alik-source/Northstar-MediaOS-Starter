@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
@@ -159,6 +160,8 @@ private fun NorthstarApp() {
     }
     var wanStatus by remember { mutableStateOf("Wan2.1 text-to-video is ready to set up") }
     var streamerSession by remember { mutableStateOf(false) }
+    var streamerRtmpUrl by remember { mutableStateOf("") }
+    var streamerBroadcastRequested by remember { mutableStateOf(false) }
     var streamerPersona by remember { mutableStateOf("A friendly, curious virtual host who explains topics clearly, asks viewers questions and avoids making up facts.") }
     var streamerTopic by remember { mutableStateOf("Welcome viewers and introduce today's show.") }
     var streamerChatInput by remember { mutableStateOf("") }
@@ -178,6 +181,15 @@ private fun NorthstarApp() {
         }
     }
     fun playStreamerAudio(file: java.io.File) {
+        if (streamerBroadcastRequested) {
+            runCatching {
+                val intent = Intent(context, StreamerBroadcastService::class.java).apply {
+                    action = StreamerBroadcastService.ACTION_SPEECH
+                    putExtra(StreamerBroadcastService.EXTRA_AUDIO_FILE, file.absolutePath)
+                }
+                context.startService(intent)
+            }.onFailure { streamerStatus = "Could not send speech to RTMP service: ${it.message}" }
+        }
         runCatching {
             streamerPlayer?.release()
             val player = MediaPlayer()
@@ -1154,6 +1166,40 @@ private fun NorthstarApp() {
                             streamerStatus = "Presenter session stopped."
                             streamerPrefs.edit().putBoolean("session_requested", false).apply()
                         }, enabled = streamerSession) { Text("Stop") }
+                    }
+                    OutlinedTextField(
+                        value = streamerRtmpUrl,
+                        onValueChange = { streamerRtmpUrl = it },
+                        label = { Text("RTMP / RTMPS URL + stream key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text("The stream URL/key is used only for this session and is not saved in Northstar. The outgoing video is a locally rendered animated host; generated Kokoro speech is sent as RTMP audio.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val endpoint = streamerRtmpUrl.trim()
+                            if (!endpoint.startsWith("rtmp://") && !endpoint.startsWith("rtmps://")) {
+                                streamerStatus = "Enter a complete rtmp:// or rtmps:// destination including its stream key."
+                            } else {
+                                runCatching {
+                                    val intent = Intent(context, StreamerBroadcastService::class.java).apply {
+                                        action = StreamerBroadcastService.ACTION_START
+                                        putExtra(StreamerBroadcastService.EXTRA_ENDPOINT, endpoint)
+                                    }
+                                    context.startForegroundService(intent)
+                                    streamerBroadcastRequested = true
+                                    streamerStatus = "RTMP broadcast service requested. Check the persistent notification for connection status."
+                                }.onFailure { streamerStatus = "Could not start RTMP service: ${it.message}" }
+                            }
+                        }, enabled = !streamerBroadcastRequested) { Text("Start RTMP broadcast") }
+                        OutlinedButton(onClick = {
+                            context.startService(Intent(context, StreamerBroadcastService::class.java).apply {
+                                action = StreamerBroadcastService.ACTION_STOP
+                            })
+                            streamerBroadcastRequested = false
+                            streamerStatus = "RTMP broadcast stop requested."
+                        }, enabled = streamerBroadcastRequested) { Text("Stop broadcast") }
                     }
                     OutlinedTextField(streamerChatInput, { streamerChatInput = it }, label = { Text("Viewer message / instruction") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     Button(onClick = {
