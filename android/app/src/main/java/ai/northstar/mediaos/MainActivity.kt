@@ -173,8 +173,12 @@ private fun NorthstarApp() {
     val streamerPrefs = remember { context.getSharedPreferences("northstar-streamer", Context.MODE_PRIVATE) }
     var streamerSpeaking by remember { mutableStateOf(false) }
     var streamerPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var autonomousShowDirector by remember { mutableStateOf<AutonomousShowDirector?>(null) }
+    var autonomousShowRunning by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         onDispose {
+            autonomousShowDirector?.close()
+            autonomousShowDirector = null
             streamerPlayer?.release()
             streamerPlayer = null
             streamerSpeaking = false
@@ -1167,6 +1171,65 @@ private fun NorthstarApp() {
                             streamerPrefs.edit().putBoolean("session_requested", false).apply()
                         }, enabled = streamerSession) { Text("Stop") }
                     }
+                    MetricCard("Autonomous programme", if (autonomousShowRunning) "GENERATING SEGMENTS" else "STOPPED")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val voiceModel = installedKokoroForStreamer
+                            if (activeTextModel == null) {
+                                streamerStatus = "Load a local .litertlm language model before starting the autonomous show."
+                            } else if (voiceModel == null) {
+                                streamerStatus = "Install the verified Kokoro voice package before starting the spoken programme."
+                            } else {
+                                runCatching {
+                                    autonomousShowDirector?.close()
+                                    val director = AutonomousShowDirector(
+                                        textRuntime = textRuntime,
+                                        voiceRuntime = kokoroRuntime,
+                                        voiceModel = voiceModel,
+                                        speakerId = voiceSpeakerId,
+                                        outputDirectory = java.io.File(context.filesDir, "streamer/programme"),
+                                        onSegmentReady = { number, title, script, audio ->
+                                            mainHandler.post {
+                                                if (autonomousShowDirector?.isRunning() == true) {
+                                                    streamerReply = script
+                                                    streamerVoiceFile = audio
+                                                    streamerHistory.add("Programme segment $number · $title\nHost: $script")
+                                                    streamerPrefs.edit().putStringSet("history", streamerHistory.toSet()).apply()
+                                                    streamerStatus = "Segment $number generated locally; playing voice and continuing the programme."
+                                                    playStreamerAudio(audio)
+                                                }
+                                            }
+                                        },
+                                        onError = { message ->
+                                            mainHandler.post {
+                                                autonomousShowRunning = false
+                                                streamerStatus = message
+                                            }
+                                        }
+                                    )
+                                    autonomousShowDirector = director
+                                    director.start(streamerPersona, streamerTopic)
+                                    autonomousShowRunning = true
+                                    streamerStatus = if (streamerBroadcastRequested) {
+                                        "Autonomous programme started; generated speech is routed to the active RTMP session."
+                                    } else {
+                                        "Autonomous local programme started. Start RTMP broadcast separately to send it online."
+                                    }
+                                }.onFailure {
+                                    autonomousShowRunning = false
+                                    streamerStatus = "Could not start autonomous programme: ${it.message}"
+                                }
+                            }
+                        }, enabled = streamerSession && !autonomousShowRunning && !streamerBusy) {
+                            Text("Start autonomous show")
+                        }
+                        OutlinedButton(onClick = {
+                            autonomousShowDirector?.close()
+                            autonomousShowDirector = null
+                            autonomousShowRunning = false
+                            streamerStatus = "Autonomous programme stopped."
+                        }, enabled = autonomousShowRunning) { Text("Stop show") }
+                    }
                     OutlinedTextField(
                         value = streamerRtmpUrl,
                         onValueChange = { streamerRtmpUrl = it },
@@ -1255,7 +1318,7 @@ private fun NorthstarApp() {
                     Text("Recent local conversation", style = MaterialTheme.typography.titleMedium)
                     if (streamerHistory.isEmpty()) Text("Viewer messages and host replies will appear here.")
                     streamerHistory.takeLast(10).asReversed().forEach { MetricCard("Session dialogue", it) }
-                    Text("RTMP service includes up to five reconnect attempts with backoff, but is not yet device-verified. Live chat ingestion, continuous autonomous show generation and unattended 24/7 reliability are not yet implemented.", style = MaterialTheme.typography.bodySmall)
+                    Text("The autonomous director generates one spoken segment at a time, waits for the WAV duration, then continues with a rotating programme structure. It does not yet ingest live platform chat or verify current facts online. RTMP and long-running background reliability still require physical-device testing.", style = MaterialTheme.typography.bodySmall)
                 }
                 4 -> {
                     Text("Kokoro · Offline neural voice", style = MaterialTheme.typography.titleLarge)
