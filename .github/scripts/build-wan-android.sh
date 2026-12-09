@@ -65,9 +65,12 @@ PY
 NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 TOOLCHAIN="$NDK_ROOT/build/cmake/android.toolchain.cmake"
 SYSROOT="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-VULKAN_LIB="$SYSROOT/usr/lib/aarch64-linux-android/24/libvulkan.so"
+# Vulkan 1.1 entry points used by stable-diffusion.cpp are exposed by the API 29 NDK stub.
+# Link against that stub explicitly; API 24 omits vkGetPhysicalDeviceFeatures2.
+VULKAN_LIB="$SYSROOT/usr/lib/aarch64-linux-android/29/libvulkan.so"
 if [[ ! -f "$VULKAN_LIB" ]]; then
-  VULKAN_LIB="$(find "$SYSROOT/usr/lib/aarch64-linux-android" -name libvulkan.so -type f | sort -V | head -n 1)"
+  echo "Android NDK Vulkan API 29 stub not found: $VULKAN_LIB" >&2
+  exit 2
 fi
 test -f "$TOOLCHAIN"
 test -f "$VULKAN_LIB"
@@ -76,7 +79,7 @@ test -x "$(command -v glslc)"
 cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
   -DANDROID_ABI=arm64-v8a \
-  -DANDROID_PLATFORM=android-28 \
+  -DANDROID_PLATFORM=android-29 \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
   -DSPIRV-Headers_DIR="$WORK/spirv-headers-cmake" \
