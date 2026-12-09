@@ -1255,7 +1255,7 @@ private fun NorthstarApp() {
                     Text("Recent local conversation", style = MaterialTheme.typography.titleMedium)
                     if (streamerHistory.isEmpty()) Text("Viewer messages and host replies will appear here.")
                     streamerHistory.takeLast(10).asReversed().forEach { MetricCard("Session dialogue", it) }
-                    Text("Broadcast status: NOT CONNECTED. RTMP / YouTube / Twitch publishing, live chat ingestion, avatar-to-video compositing and unattended foreground-service operation are not yet implemented. The animated avatar is only a local UI preview, not a broadcast video source.", style = MaterialTheme.typography.bodySmall)
+                    Text("RTMP broadcast service is implemented but not yet device-verified. A successful connection requires a valid RTMP/RTMPS destination and stream key. Live chat ingestion, automatic reconnection and unattended 24/7 reliability are not yet implemented.", style = MaterialTheme.typography.bodySmall)
                 }
                 4 -> {
                     Text("Kokoro · Offline neural voice", style = MaterialTheme.typography.titleLarge)
