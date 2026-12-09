@@ -59,8 +59,8 @@ class AutonomousShowDirector(
         val number = ++segmentNumber
         val title = ShowProgrammeProtocol.segmentTitle(number)
         val prompt = ShowProgrammeProtocol.buildPrompt(persona, topic, number)
-        textRuntime.generate(prompt).whenComplete { generated, textError ->
-            if (!running.get()) return@whenComplete
+        textRuntime.generate(prompt).whenComplete textResult@ { generated, textError ->
+            if (!running.get()) return@textResult
             if (textError != null) {
                 fail("Host script generation failed: ${textError.cause?.message ?: textError.message}")
                 return@whenComplete
@@ -71,7 +71,7 @@ class AutonomousShowDirector(
                 return@whenComplete
             }
             val audioFile = File(outputDirectory, "show-segment-${number}-${System.currentTimeMillis()}.wav")
-            voiceRuntime.generate(voiceModel, script, speakerId, audioFile).whenComplete { audio, voiceError ->
+            voiceRuntime.generate(voiceModel, script, speakerId, audioFile).whenComplete voiceResult@ { audio, voiceError ->
                 if (!running.get()) return@whenComplete
                 if (voiceError != null) {
                     fail("Host voice generation failed: ${voiceError.cause?.message ?: voiceError.message}")
