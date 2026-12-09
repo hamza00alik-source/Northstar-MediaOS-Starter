@@ -1135,7 +1135,7 @@ private fun NorthstarApp() {
                     val installedKokoroForStreamer = models.firstOrNull {
                         it.sha256.equals("259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c", ignoreCase = true)
                     }
-                    Text("24/7 AI Streamer · Local presenter", style = MaterialTheme.typography.titleLarge)
+                    Text("AI Streamer · Local presenter preview", style = MaterialTheme.typography.titleLarge)
                     Text("Build and test an autonomous host locally. AI inference and voice generation remain on this phone.")
                     PresenterAvatar(isSpeaking = streamerSpeaking, isLive = streamerSession, modifier = Modifier.align(Alignment.CenterHorizontally))
                     MetricCard("Session", if (streamerSession) "LOCAL PREVIEW ACTIVE" else "STOPPED")
@@ -1209,7 +1209,7 @@ private fun NorthstarApp() {
                     Text("Recent local conversation", style = MaterialTheme.typography.titleMedium)
                     if (streamerHistory.isEmpty()) Text("Viewer messages and host replies will appear here.")
                     streamerHistory.takeLast(10).asReversed().forEach { MetricCard("Session dialogue", it) }
-                    Text("Broadcast status: NOT CONNECTED. RTMP / YouTube / Twitch publishing, live chat ingestion, animated avatar rendering and unattended foreground-service operation are not yet implemented. This is a local AI presenter preview, not a live internet broadcast.", style = MaterialTheme.typography.bodySmall)
+                    Text("Broadcast status: NOT CONNECTED. RTMP / YouTube / Twitch publishing, live chat ingestion, avatar-to-video compositing and unattended foreground-service operation are not yet implemented. The animated avatar is only a local UI preview, not a broadcast video source.", style = MaterialTheme.typography.bodySmall)
                 }
                 4 -> {
                     Text("Kokoro · Offline neural voice", style = MaterialTheme.typography.titleLarge)
