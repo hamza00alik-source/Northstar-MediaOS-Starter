@@ -157,6 +157,17 @@ private fun NorthstarApp() {
         )
     }
     var wanStatus by remember { mutableStateOf("Wan2.1 text-to-video is ready to set up") }
+    var streamerSession by remember { mutableStateOf(false) }
+    var streamerPersona by remember { mutableStateOf("A friendly, curious virtual host who explains topics clearly, asks viewers questions and avoids making up facts.") }
+    var streamerTopic by remember { mutableStateOf("Welcome viewers and introduce today's show.") }
+    var streamerChatInput by remember { mutableStateOf("") }
+    var streamerReply by remember { mutableStateOf("") }
+    var streamerBusy by remember { mutableStateOf(false) }
+    var streamerVoiceFile by remember { mutableStateOf<java.io.File?>(null) }
+    var streamerStatus by remember { mutableStateOf("Local presenter preview is ready. Load a text model and install Kokoro voice to enable AI speech.") }
+    val streamerHistory = remember { mutableStateListOf<String>() }
+    val streamerPrefs = remember { context.getSharedPreferences("northstar-streamer", Context.MODE_PRIVATE) }
+    if (streamerHistory.isEmpty()) streamerHistory.addAll(streamerPrefs.getStringSet("history", emptySet()).orEmpty().sorted())
 
     // Every reviewed result triggers a bounded local learning attempt.
     // The ranker only promotes a candidate after source-disjoint validation beats baseline.
@@ -432,7 +443,7 @@ private fun NorthstarApp() {
             Text(status, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(14.dp))
             TabRow(selectedTabIndex = selectedTab) {
-                listOf("Studio", "Models", "Learning", "Trends", "Voice").forEachIndexed { index, title ->
+                listOf("Studio", "Models", "Learning", "Trends", "Voice", "Streamer").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -1083,6 +1094,90 @@ private fun NorthstarApp() {
                         }.onFailure { status = "Dataset build failed: ${it.message}" }
                     }) { Text("Build and export training snapshot") }
                     Text("The preference model is a small learned quality/ranking model; it does not alter Qwen's generative weights. Modality-specific generative trainers are added separately.")
+                }
+                5 -> {
+                    val installedKokoroForStreamer = models.firstOrNull {
+                        it.sha256.equals("259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c", ignoreCase = true)
+                    }
+                    Text("24/7 AI Streamer · Local presenter", style = MaterialTheme.typography.titleLarge)
+                    Text("Build and test an autonomous host locally. AI inference and voice generation remain on this phone.")
+                    MetricCard("Session", if (streamerSession) "LOCAL PREVIEW ACTIVE" else "STOPPED")
+                    MetricCard("AI brain", activeTextModel?.fileName ?: "No local language model loaded")
+                    MetricCard("Voice", if (installedKokoroForStreamer != null) "Kokoro installed" else "Kokoro package not installed")
+                    OutlinedTextField(streamerPersona, { streamerPersona = it }, label = { Text("Host personality") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    OutlinedTextField(streamerTopic, { streamerTopic = it }, label = { Text("Show topic / next segment") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            streamerSession = true
+                            streamerStatus = "Local presenter session started. This is a preview, not an internet broadcast."
+                            streamerPrefs.edit().putBoolean("session_requested", true).apply()
+                        }, enabled = !streamerSession) { Text("Start presenter") }
+                        OutlinedButton(onClick = {
+                            streamerSession = false
+                            streamerStatus = "Presenter session stopped."
+                            streamerPrefs.edit().putBoolean("session_requested", false).apply()
+                        }, enabled = streamerSession) { Text("Stop") }
+                    }
+                    OutlinedTextField(streamerChatInput, { streamerChatInput = it }, label = { Text("Viewer message / instruction") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Button(onClick = {
+                        val message = streamerChatInput.trim().ifBlank { streamerTopic.trim() }
+                        if (activeTextModel == null) {
+                            streamerStatus = "Load a local .litertlm model in Models before asking the host to respond."
+                        } else {
+                            val prompt = "You are the on-camera host for Northstar's livestream. Personality: $streamerPersona. Current show topic: $streamerTopic. Viewer message: $message. Reply naturally as spoken dialogue in 2 to 5 short sentences. Be engaging, ask one useful follow-up when appropriate. Never invent current facts or claim to see live chat beyond the supplied message. Output only the host's spoken words."
+                            streamerBusy = true
+                            streamerStatus = "Generating host response on-device…"
+                            textRuntime.generate(prompt).whenComplete { answer, error ->
+                                mainHandler.post {
+                                    if (error != null) {
+                                        streamerBusy = false
+                                        streamerStatus = "Local AI response failed: ${error.cause?.message ?: error.message}"
+                                    } else {
+                                        streamerReply = answer.trim()
+                                        streamerHistory.add("Viewer: $message\nHost: $streamerReply")
+                                        streamerPrefs.edit().putStringSet("history", streamerHistory.toSet()).apply()
+                                        streamerChatInput = ""
+                                        if (installedKokoroForStreamer != null && streamerReply.isNotBlank()) {
+                                            val voiceFile = java.io.File(context.filesDir, "streamer/host-${System.currentTimeMillis()}.wav")
+                                            kokoroRuntime.generate(installedKokoroForStreamer, streamerReply, voiceSpeakerId, voiceFile)
+                                                .whenComplete { file, voiceError ->
+                                                    mainHandler.post {
+                                                        streamerBusy = false
+                                                        if (voiceError == null) {
+                                                            streamerVoiceFile = file
+                                                            streamerStatus = "AI host response and speech generated locally."
+                                                        } else streamerStatus = "Text response ready; voice failed: ${voiceError.cause?.message ?: voiceError.message}"
+                                                    }
+                                                }
+                                        } else {
+                                            streamerBusy = false
+                                            streamerStatus = "Host dialogue generated locally. Install Kokoro to enable speech."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }, enabled = streamerSession && !streamerBusy && (streamerChatInput.isNotBlank() || streamerTopic.isNotBlank())) {
+                        Text(if (streamerBusy) "Thinking / speaking…" else "Ask AI host to respond")
+                    }
+                    streamerReply.takeIf { it.isNotBlank() }?.let { MetricCard("Latest host dialogue", it) }
+                    streamerVoiceFile?.let { file ->
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                val player = MediaPlayer()
+                                player.setDataSource(file.absolutePath)
+                                player.setOnCompletionListener { it.release() }
+                                player.prepare()
+                                player.start()
+                                streamerStatus = "Playing generated host speech."
+                            }.onFailure { streamerStatus = "Speech playback failed: ${it.message}" }
+                        }) { Text("Play host voice") }
+                    }
+                    Text(streamerStatus, style = MaterialTheme.typography.bodySmall)
+                    Text("Recent local conversation", style = MaterialTheme.typography.titleMedium)
+                    if (streamerHistory.isEmpty()) Text("Viewer messages and host replies will appear here.")
+                    streamerHistory.takeLast(10).asReversed().forEach { MetricCard("Session dialogue", it) }
+                    Text("Broadcast status: NOT CONNECTED. RTMP / YouTube / Twitch publishing, live chat ingestion, animated avatar rendering and unattended foreground-service operation are not yet implemented. This is a local AI presenter preview, not a live internet broadcast.", style = MaterialTheme.typography.bodySmall)
                 }
                 4 -> {
                     Text("Kokoro · Offline neural voice", style = MaterialTheme.typography.titleLarge)
