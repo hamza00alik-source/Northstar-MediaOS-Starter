@@ -63,19 +63,19 @@ class AutonomousShowDirector(
             if (!running.get()) return@textResult
             if (textError != null) {
                 fail("Host script generation failed: ${textError.cause?.message ?: textError.message}")
-                return@whenComplete
+                return@textResult
             }
             val script = generated.trim()
             if (script.isBlank()) {
                 fail("The local language model returned an empty show segment.")
-                return@whenComplete
+                return@textResult
             }
             val audioFile = File(outputDirectory, "show-segment-${number}-${System.currentTimeMillis()}.wav")
             voiceRuntime.generate(voiceModel, script, speakerId, audioFile).whenComplete voiceResult@ { audio, voiceError ->
-                if (!running.get()) return@whenComplete
+                if (!running.get()) return@voiceResult
                 if (voiceError != null) {
                     fail("Host voice generation failed: ${voiceError.cause?.message ?: voiceError.message}")
-                    return@whenComplete
+                    return@voiceResult
                 }
                 val durationMs = ShowProgrammeProtocol.wavDurationMs(audio)
                 onSegmentReady(number, title, script, audio)
