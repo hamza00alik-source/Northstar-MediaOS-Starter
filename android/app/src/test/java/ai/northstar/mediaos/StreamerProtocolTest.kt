@@ -33,6 +33,14 @@ class StreamerProtocolTest {
         )
     }
 
+    @Test
+    fun reconnectDecisionDoesNotDependOnEncoderStreamingFlag() {
+        assertTrue(StreamerProtocol.shouldScheduleReconnect(true, false, 0, 5))
+        assertFalse(StreamerProtocol.shouldScheduleReconnect(false, false, 0, 5))
+        assertFalse(StreamerProtocol.shouldScheduleReconnect(true, true, 0, 5))
+        assertFalse(StreamerProtocol.shouldScheduleReconnect(true, false, 5, 5))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNegativeReconnectAttempt() {
         StreamerProtocol.reconnectDelayMs(-1)
