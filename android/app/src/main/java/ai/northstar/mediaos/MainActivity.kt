@@ -142,6 +142,7 @@ private fun NorthstarApp() {
     var pendingVideoExport by remember { mutableStateOf<java.io.File?>(null) }
     var pendingWanVideoExport by remember { mutableStateOf<java.io.File?>(null) }
     var wanPackReady by remember { mutableStateOf(wanModelManager.installed()) }
+    val wanEngineAvailable = remember { java.io.File(context.applicationInfo.nativeLibraryDir, "libquartz-wan.so").isFile }
     var wanDownloading by remember { mutableStateOf(false) }
     var wanGenerating by remember { mutableStateOf(false) }
     var wanDownloadLabel by remember { mutableStateOf("Not downloaded") }
@@ -667,7 +668,7 @@ private fun NorthstarApp() {
                         enabled = wanPackReady && !wanGenerating && !wanDownloading &&
                             wanPrompt.isNotBlank() && storyboardShots.isNotEmpty() &&
                             storyboardShots.all { it.title.isNotBlank() && it.prompt.isNotBlank() } &&
-                            selectedProjectId != null && Build.VERSION.SDK_INT >= 28 &&
+                            selectedProjectId != null && wanEngineAvailable && Build.VERSION.SDK_INT >= 29 &&
                             device.totalRamMb >= 12_288L &&
                             device.supportedAbis.any { it == "arm64-v8a" }
                     ) { Text(if (wanGenerating) "Generating storyboard…" else "Generate all shots and export MP4") }
@@ -881,6 +882,7 @@ private fun NorthstarApp() {
                         "Text-to-video diffusion model · 4.73 GB download · Apache-2.0 model weights · stable-diffusion.cpp Vulkan runtime"
                     )
                     Text("Requires ARM64, Android 9+, Vulkan GPU, at least 12 GB RAM and about 6 GB free storage. The model is downloaded separately and never bundled into the APK.")
+                    if (!wanEngineAvailable) MetricCard("Wan engine not packaged in this APK", "The base APK build is decoupled from this optional 12 GB+ Vulkan engine. Do not download the 4.73 GB model pack until the engine is installed.")
                     if (device.totalRamMb < 12_288L) {
                         Text("This device reports ${device.totalRamMb} MB RAM. It is below the 12 GB minimum for this Wan mobile profile; generation is disabled on this device.", color = MaterialTheme.colorScheme.error)
                     }
@@ -916,7 +918,7 @@ private fun NorthstarApp() {
                                     }
                                 }
                             }
-                        }, enabled = !wanDownloading && !wanPackReady && Build.VERSION.SDK_INT >= 28 && device.totalRamMb >= 12_288L &&
+                        }, enabled = wanEngineAvailable && !wanDownloading && !wanPackReady && Build.VERSION.SDK_INT >= 29 && device.totalRamMb >= 12_288L &&
                             device.availableStorageGb >= 6.0 && device.supportedAbis.any { it == "arm64-v8a" }) {
                             Text(if (wanDownloading) "Downloading Wan2.1…" else "Download Wan2.1 · 4.73 GB")
                         }
