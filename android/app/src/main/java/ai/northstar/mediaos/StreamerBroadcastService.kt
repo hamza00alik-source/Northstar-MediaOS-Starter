@@ -59,6 +59,11 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     private var streamWakeLock: PowerManager.WakeLock? = null
     private var reconnectAttempts = 0
     private var reconnectRunnable: Runnable? = null
+    private val streamPrefs by lazy { getSharedPreferences("northstar_streamer", MODE_PRIVATE) }
+
+    private fun setConnected(connected: Boolean) {
+        streamPrefs.edit().putBoolean("connected", connected).apply()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,6 +143,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     private fun startBroadcast(endpoint: String) {
         if (stream?.isStreaming == true) return
         currentEndpoint = endpoint
+        setConnected(false)
         try {
             val silence = ensureSilentWav()
             silentAudioFile = silence
@@ -292,6 +298,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     private fun stopBroadcast() {
+        setConnected(false)
         currentEndpoint = null
         speechToken++
         renderer?.shutdownNow()
@@ -316,6 +323,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onConnectionSuccess() {
+        setConnected(true)
         mainHandler.post {
             reconnectAttempts = 0
             cancelReconnect()
@@ -324,12 +332,14 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onConnectionFailed(reason: String) {
+        setConnected(false)
         // Do not expose endpoint or stream key in notifications/logs.
         updateNotification("Connection failed: ${reason.take(120)}")
         scheduleReconnect()
     }
 
     override fun onDisconnect() {
+        setConnected(false)
         updateNotification("Broadcast disconnected")
         scheduleReconnect()
     }
