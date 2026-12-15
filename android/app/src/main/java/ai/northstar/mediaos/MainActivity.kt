@@ -174,7 +174,14 @@ private fun NorthstarApp() {
     var streamerSpeaking by remember { mutableStateOf(false) }
     var streamerPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var autonomousShowDirector by remember { mutableStateOf<AutonomousShowDirector?>(null) }
-    var autonomousShowRunning by remember { mutableStateOf(false) }
+    val autonomousShowPrefs = remember { context.getSharedPreferences("northstar_autonomous_show", Context.MODE_PRIVATE) }
+    var autonomousShowRunning by remember { mutableStateOf(autonomousShowPrefs.getBoolean("running", false)) }
+    LaunchedEffect(autonomousShowPrefs) {
+        while (true) {
+            autonomousShowRunning = autonomousShowPrefs.getBoolean("running", false)
+            kotlinx.coroutines.delay(1500)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             autonomousShowDirector?.close()
