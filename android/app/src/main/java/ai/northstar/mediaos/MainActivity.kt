@@ -1166,6 +1166,9 @@ private fun NorthstarApp() {
                             streamerPrefs.edit().putBoolean("session_requested", true).apply()
                         }, enabled = !streamerSession) { Text("Start presenter") }
                         OutlinedButton(onClick = {
+                            context.startService(Intent(context, AutonomousShowService::class.java).apply {
+                                action = AutonomousShowService.STOP
+                            })
                             autonomousShowDirector?.close()
                             autonomousShowDirector = null
                             autonomousShowRunning = false
@@ -1178,59 +1181,43 @@ private fun NorthstarApp() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             val voiceModel = installedKokoroForStreamer
-                            if (activeTextModel == null) {
+                            val textModel = activeTextModel
+                            if (textModel == null || textModel.format != "litertlm") {
                                 streamerStatus = "Load a local .litertlm language model before starting the autonomous show."
                             } else if (voiceModel == null) {
                                 streamerStatus = "Install the verified Kokoro voice package before starting the spoken programme."
                             } else {
                                 runCatching {
-                                    autonomousShowDirector?.close()
-                                    val director = AutonomousShowDirector(
-                                        textRuntime = textRuntime,
-                                        voiceRuntime = kokoroRuntime,
-                                        voiceModel = voiceModel,
-                                        speakerId = voiceSpeakerId,
-                                        outputDirectory = java.io.File(context.filesDir, "streamer/programme"),
-                                        onSegmentReady = { number, title, script, audio ->
-                                            mainHandler.post {
-                                                if (autonomousShowDirector?.isRunning() == true) {
-                                                    streamerReply = script
-                                                    streamerVoiceFile = audio
-                                                    streamerHistory.add("Programme segment $number · $title\nHost: $script")
-                                                    streamerPrefs.edit().putStringSet("history", streamerHistory.toSet()).apply()
-                                                    streamerStatus = "Segment $number generated locally; playing voice and continuing the programme."
-                                                    playStreamerAudio(audio)
-                                                }
-                                            }
-                                        },
-                                        onError = { message ->
-                                            mainHandler.post {
-                                                autonomousShowRunning = false
-                                                streamerStatus = message
-                                            }
-                                        }
-                                    )
-                                    autonomousShowDirector = director
-                                    director.start(streamerPersona, streamerTopic)
+                                    val intent = Intent(context, AutonomousShowService::class.java).apply {
+                                        action = AutonomousShowService.START
+                                        putExtra(AutonomousShowService.EXTRA_MODEL_ID, textModel.id)
+                                        putExtra(AutonomousShowService.EXTRA_VOICE_ID, voiceModel.id)
+                                        putExtra(AutonomousShowService.EXTRA_SPEAKER, voiceSpeakerId)
+                                        putExtra(AutonomousShowService.EXTRA_PERSONA, streamerPersona)
+                                        putExtra(AutonomousShowService.EXTRA_TOPIC, streamerTopic)
+                                        putExtra(AutonomousShowService.EXTRA_BROADCAST, streamerBroadcastRequested)
+                                    }
+                                    context.startForegroundService(intent)
                                     autonomousShowRunning = true
                                     streamerStatus = if (streamerBroadcastRequested) {
-                                        "Autonomous programme started; generated speech is routed to the active RTMP session."
+                                        "Foreground AI programme requested; speech will route to the active RTMP broadcast."
                                     } else {
-                                        "Autonomous local programme started. Start RTMP broadcast separately to send it online."
+                                        "Foreground local AI programme requested; it can continue while the app is backgrounded."
                                     }
                                 }.onFailure {
                                     autonomousShowRunning = false
-                                    streamerStatus = "Could not start autonomous programme: ${it.message}"
+                                    streamerStatus = "Could not start foreground programme: " + it.message
                                 }
                             }
                         }, enabled = streamerSession && !autonomousShowRunning && !streamerBusy) {
                             Text("Start autonomous show")
                         }
                         OutlinedButton(onClick = {
-                            autonomousShowDirector?.close()
-                            autonomousShowDirector = null
+                            context.startService(Intent(context, AutonomousShowService::class.java).apply {
+                                action = AutonomousShowService.STOP
+                            })
                             autonomousShowRunning = false
-                            streamerStatus = "Autonomous programme stopped."
+                            streamerStatus = "Autonomous programme stop requested."
                         }, enabled = autonomousShowRunning) { Text("Stop show") }
                     }
                     OutlinedTextField(
