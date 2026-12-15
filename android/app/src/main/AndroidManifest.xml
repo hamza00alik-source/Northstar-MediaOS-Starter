@@ -15,6 +15,10 @@
         <uses-native-library android:name="libvndksupport.so" android:required="false"/>
         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
         <service
+            android:name=".AutonomousShowService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
             android:name=".StreamerBroadcastService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
