@@ -131,15 +131,21 @@ class AutonomousShowService : Service() {
                 speakerId = speaker,
                 outputDirectory = File(filesDir, "streamer/programme"),
                 onSegmentReady = { number, title, script, audio ->
-                    if (broadcast && prefs.getBoolean("running", false)) {
+                    val streamConnected = getSharedPreferences("northstar_streamer", MODE_PRIVATE)
+                        .getBoolean("connected", false)
+                    if (broadcast && streamConnected && prefs.getBoolean("running", false)) {
                         startService(Intent(this, StreamerBroadcastService::class.java).apply {
                             action = StreamerBroadcastService.ACTION_SPEECH
                             putExtra(StreamerBroadcastService.EXTRA_AUDIO_FILE, audio.absolutePath)
                         })
+                        notifyStatus("LIVE • Segment " + number + ": " + title)
                     } else {
                         playLocal(audio)
+                        notifyStatus(
+                            if (broadcast) "RTMP is not connected; playing segment locally"
+                            else "Local programme segment " + number + ": " + title
+                        )
                     }
-                    notifyStatus("Programme segment " + number + ": " + title)
                 },
                 onError = { message ->
                     notifyStatus("Programme stopped: " + message)
