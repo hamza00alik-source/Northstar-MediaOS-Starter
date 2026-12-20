@@ -348,6 +348,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onAuthError() {
+        setConnected(false)
         updateNotification("Broadcast authentication failed; check the stream key")
     }
 
