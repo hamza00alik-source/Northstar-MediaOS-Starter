@@ -69,6 +69,9 @@ class StreamerBroadcastService : Service(), ConnectChecker {
 
     override fun onCreate() {
         super.onCreate()
+        // A newly created service has no live encoder session. Clear any stale
+        // connection marker left behind if Android killed the prior process.
+        setConnected(false)
         createNotificationChannel()
     }
 
