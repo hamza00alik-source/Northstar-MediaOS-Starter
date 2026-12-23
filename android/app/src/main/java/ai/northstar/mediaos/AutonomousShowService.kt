@@ -33,6 +33,9 @@ class AutonomousShowService : Service() {
     private var director: AutonomousShowDirector? = null
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    // A single in-flight load prevents duplicate runtimes when Start is tapped repeatedly.
+    private var initializing = false
+    private var programmeGeneration = 0L
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -56,6 +59,8 @@ class AutonomousShowService : Service() {
                 return START_NOT_STICKY
             }
             START -> {
+                // Ignore duplicate start requests while this programme is loading or running.
+                if (initializing || director?.isRunning() == true) return START_STICKY
                 val modelId = intent.getStringExtra(EXTRA_MODEL_ID).orEmpty()
                 val voiceId = intent.getStringExtra(EXTRA_VOICE_ID).orEmpty()
                 val persona = intent.getStringExtra(EXTRA_PERSONA).orEmpty()
@@ -92,7 +97,9 @@ class AutonomousShowService : Service() {
     }
 
     private fun beginProgramme(modelId: String, voiceId: String, persona: String, topic: String, speaker: Int, broadcast: Boolean) {
-        if (director?.isRunning() == true) return
+        if (initializing || director?.isRunning() == true) return
+        initializing = true
+        val generation = ++programmeGeneration
         startForegroundCompat("Loading on-device AI presenter")
         val power = getSystemService(PowerManager::class.java)
         if (wakeLock?.isHeld != true) {
@@ -116,6 +123,8 @@ class AutonomousShowService : Service() {
         textRuntime = text
         voiceRuntime = voice
         text.loadBestAvailable(textModel.path).whenComplete { _, error ->
+            // Stop/restart invalidates this callback; it must never resurrect an old programme.
+            if (generation != programmeGeneration) return@whenComplete
             if (error != null) {
                 notifyStatus("Text model failed to load")
                 prefs.edit().putBoolean("running", false).apply()
@@ -124,6 +133,7 @@ class AutonomousShowService : Service() {
                 return@whenComplete
             }
             if (textRuntime !== text) return@whenComplete
+            initializing = false
             val show = AutonomousShowDirector(
                 textRuntime = text,
                 voiceRuntime = voice,
@@ -201,6 +211,9 @@ class AutonomousShowService : Service() {
     }
 
     private fun stopProgramme() {
+        // Invalidate any outstanding asynchronous model-load completion first.
+        programmeGeneration += 1L
+        initializing = false
         director?.close()
         director = null
         textRuntime?.close()
