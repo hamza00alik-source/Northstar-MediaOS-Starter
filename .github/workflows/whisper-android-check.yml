@@ -6,6 +6,9 @@ on:
     paths:
       - "android/app/src/main/cpp/**"
       - "android/app/src/main/java/ai/northstar/mediaos/WhisperRuntime.kt"
+      - "android/app/src/main/java/ai/northstar/mediaos/LocalModelStore.kt"
+      - "android/app/src/main/java/ai/northstar/mediaos/KokoroTtsRuntime.kt"
+      - "android/app/src/main/assets/model-catalog.json"
       - ".github/scripts/build-whisper-android.sh"
       - ".github/workflows/whisper-android-check.yml"
   pull_request:
