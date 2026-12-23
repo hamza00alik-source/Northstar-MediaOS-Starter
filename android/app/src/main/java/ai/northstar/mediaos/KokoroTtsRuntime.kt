@@ -59,6 +59,7 @@ class KokoroTtsRuntime(context: Context) : AutoCloseable {
         try {
             output.parentFile?.mkdirs()
             val audio = tts.generate(text.trim(), sid = speakerId, speed = 1.0f)
+            check(audio.sampleRate == 24_000) { "Unexpected Kokoro sample rate: ${audio.sampleRate} Hz" }
             check(audio.save(output.absolutePath)) { "Kokoro could not save generated WAV audio" }
             check(output.isFile && output.length() > 44L) { "Generated voiceover file is empty" }
             output
