@@ -27,7 +27,7 @@
     {
       "id": "whisper-tiny-q5-1",
       "name": "Whisper Tiny Q5_1 · Speech recognition",
-      "description": "32.2 MB quantized multilingual speech-to-text weights. Download and checksum verification are supported; local transcription remains disabled until the whisper.cpp Android runtime adapter is included.",
+      "description": "32.2 MB quantized multilingual speech-to-text weights. Local whisper.cpp ARM64 CPU transcription adapter is included; native build and device verification are pending.",
       "modality": [
         "audio",
         "speech-to-text",
@@ -43,7 +43,7 @@
       "minimum_android_api": 26,
       "minimum_ram_mb": 1024,
       "minimum_free_storage_mb": 96,
-      "runtime": "whisper.cpp Android ARM64 · adapter pending",
+      "runtime": "whisper.cpp Android ARM64 · native build and device QA pending",
       "tier": "lightweight",
       "recommended": false
     },
