@@ -33,14 +33,26 @@ class KokoroTtsRuntime(context: Context) : AutoCloseable {
             ?: error("Kokoro ONNX model file is missing")
         val voices = files.firstOrNull { it.name == "voices.bin" }
             ?: error("Kokoro voices.bin is missing")
-        val lexicon = files.firstOrNull { it.name == "lexicon-us-en.txt" }
-            ?: error("Kokoro English lexicon is missing")
+        val modelDir = modelFile.parentFile!!
+        val englishLexicon = File(modelDir, "lexicon-us-en.txt")
+        val chineseLexicon = File(modelDir, "lexicon-zh.txt")
+        val phonemizerData = File(modelDir, "espeak-ng-data")
+        val dictionary = File(modelDir, "dict")
+        require(englishLexicon.isFile) { "Kokoro English lexicon is missing" }
+        require(chineseLexicon.isFile) { "Kokoro Chinese lexicon is missing" }
+        require(phonemizerData.isDirectory) { "Kokoro eSpeak phonemizer data is missing" }
 
+        val ruleFsts = listOf("phone-zh.fst", "date-zh.fst", "number-zh.fst")
+            .map { File(modelDir, it) }
+        require(ruleFsts.all { it.isFile }) { "Kokoro Chinese text-normalization rules are missing" }
         val config = getOfflineTtsConfig(
-            modelDir = modelFile.parentFile!!.absolutePath,
+            modelDir = modelDir.absolutePath,
             modelName = modelFile.name,
             voices = voices.name,
-            lexicon = lexicon.name,
+            lexicon = englishLexicon.name + "," + chineseLexicon.name,
+            dataDir = phonemizerData.absolutePath,
+            dictDir = if (dictionary.isDirectory) dictionary.absolutePath else "",
+            ruleFsts = ruleFsts.joinToString(",") { it.absolutePath },
             numThreads = 2,
         )
         val tts = OfflineTts(config = config)
