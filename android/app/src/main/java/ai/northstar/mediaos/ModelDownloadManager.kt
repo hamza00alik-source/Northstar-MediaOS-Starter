@@ -186,10 +186,8 @@ class ModelDownloadManager(
             }
         }
 
-        val downloadDirectory = File(
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: error("App download folder is unavailable")
-        )
+        val downloadDirectory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: error("App download folder is unavailable")
         if (downloadedFile == null && !savedFileName.isNullOrBlank()) {
             downloadedFile = File(downloadDirectory, savedFileName).takeIf { it.isFile }
         }
