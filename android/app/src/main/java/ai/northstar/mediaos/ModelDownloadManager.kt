@@ -186,33 +186,48 @@ class ModelDownloadManager(
             }
         }
 
-        val model = catalogue().firstOrNull { item -> item.id == modelId }
-            ?: error(if (modelId == null) {
-                "Download record not found and no recovery information is available. Please retry the download."
-            } else {
-                "Downloaded model is no longer in the catalogue"
-            })
-
+        val downloadDirectory = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: error("App download folder is unavailable")
+        )
         if (downloadedFile == null && !savedFileName.isNullOrBlank()) {
-            val recoveryFile = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                    ?: error("App download folder is unavailable"),
-                savedFileName
-            )
-            downloadedFile = recoveryFile.takeIf { it.isFile }
+            downloadedFile = File(downloadDirectory, savedFileName).takeIf { it.isFile }
         }
+
+        var model = catalogue().firstOrNull { item -> item.id == modelId }
+        // Also recover completed files left by older app builds, which did not persist
+        // the DownloadManager ID-to-filename mapping.
+        if (model == null && downloadedFile == null) {
+            val files = downloadDirectory.listFiles().orEmpty()
+            val recovered = catalogue().firstNotNullOfOrNull { candidate ->
+                val candidateFile = files.firstOrNull { file ->
+                    file.isFile && file.name.startsWith(candidate.id + "-") &&
+                        file.name.endsWith("-" + candidate.fileName) &&
+                        file.length() in (candidate.sizeBytes * 0.95).toLong()..(candidate.sizeBytes * 1.05).toLong()
+                }
+                if (candidateFile != null &&
+                    runCatching { sha256(candidateFile).equals(candidate.sha256, ignoreCase = true) }.getOrDefault(false)
+                ) candidate to candidateFile else null
+            }
+            if (recovered != null) {
+                model = recovered.first
+                downloadedFile = recovered.second
+            }
+        }
+        val selectedModel = model
+            ?: error("Download record not found and no verified model file could be recovered. Please retry the download.")
         val file = downloadedFile
             ?: error("Download record not found and the completed model file is missing. Please retry the download.")
 
-        require(file.length() in (model.sizeBytes * 0.95).toLong()..(model.sizeBytes * 1.05).toLong()) {
+        require(file.length() in (selectedModel.sizeBytes * 0.95).toLong()..(selectedModel.sizeBytes * 1.05).toLong()) {
             "Downloaded model size is outside the catalogue tolerance"
         }
         val actualHash = sha256(file)
-        require(actualHash.equals(model.sha256, ignoreCase = true)) {
+        require(actualHash.equals(selectedModel.sha256, ignoreCase = true)) {
             "Model SHA-256 verification failed; file rejected"
         }
 
-        val installed = modelStore.importDownloadedModel(file, model.fileName, model.sha256)
+        val installed = modelStore.importDownloadedModel(file, selectedModel.fileName, selectedModel.sha256)
         if (hasDownloadRecord) downloads.remove(downloadId)
         file.delete()
         preferences.edit().remove(modelKey(downloadId)).remove(fileKey(downloadId)).commit()
