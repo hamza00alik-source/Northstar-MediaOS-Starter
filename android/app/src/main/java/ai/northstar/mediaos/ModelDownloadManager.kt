@@ -143,36 +143,87 @@ class ModelDownloadManager(
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, destinationName)
-        return downloads.enqueue(request)
+        val downloadId = downloads.enqueue(request)
+        // Persist a deterministic recovery path. Android may discard a DownloadManager row
+        // after app restore/OS cleanup; the completed file can still be verified securely.
+        downloadPreferences().edit()
+            .putString(modelKey(downloadId), model.id)
+            .putString(fileKey(downloadId), destinationName)
+            .commit()
+        return downloadId
     }
 
-    /** Called only after ACTION_DOWNLOAD_COMPLETE. Verifies the exact catalogue hash before installation. */
+    /**
+     * Called after ACTION_DOWNLOAD_COMPLETE. Prefer the DownloadManager row, but recover
+     * from our app-specific destination when Android no longer exposes that row.
+     * Recovery still requires the catalogue size and SHA-256 to match exactly.
+     */
     fun finishDownload(downloadId: Long): LocalModel {
-        val query = DownloadManager.Query().setFilterById(downloadId)
-        val cursor: Cursor = downloads.query(query) ?: error("Download record not found")
-        cursor.use {
-            require(it.moveToFirst()) { "Download record not found" }
-            val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-            require(status == DownloadManager.STATUS_SUCCESSFUL) { "Model download failed (reason $reason)" }
-            val description = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_DESCRIPTION))
-            val model = catalogue().firstOrNull { item -> item.id == description }
-                ?: error("Downloaded model is no longer in the catalogue")
-            val localUri = Uri.parse(it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)))
-            val file = File(requireNotNull(localUri.path) { "Download location is unavailable" })
-            require(file.isFile && file.length() in (model.sizeBytes * 0.95).toLong()..(model.sizeBytes * 1.05).toLong()) {
-                "Downloaded model size is outside the catalogue tolerance"
+        val preferences = downloadPreferences()
+        val savedModelId = preferences.getString(modelKey(downloadId), null)
+        val savedFileName = preferences.getString(fileKey(downloadId), null)
+        var modelId = savedModelId
+        var downloadedFile: File? = null
+        var hasDownloadRecord = false
+
+        val cursor: Cursor? = runCatching {
+            downloads.query(DownloadManager.Query().setFilterById(downloadId))
+        }.getOrNull()
+        cursor?.use {
+            if (it.moveToFirst()) {
+                hasDownloadRecord = true
+                val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                require(status == DownloadManager.STATUS_SUCCESSFUL) {
+                    "Model download is not complete or failed (status $status, reason $reason)"
+                }
+                modelId = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_DESCRIPTION))
+                val uriValue = it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                if (!uriValue.isNullOrBlank()) {
+                    val uri = Uri.parse(uriValue)
+                    downloadedFile = uri.path?.let(::File)?.takeIf { file -> file.isFile }
+                }
             }
-            val actualHash = sha256(file)
-            require(actualHash.equals(model.sha256, ignoreCase = true)) {
-                "Model SHA-256 verification failed; file rejected"
-            }
-            val installed = modelStore.importDownloadedModel(file, model.fileName, model.sha256)
-            downloads.remove(downloadId)
-            file.delete()
-            return installed
         }
+
+        val model = catalogue().firstOrNull { item -> item.id == modelId }
+            ?: error(if (modelId == null) {
+                "Download record not found and no recovery information is available. Please retry the download."
+            } else {
+                "Downloaded model is no longer in the catalogue"
+            })
+
+        if (downloadedFile == null && !savedFileName.isNullOrBlank()) {
+            val recoveryFile = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: error("App download folder is unavailable"),
+                savedFileName
+            )
+            downloadedFile = recoveryFile.takeIf { it.isFile }
+        }
+        val file = downloadedFile
+            ?: error("Download record not found and the completed model file is missing. Please retry the download.")
+
+        require(file.length() in (model.sizeBytes * 0.95).toLong()..(model.sizeBytes * 1.05).toLong()) {
+            "Downloaded model size is outside the catalogue tolerance"
+        }
+        val actualHash = sha256(file)
+        require(actualHash.equals(model.sha256, ignoreCase = true)) {
+            "Model SHA-256 verification failed; file rejected"
+        }
+
+        val installed = modelStore.importDownloadedModel(file, model.fileName, model.sha256)
+        if (hasDownloadRecord) downloads.remove(downloadId)
+        file.delete()
+        preferences.edit().remove(modelKey(downloadId)).remove(fileKey(downloadId)).commit()
+        return installed
     }
+
+    private fun downloadPreferences() =
+        context.getSharedPreferences("northstar-model-downloads", Context.MODE_PRIVATE)
+
+    private fun modelKey(id: Long) = "model_$id"
+    private fun fileKey(id: Long) = "file_$id"
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
