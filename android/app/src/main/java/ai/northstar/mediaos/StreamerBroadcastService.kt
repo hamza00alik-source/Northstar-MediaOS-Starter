@@ -45,7 +45,7 @@ class StreamerBroadcastService : Service(), ConnectChecker {
         private const val WIDTH = 640
         private const val HEIGHT = 360
         private const val FPS = 15
-        private const val SAMPLE_RATE = 24000
+        private const val SAMPLE_RATE = 22050
         private const val MAX_RECONNECT_ATTEMPTS = 5
     }
 
