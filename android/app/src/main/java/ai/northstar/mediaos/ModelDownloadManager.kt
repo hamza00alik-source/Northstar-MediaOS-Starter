@@ -139,7 +139,7 @@ class ModelDownloadManager(
             .setTitle("Northstar · ${model.name}")
             .setDescription(model.id)
             .setMimeType("application/octet-stream")
-            .setAllowedOverMetered(false)
+            .setAllowedOverMetered(true) // Allow downloads over mobile data as well as Wi-Fi.
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, destinationName)
