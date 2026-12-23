@@ -439,7 +439,7 @@ private fun NorthstarApp() {
                 context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
             },
             title = { Text("Set up Northstar AI") },
-            text = { Text("Download the recommended 614 MB Qwen3 starter model over Wi-Fi. It will be stored on this phone and used for local inference. This is optional and can be removed later.") },
+            text = { Text("Download the recommended 614 MB Qwen3 starter model using Wi-Fi or mobile data. Mobile data charges may apply. It will be stored on this phone and used for local inference. This is optional and can be removed later.") },
             confirmButton = {
                 TextButton(onClick = {
                     val item = catalogueModels.firstOrNull { it.recommended }
@@ -454,7 +454,7 @@ private fun NorthstarApp() {
                     }
                     context.getSharedPreferences("northstar-first-run", Context.MODE_PRIVATE).edit().putBoolean("starter_prompt_seen", true).apply()
                     showStarterPrompt = false
-                }) { Text("Download on Wi-Fi") }
+                }) { Text("Download model") }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -854,7 +854,7 @@ private fun NorthstarApp() {
                                     val reason = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                                     progressValue = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
                                     progressText = when (downloadStatus) {
-                                        DownloadManager.STATUS_PENDING -> "Queued · waiting for Wi-Fi"
+                                        DownloadManager.STATUS_PENDING -> "Queued · waiting for network"
                                         DownloadManager.STATUS_RUNNING -> "Downloading · ${(progressValue * 100).toInt()}% · ${downloaded / (1024 * 1024)} / ${if (total > 0) total / (1024 * 1024) else "—"} MB"
                                         DownloadManager.STATUS_PAUSED -> "Paused · ${downloaded / (1024 * 1024)} MB downloaded · reason $reason"
                                         DownloadManager.STATUS_SUCCESSFUL -> "Downloaded · verifying SHA-256…"
@@ -908,7 +908,7 @@ private fun NorthstarApp() {
                                     status = "Queued " + item.name + ". Live progress is shown above."
                                 }.onFailure { status = "Cannot download model: " + it.message }
                             }, enabled = incompatibility == null) {
-                                Text("Download · Wi-Fi only")
+                                Text("Download model · Wi-Fi or mobile data")
                             }
                         }
                         OutlinedButton(onClick = {
