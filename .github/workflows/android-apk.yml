@@ -26,8 +26,8 @@ permissions:
 
 jobs:
   assemble:
-    # APK packaging is an explicit release action only; pushes run the lightweight compile check.
-    if: github.event_name == 'workflow_dispatch'
+    # Build a candidate APK on the dedicated mobile branch; manual dispatch remains available.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
