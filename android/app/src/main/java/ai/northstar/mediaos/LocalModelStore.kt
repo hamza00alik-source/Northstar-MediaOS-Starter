@@ -147,13 +147,16 @@ class LocalModelStore(private val context: Context) {
             }
         }
         val files = destination.walkTopDown().filter { it.isFile }.toList()
+        val requiredFiles = setOf(
+            "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-zh.txt",
+            "phone-zh.fst", "date-zh.fst", "number-zh.fst"
+        )
         require(files.any { it.name == "model.onnx" || it.name == "model.int8.onnx" } &&
-            files.any { it.name == "voices.bin" } &&
-            files.any { it.name == "tokens.txt" }) {
-            "Kokoro package is missing required model, voice or token files"
+            requiredFiles.all { required -> files.any { it.name == required } }) {
+            "Kokoro package is missing its model, voice, token, lexicon or text-normalization files"
         }
         require(destination.walkTopDown().any { it.isDirectory && it.name == "espeak-ng-data" }) {
-            "Kokoro package is missing espeak-ng phonemizer data"
+            "Kokoro package is missing eSpeak phonemizer data"
         }
     }
 
