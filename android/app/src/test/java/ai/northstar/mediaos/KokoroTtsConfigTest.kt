@@ -1,5 +1,6 @@
 package ai.northstar.mediaos
 
+import com.k2fsa.sherpa.onnx.getOfflineTtsConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
