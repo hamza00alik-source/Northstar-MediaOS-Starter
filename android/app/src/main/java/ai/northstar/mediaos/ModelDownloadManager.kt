@@ -197,9 +197,10 @@ class ModelDownloadManager(
         var model = catalogue().firstOrNull { item -> item.id == modelId }
         // Also recover completed files left by older app builds, which did not persist
         // the DownloadManager ID-to-filename mapping.
-        if (model == null && downloadedFile == null) {
+        if (downloadedFile == null) {
             val files = downloadDirectory.listFiles().orEmpty()
-            val recovered = catalogue().firstNotNullOfOrNull { candidate ->
+            val recoveryCandidates = catalogue().filter { modelId == null || it.id == modelId }
+            val recovered = recoveryCandidates.firstNotNullOfOrNull { candidate ->
                 val candidateFile = files.firstOrNull { file ->
                     file.isFile && file.name.startsWith(candidate.id + "-") &&
                         file.name.endsWith("-" + candidate.fileName) &&
